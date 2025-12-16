@@ -8,6 +8,7 @@ services:
       - "8000:8000"
     volumes:
       - ./app:/app
+      - dev-static-data:/vol/web
     command: >
       sh -c "python manage.py wait_for_db &&
              python manage.py migrate &&
@@ -17,8 +18,10 @@ services:
       - DB_NAME=devdb
       - DB_USER=devuser
       - DB_PASS=changeme
+      - DEBUG=1
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
   db:
     image: postgres:18-alpine
@@ -28,6 +31,37 @@ services:
       - POSTGRES_DB=devdb
       - POSTGRES_USER=devuser
       - POSTGRES_PASSWORD=changeme
+    healthcheck:
+      test: [ "CMD", "pg_isready", "-q", "-d", "devdb", "-U", "devuser" ]
 
+  redis:
+    image: redis:alpine
+    container_name: my-redis-container
+    restart: always
+  celery:
+    image: smd-schedules-app
+    container_name: my-celery-container
+    volumes:
+      - ./app:/app
+    working_dir: /app
+    command: >
+      sh -c "celery -A app worker --loglevel=info -P prefork"
+    depends_on:
+      - redis
+      - app
+  flower:
+    image: smd-schedules-app
+    volumes:
+      - ./app:/app
+    working_dir: /app
+    command: celery -A app flower --port=5555
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+    ports:
+      - "5555:5555"
+    depends_on:
+      - redis
+      - celery
 volumes:
   dev-db-data:
+  dev-static-data:

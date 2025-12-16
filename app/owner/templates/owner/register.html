@@ -1,0 +1,15 @@
+{% extends "home/base.html" %}
+{% load django_bootstrap5 %}
+{% block title %}fitsmd{% endblock title %}
+
+{% block content %}
+    <div class="">
+<form  method="post" class="w-50 mx-auto">
+    {% csrf_token %}
+
+   {% bootstrap_form form %}
+    {% bootstrap_button  button_type="submit" content="register" %}
+
+</form>
+</div>
+{% endblock content %}

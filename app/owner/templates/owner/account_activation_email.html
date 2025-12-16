@@ -1,0 +1,26 @@
+{% load static %}
+{% autoescape off %}
+
+
+
+Ciao {{ user.email }}, grazie per esserti registrato su <a href="https://smdonline.net">Smdonline.net</a>!
+
+    <p>
+    Per completare la creazione del tuo account e iniziare a utilizzare tutti i nostri servizi,
+        ti chiediamo di confermare il tuo indirizzo email cliccando sul link qui sotto:
+    </p>
+
+
+{% block reset_link %}
+<a href="http://{{ domain }}{{port}}{% url 'owner:activate' uidb64=uid token=token %}">Attiva </a> il tuo account
+{% endblock %}
+
+Se non hai effettuato tu la registrazione, puoi ignorare questa email. Per qualsiasi domanda o assistenza, il nostro team è sempre a tua disposizione.
+
+Benvenuto a bordo! Il team di <a href="http://{{ domain }}{{port}}">Smdonline.net</a>
+
+
+
+
+
+{% endautoescape %}

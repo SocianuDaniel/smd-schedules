@@ -1,0 +1,18 @@
+{% load static %}
+{% autoescape off %}
+
+
+
+Ciao {{ user.email }},
+
+siamo felici di comunicarti che il tuo account su smdonline.net è stato attivato con successo!
+    Ora puoi accedere e iniziare a scoprire tutte le funzionalità a tua disposizione. , grazie per esserti registrato !
+Accedi al tuo account su <a href="http://{{ domain }}{{port}}{% url 'home:home' %}">Smdonline.net</a>
+
+
+Grazie per esserti unito a noi, Il team di <a href="http://{{ domain }}{{port}}">Smdonline.net</a>
+
+
+
+
+{% endautoescape %}

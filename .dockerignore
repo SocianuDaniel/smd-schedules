@@ -11,6 +11,6 @@ Dockerfile
 /app/*/__pycache__/
 /app/*/*/__pycache__/
 /app/*/*/*/__pycache__/
-.env/
+.env1/
 .venv/
 venv/

@@ -38,6 +38,7 @@ class UserManager(BaseUserManager):
         """create superusers """
         user = self.create_user(email, password)
         user.is_staff = True
+        user.is_active = True
         user.is_superuser = True
         user.save(using=self._db)
 
@@ -117,7 +118,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     )
 
     is_staff = models.BooleanField(default=False)
-    is_active = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=False)
 
     created = models.DateTimeField(_('creation on'), auto_now_add=True)
     updated = models.DateTimeField(_('last updated on'), auto_now=True)
