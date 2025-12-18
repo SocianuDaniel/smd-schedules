@@ -1,0 +1,46 @@
+<li class="nav-item dropdown">
+    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Profilo</a>
+    <ul class="dropdown-menu">
+        <li>
+            <a class="dropdown-item" href="{% url 'dash:address-edit' user.pk %}">Contact Update </a>
+        </li>
+
+
+        <li><a class="dropdown-item" href="{% url 'dash:user-change-password' %}">Cambia Password </a></li>
+        <li>
+            <form action="{% url 'dash:user-logout' %}" method="post">
+                {% csrf_token %}
+                <input type="submit" value="Logout" class="btn"></input>
+            </form>
+        </li>
+
+    </ul>
+</li>
+{% if user.owner.count %}
+    <li class="nav-item dropdown">
+        <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Owner</a>
+        <ul class="dropdown-menu">
+            <li>
+                <a class="dropdown-item" href="{% url 'location:dash' %}">Locations</a>
+            </li>
+            <li>
+                <a class="dropdown-item" href="{% url 'role:dash' %}">Roles</a>
+            </li>
+            <li>
+                <a class="dropdown-item" href="{% url 'contract:dash' %}">Contracts</a>
+            </li>
+            <li>
+                <a class="dropdown-item" href="{% url 'employee:dash' %}">Employees</a>
+            </li>
+            <li>
+                <a class="dropdown-item" href="{% url 'schedule:dash' %}">Schedules</a>
+            </li>
+            <li>
+                <a class="dropdown-item" href="{% url 'dash:profile-edit' user.pk %}">Profile Update </a>
+            </li>
+            <li>
+                <a class="nav-link" href="{% url 'dash:dash' %}">Area personale</a>
+            </li>
+        </ul>
+    </li>
+{% endif %}

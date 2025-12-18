@@ -1,0 +1,53 @@
+{% extends "home/base.html" %}
+{% load django_bootstrap5 %}
+{% block extra_style %}
+    <style>
+
+    </style>
+{% endblock %}
+{% block content %}
+
+<a href="{{ back_url }} "><i class="fa-solid fa-arrow-left"></i></a>
+<form method="post" class="w-50 mx-auto" enctype="multipart/form-data">
+    <h2 class="w-100 text-center display-3">{{ title}} ?</h2>
+    {% csrf_token %}
+     {% if form.non_field_errors %}
+            <ul class="list-group">
+                {% for error in form.non_field_errors %}
+                    <li class="list-group-item list-group-item-danger">{{ error }}</li>1
+                {% endfor %}
+            </ul>
+     {% endif %}
+    {% if form.errors %}
+            <ul class="list-group-flush">
+                {% for error in form.errors %}
+                    <li class="list-group-item list-group-item-danger">{{ error }}2</li>
+                {% endfor %}
+            </ul>
+     {% endif %}
+
+    {% for field in form %}
+        <div class="mb-3 mt-3 row">
+
+            <div class="col-lg-3 {% if field.errors %} text-danger {% endif %}">
+            {% if field.errors %}
+            {% for error in fields.errors %}
+            <li class="list-group-item list-group-item-danger">{{ error }}</li>
+            {% endfor %}
+
+            {% endif %}
+                <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+            </div>
+            <div class="col-lg-9">
+                {{ field }}
+            </div>
+
+        </div>
+    {% endfor %}
+
+    </div>
+    <button type="submit" class="btn ">{{ action }}</button>
+
+        <a href="{{ back_url }} ">Cancel</a>
+</form>
+{% endblock %}

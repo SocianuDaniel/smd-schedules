@@ -15,8 +15,14 @@ services:
       - RECAPTCHA_PUBLIC_KEY=${RECAPTCHA_PUBLIC_KEY}
       - EMAIL_HOST_USER=${EMAIL_HOST_USER}
       - EMAIL_HOST_PASSWORD=${EMAIL_HOST_PASSWORD}
+      - DOMAIN=${DOMAIN}
+      - ADMIN_EMAIL=${ADMIN_EMAIL}
+      - ADMIN_PASS=${ADMIN_PASS}
     depends_on:
-      - db
+      db:
+        condition: service_started
+    networks:
+      - smd-network
 
   db:
     image: postgres:18-alpine
@@ -27,6 +33,8 @@ services:
       - POSTGRES_DB=${DB_NAME}
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASS}
+    networks:
+      - smd-network
 
   proxy:
     build:
@@ -35,51 +43,76 @@ services:
     depends_on:
       - app
     ports:
-      - "80:8080"    # HTTP
+      - "80:80"          # SOLO HTTP
+      # - "443:443"      # <- commentato fino a fine rate limit
     volumes:
       - static-data:/vol/static
-      - certbot-etc:/etc/letsencrypt:ro
+      # - certbot-etc:/etc/letsencrypt   # <- commentato
+      # - certbot-www:/var/www/certbot   # <- commentato
     environment:
-      - LISTEN_PORT=8080
       - APP_HOST=app
       - APP_PORT=9000
       - DOMAIN=${DOMAIN}
-
-
-
+      - ADMIN_EMAIL=${ADMIN_EMAIL}
+    networks:
+      - smd-network
 
   redis:
     image: redis:alpine
-    container_name: my-redis-container
     restart: always
+    networks:
+      - smd-network
+
   celery:
-    image: smd-schedules-app
-    container_name: my-celery-container
+    build: .
     restart: always
     volumes:
-      - ./app:/app
+      - static-data:/vol/web
     working_dir: /app
     command: >
-      sh -c "celery -A app worker --loglevel=info -P prefork"
+      sh -c "
+        sleep 10 &&
+        celery -A app worker --loglevel=info -P prefork
+      "
     depends_on:
       - redis
       - app
+    environment:
+      - DB_HOST=db
+      - DB_NAME=${DB_NAME}
+      - DB_USER=${DB_USER}
+      - DB_PASS=${DB_PASS}
+      - SECRET_KEY=${DJANGO_SECRET_KEY}
+    networks:
+      - smd-network
+
   flower:
-    image: smd-schedules-app
-    volumes:
-      - ./app:/app
-    working_dir: /app
+    build: .
     restart: always
+    volumes:
+      - static-data:/vol/web
+    working_dir: /app
     command: celery -A app flower --port=5555
     environment:
-      CELERY_BROKER_URL: redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - DB_HOST=db
+      - DB_NAME=${DB_NAME}
+      - DB_USER=${DB_USER}
+      - DB_PASS=${DB_PASS}
+      - SECRET_KEY=${DJANGO_SECRET_KEY}
     ports:
       - "5555:5555"
     depends_on:
       - redis
       - celery
+    networks:
+      - smd-network
+
+networks:
+  smd-network:
+
 volumes:
   postgres-data:
   static-data:
-  certbot-etc:
-  certbot-logs:
+  # certbot-etc:
+  # certbot-www:

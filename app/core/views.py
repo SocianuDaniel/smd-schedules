@@ -1,0 +1,35 @@
+from django.utils.translation import gettext_lazy as _
+# from django.views.generic import CreateView,ListView, UpdateView, DetailView, DeleteView
+from django.contrib.auth.mixins import LoginRequiredMixin
+# from django.shortcuts import  get_object_or_404, Http404, redirect, HttpResponse
+from django.urls import reverse_lazy
+# from django.contrib import messages
+# from . import models
+
+
+class PassRequestToFormViewMixin:
+    title = ""
+    action = ""
+    app_name = ""
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['request'] = self.request
+        return kwargs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["action"] = self.action
+        name = ""
+        obj = _('new')
+        if self.object:
+            obj = self.object
+        if self.model:
+            name=self.model.__name__
+        context["title"] = _('{}  {} {}'.format(self.action, obj, name))
+        context['back_url'] = reverse_lazy('{}:dash'.format(self.app_name))
+        return context
+
+
+class MyBaseClass(LoginRequiredMixin, PassRequestToFormViewMixin):
+    """base edit view format"""
+    template_name = 'core/base/form.html'

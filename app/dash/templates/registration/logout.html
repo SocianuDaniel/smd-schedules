@@ -1,0 +1,14 @@
+{% extends "home/base.html" %}
+{% load django_bootstrap5 %}
+{% block extra_style %}
+    <style>
+
+    </style>
+{% endblock %}
+{% block content %}
+    <form action="" method="post">
+    {% csrf_token %}
+    </form>
+
+<h2>Ti sei disconesso </h2>
+{% endblock %}

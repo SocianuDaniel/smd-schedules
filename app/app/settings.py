@@ -58,7 +58,8 @@ INSTALLED_APPS = [
     'celery',
     'core',
     'home',
-    'owner'
+    'owner',
+    'dash'
 ]
 
 MIDDLEWARE = [
@@ -66,7 +67,7 @@ MIDDLEWARE = [
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
-    'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'django.contrib.dash.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -171,3 +172,22 @@ CELERY_RESULT_BACKEND = 'redis://redis:6379/1'
 
 # set the celery timezone
 CELERY_TIMEZONE = 'UTC'
+
+# Indica che il proxy imposta X-Forwarded-Proto
+# SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+#
+# # Usa host forwarded
+# USE_X_FORWARDED_HOST = True
+#
+# # Non forzare redirect HTTPS lato Django (lo fa Nginx)
+# SECURE_SSL_REDIRECT = False
+#
+#
+# # CSRF per HTTPS
+# CSRF_COOKIE_SECURE = True
+# SESSION_COOKIE_SECURE = True
+#
+# # Origini CSRF per form/post
+# CSRF_TRUSTED_ORIGINS = [
+#     "https://socianudaniel.ddns.net",
+# ]
