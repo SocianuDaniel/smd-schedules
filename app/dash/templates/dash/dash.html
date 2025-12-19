@@ -28,62 +28,8 @@
 {% endblock %}
 
 {% block content %}
-    <div class="container">
-        <div class="my-4"></div>
-        <div class="row  mt-4 ">
-            <div class="col-md mt-4">
-                <div class="card text-center">
+    dashdoard {{ owner.user }}
 
-                    <div class="card-header">
-                        <div class="d-flex justify-content-between">
-                            <div>Locations</div>
-                            <div><a href="{% url 'location:dash' %}"><i class='fas fa-arrow-circle-right'></i></a></div>
-                        </div>
-                    </div>
-
-
-                    <div class="card-body ">{{ owner.owner_location.all|length }}</div>
-
-                </div>
-
-
-            </div>
-            <div class="col-md mt-4">
-                <div class="card text-center">
-                    <div class="card-header">
-                        <div class="d-flex justify-content-between">
-                            <div>Roles</div>
-                            <div><a href="{% url 'role:dash' %}"><i class='fas fa-arrow-circle-right'></i></a></div>
-                        </div>
-                    </div>
-                    <div class="card-body ">{{ owner.owner_role.all|length }}</div>
-                </div>
-            </div>
-            <div class="col-md mt-4">
-                <div class="card text-center">
-                    <div class="card-header">
-                        <div class="d-flex justify-content-between">
-                            <div>Week hours Contracts</div>
-                            <div><a href="{% url 'contract:dash' %}"><i class='fas fa-arrow-circle-right'></i></a></div>
-                        </div>
-                    </div>
-                    <div class="card-body ">{{ owner.owner_week_hours.all|length }}</div>
-                </div>
-            </div>
-            <div class="col-md mt-4">
-                <div class="card text-center">
-                    <div class="card-header">
-                        <div class="d-flex justify-content-between">
-                            <div>Employees</div>
-                            <div><a href="{% url 'employee:dash' %}"><i class='fas fa-arrow-circle-right'></i></a></div>
-                        </div>
-                    </div>
-                    <div class="card-body ">{{ owner.owner_employees.all|length }}</div>
-                </div>
-            </div>
-
-        </div>
-    </div>
 
 
 

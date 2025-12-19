@@ -12,7 +12,7 @@ Ciao {{ user.email }}, grazie per esserti registrato su <a href="https://smdonli
 
 
 {% block reset_link %}
-<a href="http://{{ domain }}{{port}}{% url 'owner:activate' uidb64=uid token=token %}">Attiva </a> il tuo account
+<a href="http://{{ domain }}{{port}}{% url 'smd-dash:activate' uidb64=uid token=token %}">Attiva </a> il tuo account
 {% endblock %}
 
 Se non hai effettuato tu la registrazione, puoi ignorare questa email. Per qualsiasi domanda o assistenza, il nostro team è sempre a tua disposizione.
