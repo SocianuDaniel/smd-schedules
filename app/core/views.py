@@ -1,5 +1,5 @@
 from django.utils.translation import gettext_lazy as _
-# from django.views.generic import CreateView,ListView, UpdateView, DetailView, DeleteView
+from django.views.generic import CreateView, ListView, UpdateView, DetailView, DeleteView
 from django.contrib.auth.mixins import LoginRequiredMixin
 # from django.shortcuts import  get_object_or_404, Http404, redirect, HttpResponse
 from django.urls import reverse_lazy
@@ -33,3 +33,23 @@ class PassRequestToFormViewMixin:
 class MyBaseClass(LoginRequiredMixin, PassRequestToFormViewMixin):
     """base edit view format"""
     template_name = 'core/base/form.html'
+
+
+class MyUpdateClass(MyBaseClass, UpdateView):
+    """Update base"""
+    action = _('update')
+
+    def dispatch(self, request, *args, **kwargs):
+        owner = models.Owner.objects.filter(user=request.user).first()
+        # inst = self.model.objects.filter(id=self.kwargs.get('pk')).first()
+        inst = self.get_object()
+        print(inst.__dict__)
+        if 'owner_id' in inst.__dict__:
+
+            if owner == inst.owner:
+                return super().dispatch(request, *args, **kwargs)
+        elif inst.user == request.user:
+            return super().dispatch(request, *args, **kwargs)
+
+        messages.add_message(request, messages.ERROR, _('stai cercando di cambiare un ojjecto che non e tuo '))
+        return redirect(self.success_url)

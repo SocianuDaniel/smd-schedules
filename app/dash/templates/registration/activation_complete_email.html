@@ -1,18 +1,82 @@
-{% load static %}
-{% autoescape off %}
 
+{% load i18n static %}{% autoescape off %}
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f4f4; line-height: 1.6;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="padding: 20px 0;">
+        <tr>
+            <td align="center">
+                <!-- Container principale -->
+                <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="background-color: white; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.12); max-width: 600px;">
 
+                    <!-- Header successo -->
+                    <tr>
+                        <td style="padding: 50px 40px 30px; text-align: center; background: linear-gradient(135deg, #10b981 0%, #059669 100%); border-radius: 12px 12px 0 0; color: white;">
+                            <div style="font-size: 80px; margin-bottom: 20px;">🎉</div>
+                            <h1 style="margin: 0 0 10px 0; font-size: 32px; font-weight: 700;">Account attivato!</h1>
+                            <p style="margin: 0; font-size: 18px; opacity: 0.95;">Il tuo account su <strong style="color: #dcfce7;">smdonline.net</strong> è pronto</p>
+                        </td>
+                    </tr>
 
-Ciao {{ user.email }},
+                    <!-- Contenuto principale -->
+                    <tr>
+                        <td style="padding: 50px 40px;">
+                            <h2 style="color: #059669; font-size: 26px; margin: 0 0 25px 0; font-weight: 700;">
+                                Ciao {{ user.get_username|default:user.email }},
+                            </h2>
 
-siamo felici di comunicarti che il tuo account su smdonline.net è stato attivato con successo!
-    Ora puoi accedere e iniziare a scoprire tutte le funzionalità a tua disposizione. , grazie per esserti registrato !
-Accedi al tuo account su <a href="http://{{ domain }}{{port}}{% url 'home:home' %}">Smdonline.net</a>
+                            <p style="color: #374151; font-size: 18px; margin: 0 0 30px 0; line-height: 1.7;">
+                                Siamo <strong>felici</strong> di comunicarti che il tuo account su
+                                <strong>smdonline.net</strong> è stato attivato con successo!
+                            </p>
 
+                            <p style="color: #4b5563; font-size: 16px; margin: 0 0 40px 0; line-height: 1.7;">
+                                Ora puoi accedere e iniziare a scoprire tutte le <strong>funzionalità</strong>
+                                a tua disposizione. Grazie per esserti registrato!
+                            </p>
 
-Grazie per esserti unito a noi, Il team di <a href="http://{{ domain }}{{port}}">Smdonline.net</a>
+                            <!-- Pulsante Login -->
+                            <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: 0 auto 40px auto;">
+                                <tr>
+                                    <td style="text-align: center;">
+                                        <a href="http://{{ domain }}{{ port }}{% url 'home:home' %}"
+                                           style="display: inline-block; padding: 18px 50px; background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); color: white !important; text-decoration: none; border-radius: 10px; font-weight: 600; font-size: 18px; box-shadow: 0 8px 24px rgba(59, 130, 246, 0.4); text-transform: uppercase; letter-spacing: 0.5px;">
+                                            Accedi ora
+                                        </a>
+                                    </td>
+                                </tr>
+                            </table>
 
+                            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 40px 0;">
 
+                            <p style="color: #6b7280; font-size: 15px; margin: 0 0 10px 0; line-height: 1.6; text-align: center;">
+                                <strong>Grazie per esserti unito a noi!</strong>
+                            </p>
+                            <p style="color: #6b7280; font-size: 15px; margin: 0; line-height: 1.6; text-align: center;">
+                                Il team di <strong style="color: #3b82f6;">smdonline.net</strong>
+                            </p>
+                        </td>
+                    </tr>
 
-
+                    <!-- Footer -->
+                    <tr>
+                        <td style="padding: 30px 40px; text-align: center; background-color: #f8fafc; border-radius: 0 0 12px 12px; border-top: 1px solid #e2e8f0;">
+                            <p style="color: #64748b; font-size: 14px; margin: 0 0 8px 0;">
+                                <a href="http://{{ domain }}{{ port }}" style="color: #3b82f6; text-decoration: none;">smdonline.net</a>
+                            </p>
+                            <p style="color: #94a3b8; font-size: 12px; margin: 0;">
+                                © 2025 smdonline.net - Tutti i diritti riservati
+                            </p>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>
 {% endautoescape %}

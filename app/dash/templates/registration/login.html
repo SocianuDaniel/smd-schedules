@@ -9,7 +9,7 @@
     <div class="row justify-content-center">
      <div class="col-xs- col-sm-8 col-md-6 ">
         <form method="post" class="mx-auto">
-    <h2 class="w-100 text-center display-3">Login</h2>
+    <h2 class="w-100 text-center display-3">Login here</h2>
     {% csrf_token %}
      {% if form.non_field_errors %}
             <ul class="list-group">
@@ -48,7 +48,7 @@
     <div class="mb-3">
 
                 <p>Non ricordi la password
-<!--                    <a href="{% url 'smd-dash:user-password-reset' %}"> reset</a>la password</p>-->
+                    <a href="{% url 'smd-dash:user-password-reset' %}"> reset</a>la password</p>
 
 
             </div>

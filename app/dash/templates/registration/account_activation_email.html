@@ -1,26 +1,86 @@
-{% load static %}
-{% autoescape off %}
+{% load i18n static %}{% autoescape off %}
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f4f4; line-height: 1.6;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="padding: 20px 0;">
+        <tr>
+            <td align="center">
+                <!-- Container principale -->
+                <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="background-color: white; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.12); max-width: 600px;">
 
+                    <!-- Header colorato -->
+                    <tr>
+                        <td style="padding: 40px 30px 20px; text-align: center; background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 50%, #ec4899 100%); border-radius: 12px 12px 0 0; color: white;">
+                            <h1 style="margin: 0 0 8px 0; font-size: 32px; font-weight: 700; letter-spacing: -0.5px;">Benvenuto!</h1>
+                            <p style="margin: 0; font-size: 18px; opacity: 0.95;">Grazie per esserti registrato su <strong style="color: #fef3c7;">Smdonline.net</strong></p>
+                        </td>
+                    </tr>
 
+                    <!-- Contenuto principale -->
+                    <tr>
+                        <td style="padding: 40px 40px 30px;">
+                            <h2 style="color: #1f2937; font-size: 24px; margin: 0 0 20px 0; font-weight: 600;">Ciao {{ user.get_username|default:user.email }},</h2>
 
-Ciao {{ user.email }}, grazie per esserti registrato su <a href="https://smdonline.net">Smdonline.net</a>!
+                            <p style="color: #4b5563; font-size: 16px; margin: 0 0 30px 0; line-height: 1.7;">
+                                Per completare la creazione del tuo account e iniziare a utilizzare
+                                <strong>tutti i nostri servizi</strong>, ti chiediamo di confermare
+                                il tuo indirizzo email cliccando sul pulsante qui sotto:
+                            </p>
 
-    <p>
-    Per completare la creazione del tuo account e iniziare a utilizzare tutti i nostri servizi,
-        ti chiediamo di confermare il tuo indirizzo email cliccando sul link qui sotto:
-    </p>
+                            <!-- Bottone Attiva -->
+                            {% block reset_link %}
+                            <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: 0 auto 30px auto;">
+                                <tr>
+                                    <td style="text-align: center;">
+                                        <a href="http://{{ domain }}{{ port }}{% url 'smd-dash:activate' uidb64=uid token=token %}"
+                                           style="display: inline-block; padding: 18px 48px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white !important; text-decoration: none; border-radius: 10px; font-weight: 600; font-size: 18px; box-shadow: 0 8px 24px rgba(16, 185, 129, 0.4); text-transform: uppercase; letter-spacing: 0.5px; transition: all 0.3s ease;">
+                                            Attiva il tuo account
+                                        </a>
+                                    </td>
+                                </tr>
+                            </table>
+                            {% endblock %}
 
+                            <!-- Link di fallback -->
+                            <p style="color: #6b7280; font-size: 14px; margin: 0 0 30px 0; word-break: break-all;">
+                                O copia e incolla questo link: <br>
+                                <strong style="color: #059669;">http://{{ domain }}{{ port }}{% url 'smd-dash:activate' uidb64=uid token=token %}</strong>
+                            </p>
 
-{% block reset_link %}
-<a href="http://{{ domain }}{{port}}{% url 'smd-dash:activate' uidb64=uid token=token %}">Attiva </a> il tuo account
-{% endblock %}
+                            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 30px 0;">
 
-Se non hai effettuato tu la registrazione, puoi ignorare questa email. Per qualsiasi domanda o assistenza, il nostro team è sempre a tua disposizione.
+                            <p style="color: #6b7280; font-size: 14px; margin: 0 0 10px 0; line-height: 1.5;">
+                                <strong>Non hai effettuato tu la registrazione?</strong> Puoi tranquillamente
+                                ignorare questa email.
+                            </p>
+                            <p style="color: #6b7280; font-size: 14px; margin: 0; line-height: 1.5;">
+                                Per qualsiasi domanda o assistenza, il nostro team è sempre a tua disposizione.
+                            </p>
+                        </td>
+                    </tr>
 
-Benvenuto a bordo! Il team di <a href="http://{{ domain }}{{port}}">Smdonline.net</a>
-
-
-
-
-
+                    <!-- Footer -->
+                    <tr>
+                        <td style="padding: 30px 40px; text-align: center; background-color: #f8fafc; border-radius: 0 0 12px 12px; border-top: 1px solid #e2e8f0;">
+                            <p style="color: #64748b; font-size: 16px; margin: 0 0 12px 0; font-weight: 500;">
+                                Benvenuto a bordo! 🚀
+                            </p>
+                            <p style="color: #94a3b8; font-size: 14px; margin: 0 0 8px 0;">
+                                <a href="http://{{ domain }}{{ port }}" style="color: #4f46e5; text-decoration: none;">Smdonline.net</a> Team
+                            </p>
+                            <p style="color: #94a3b8; font-size: 12px; margin: 0;">
+                                © 2025 Smdonline.net - Tutti i diritti riservati
+                            </p>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>
 {% endautoescape %}

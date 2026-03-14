@@ -38,12 +38,14 @@ def owner_register(request):
                 port = ""
                 if settings.DEBUG:
                     port = ":8000"
-                message = render_to_string('dash/registration/account_activation_email.html', {
+                token = account_activation_token.make_token(user)
+                print(token)
+                message = render_to_string('registration/account_activation_email.html', {
                     'user': user,
                     'domain': current_site.domain,
                     'port': port,
                     'uid': urlsafe_base64_encode(force_bytes(user.pk)),
-                    'token': account_activation_token.make_token(user),
+                    'token': token,
                 })
 
                 owner.save()

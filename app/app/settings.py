@@ -59,7 +59,7 @@ INSTALLED_APPS = [
     'core',
     'home',
     'owner',
-    'dash'
+    'dash',
 ]
 
 MIDDLEWARE = [

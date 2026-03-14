@@ -1,18 +1,16 @@
-import localflavor.it.forms as ita_forms
-from django import forms
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm, PasswordChangeForm, AuthenticationForm, PasswordResetForm, \
     SetPasswordForm
-from django.utils.translation import gettext_lazy as _
-from django_countries.fields import CountryField
-from django_countries.widgets import CountrySelectWidget
+
 from django_recaptcha.fields import ReCaptchaField
-from localflavor.it import it_region
-from phonenumber_field.formfields import PhoneNumberField
-
-import core.models
-
-
+from app import tasks
+from django.contrib.sites.shortcuts import get_current_site
+from django.template.loader import render_to_string
+from core.tokens import account_activation_token
+from django.utils.http import   urlsafe_base64_encode
+from django.utils.encoding import force_bytes, force_str
+from django.conf import settings
 class AddCSSClassToFormFields:
     """Add 'form-controll ' class to form fields"""
 
@@ -45,7 +43,7 @@ class MyLoginForm(AddCSSClassToFormFields, AuthenticationForm):
 
 class MyPasswordResetForm(AddCSSClassToFormFields, PasswordResetForm):
     """Form for password reset"""
-    pass
+    captcha = ReCaptchaField()
 
 
 class MySetFasswordForm(AddCSSClassToFormFields, SetPasswordForm):

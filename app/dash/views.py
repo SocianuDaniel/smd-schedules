@@ -1,7 +1,6 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import get_user_model
-import  core
 from django.contrib.auth.views import (
     LoginView, PasswordChangeView, PasswordChangeDoneView, LogoutView,
     PasswordResetView, PasswordResetDoneView,
@@ -15,9 +14,9 @@ from django.conf import settings
 from django.contrib.sites.shortcuts import get_current_site
 from django.template.loader import render_to_string
 from app import tasks
-from django.http import HttpResponseBadRequest
-
-
+from django.http import HttpResponseBadRequest, HttpResponseRedirect
+from django.utils.http import   urlsafe_base64_encode
+from core.views import MyUpdateClass
 @login_required
 def dashboard(request):
     owner = get_object_or_404(core.models.Owner, user=request.user)
@@ -41,7 +40,7 @@ def activate(request, uidb64, token):
         port = ""
         if settings.DEBUG:
             port = ":8000"
-        message = render_to_string('dash/registration/activation_complete_email.html', {
+        message = render_to_string('registration/activation_complete_email.html', {
             'user': user,
             'port': port,
             'domain': current_site.domain,
@@ -56,30 +55,30 @@ def activate(request, uidb64, token):
     else:
         return HttpResponseBadRequest('Activation link is invalid!')
 
-# class UpdateContactInfoView(core.views.MyUpdateClass):
-#     form_class = core.forms.ContactInfoForm
-#     model = get_user_model()
-#     success_url = reverse_lazy('home:dash')
-#     app_name = 'home'
-#
-#     def get_object(self, queryset=None):
-#         obj = get_object_or_404(core.models.ContactInfo, user=self.request.user)
-#         return obj
-#
-#
-# class UpdateProfileInfoView(core.views.MyUpdateClass):
-#     """view for update the profile info"""
-#
-#     form_class = core.forms.FormUpdateProfile
-#     success_url = reverse_lazy('dash:dash')
-#     model = get_user_model()
-#     app_name = 'home'
-#
-#     def get_object(self, queryset=None):
-#         owner = get_object_or_404(core.models.Owner, user=self.request.user)
-#         obj = get_object_or_404(core.models.OwnerProfile, owner=owner)
-#         return obj
-#
+class UpdateContactInfoView(MyUpdateClass):
+    form_class = core.forms.ContactInfoForm
+    model = get_user_model()
+    success_url = reverse_lazy('home:dash')
+    app_name = 'home'
+
+    def get_object(self, queryset=None):
+        obj = get_object_or_404(core.models.ContactInfo, user=self.request.user)
+        return obj
+
+
+class UpdateProfileInfoView(core.views.MyUpdateClass):
+    """view for update the profile info"""
+
+    form_class = core.forms.FormUpdateProfile
+    success_url = reverse_lazy('dash:dash')
+    model = get_user_model()
+    app_name = 'home'
+
+    def get_object(self, queryset=None):
+        owner = get_object_or_404(core.models.Owner, user=self.request.user)
+        obj = get_object_or_404(core.models.OwnerProfile, owner=owner)
+        return obj
+
 
 class MyLoginView(LoginView):
     """Custom login view"""
@@ -91,22 +90,60 @@ class MyLoginView(LoginView):
 class MyPasswordChangeView(PasswordChangeView):
     template_name = 'core/base/form.html'
     form_class = core.forms.MyPasswordChangeForm
-    success_url = reverse_lazy("dash:user-change-password-done")
+    success_url = reverse_lazy("smd-dash:user-change-password-done")
 
 
 class MyPasswordResetView(PasswordResetView):
     """View for password reset"""
     template_name = "registration/password_reset.html"
     form_class = core.forms.MyPasswordResetForm
-    success_url = reverse_lazy('dash:user-password-reset-done')
+    success_url = reverse_lazy('smd-dash:user-password-reset-done')
     email_template_name = "registration/my_password_reset_email.html"
+    def form_valid(self, form):
+        email = form.cleaned_data["email"]
+        try:
+
+            user = get_user_model().objects.get(email__iexact=email, is_active=True)
+        except (TypeError, ValueError, OverflowError, get_user_model().DoesNotExist):
+            user = None
+        if user and  user.has_usable_password():  # skip se no password valida
+
+            current_site = get_current_site(self.request)
+
+            subject = 'Reset della password su smdonline.net'
+
+            port = ""
+            if settings.DEBUG:
+                port = ":8000"
+            from django.contrib.auth.tokens import default_token_generator
+
+            token = default_token_generator.make_token(user)
+
+            protocol = "https" if self.request.is_secure() else "http"
+            uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
+
+            message = render_to_string('registration/my_password_reset_email.html', {
+                    "user": user,
+                    "uid": uidb64,
+                    "token": token,
+                    "port": port,
+                    "protocol": protocol,
+                    "domain": current_site,
+                    "site_name": current_site.name
+            })
+            tasks.send_html_email.delay(subject,
+                                    message,
+                                    "noreplay@smdonline.net",
+                                    [user.email])
+
+        return HttpResponseRedirect(self.get_success_url())
 
 
 class MyPasswordResetConfirmView(PasswordResetConfirmView):
     """View For set the new password"""
     template_name = "registration/reset_password_confirm.html"
     form_class = core.forms.MySetFasswordForm
-    success_url = reverse_lazy('dash:user-password-reset-complete')
+    success_url = reverse_lazy('smd-dash:user-password-reset-complete')
 
 
 class MyPasswordResetCompleteView(PasswordResetCompleteView):
