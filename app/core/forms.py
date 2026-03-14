@@ -11,6 +11,9 @@ from core.tokens import account_activation_token
 from django.utils.http import   urlsafe_base64_encode
 from django.utils.encoding import force_bytes, force_str
 from django.conf import settings
+from django import forms
+
+
 class AddCSSClassToFormFields:
     """Add 'form-controll ' class to form fields"""
 
