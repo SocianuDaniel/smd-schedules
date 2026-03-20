@@ -23,5 +23,5 @@ urlpatterns = [
     path('change-password/', auth_views.MyPasswordChangeView.as_view(), name='user-change-password'),
     path('change-password-done/', auth_views.MyPasswordChangeDoneView.as_view(), name='user-change-password-done'),
     # path('address/<int:pk>/', auth_views.UpdateContactInfoView.as_view(), name='address-edit'),
-    path('profile-edit/<int:pk>/', auth_views.UpdateProfileInfoView.as_view(), name='profile-edit'),
+    # path('profile-edit/<int:pk>/', auth_views.UpdateProfileInfoView.as_view(), name='profile-edit'),
 ]

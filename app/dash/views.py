@@ -17,7 +17,7 @@ from app import tasks
 from django.http import HttpResponseBadRequest, HttpResponseRedirect
 from django.utils.http import   urlsafe_base64_encode
 from core.views import MyUpdateClass
-from core.forms import ContactInfoForm
+import core
 @login_required
 def dashboard(request):
     owner = get_object_or_404(core.models.Owner, user=request.user)
@@ -57,21 +57,12 @@ def activate(request, uidb64, token):
         return HttpResponseBadRequest('Activation link is invalid!')
 
 
-class UpdateContactInfoView(MyUpdateClass):
-    form_class = ContactInfoForm
-    model = get_user_model()
-    success_url = reverse_lazy('home:dash')
-    app_name = 'home'
-
-    def get_object(self, queryset=None):
-        obj = get_object_or_404(core.models.ContactInfo, user=self.request.user)
-        return obj
 
 
 class UpdateProfileInfoView(MyUpdateClass):
     """view for update the profile info"""
 
-    form_class = core.forms.FormUpdateProfile
+    #form_class = core.forms.FormUpdateProfile
     success_url = reverse_lazy('dash:dash')
     model = get_user_model()
     app_name = 'home'
