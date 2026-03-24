@@ -56,14 +56,7 @@
           {% if user.is_authenticated %}
           <li class="nav-item">
             {% include 'dash/menu/owner_menu.html' %}
-            <form action="{% url 'smd-dash:user-logout' %}" method="post">
-                {% csrf_token %}
-                <button type="submit" value="Logout" class="btn">logout</button>
-            </form>
         </li>
-          <li class="nav-item">
-                    <a class="nav-link" href="{% url 'owner:register' %}">Register</a>
-              </li>
 
               {% else %}
               <li class="nav-item">
