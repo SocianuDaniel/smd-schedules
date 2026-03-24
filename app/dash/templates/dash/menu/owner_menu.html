@@ -1,14 +1,14 @@
 <li class="nav-item dropdown">
     <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Profilo</a>
     <ul class="dropdown-menu">
-        <li>
-            <a class="dropdown-item" href="{% url 'dash:address-edit' user.pk %}">Contact Update </a>
-        </li>
+<!--        <li>-->
+<!--            <a class="dropdown-item" href="{% url 'smd-dash:address-edit' user.pk %}">Contact Update </a>-->
+<!--        </li>-->
 
 
-        <li><a class="dropdown-item" href="{% url 'dash:user-change-password' %}">Cambia Password </a></li>
+        <li><a class="dropdown-item" href="{% url 'smd-dash:user-change-password' %}">Cambia Password </a></li>
         <li>
-            <form action="{% url 'dash:user-logout' %}" method="post">
+            <form action="{% url 'smd-dash:user-logout' %}" method="post">
                 {% csrf_token %}
                 <input type="submit" value="Logout" class="btn"></input>
             </form>
