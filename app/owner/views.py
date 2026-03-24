@@ -9,7 +9,7 @@ from django.utils.encoding import force_bytes
 from app import tasks
 from core.tokens import account_activation_token
 from django.conf import settings
-
+from django.contrib.auth import logout
 
 # Create your views here.
 
@@ -17,7 +17,7 @@ from django.conf import settings
 def owner_register(request):
     """Function to register a new owner"""
 
-
+    logout(request)
     if request.method == "POST":
         form = forms.OwnerCreationForm(request.POST)
         if form.is_valid():

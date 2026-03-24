@@ -20,8 +20,14 @@ from core.views import MyUpdateClass
 import core
 @login_required
 def dashboard(request):
-    owner = get_object_or_404(core.models.Owner, user=request.user)
-    return render(request, 'dash/dash.html', {'owner': owner,'maria': 'maria'})
+    owner = None
+    try:
+        owner = core.models.Owner.objects.get(user=request.user)
+        return render(request, 'dash/dash.html', {'owner': owner,'maria': 'maria'})
+    except core.models.Owner.DoesNotExist:
+        logout(request)
+        return redirect(reverse_lazy('home:home'))
+
 
 
 def activate(request, uidb64, token):

@@ -54,13 +54,17 @@
     <div class="collapse navbar-collapse justify-content-end" id="collapsibleNavbar">
       <ul class="navbar-nav mr-auto">
           {% if user.is_authenticated %}
-          <li>
+          <li class="nav-item">
+            {% include 'dash/menu/owner_menu.html' %}
             <form action="{% url 'smd-dash:user-logout' %}" method="post">
                 {% csrf_token %}
-                <input type="submit" value="Logout" class="btn"></input>
+                <button type="submit" value="Logout" class="btn">logout</button>
             </form>
         </li>
-          is logged
+          <li class="nav-item">
+                    <a class="nav-link" href="{% url 'owner:register' %}">Register</a>
+              </li>
+
               {% else %}
               <li class="nav-item">
                     <a class="nav-link" href="{% url 'owner:register' %}">Register</a>
