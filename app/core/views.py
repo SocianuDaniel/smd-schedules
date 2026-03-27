@@ -44,11 +44,12 @@ class MyUpdateClass(MyBaseClass, UpdateView):
         # inst = self.model.objects.filter(id=self.kwargs.get('pk')).first()
         inst = self.get_object()
         print(inst.__dict__)
+        print(owner.__dict__)
         if 'owner_id' in inst.__dict__:
 
-            if owner == inst.owner:
+            if owner.user == instr:
                 return super().dispatch(request, *args, **kwargs)
-        elif inst.user == request.user:
+        elif inst == request.user:
             return super().dispatch(request, *args, **kwargs)
 
         messages.add_message(request, messages.ERROR, _('stai cercando di cambiare un ojjecto che non e tuo '))
