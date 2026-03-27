@@ -7,7 +7,7 @@
 {% endblock %}
 {% block content %}
 
-<form method="post" class="w-50 mx-auto" enctype="multipart/form-data">
+<form method="post" class="w-50 mx-auto">
     <h2 class="w-100 text-center display-3">update Contact Info</h2>
     {% csrf_token %}
      {% if form.non_field_errors %}
