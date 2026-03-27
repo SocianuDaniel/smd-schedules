@@ -69,7 +69,7 @@ class UpdateProfileInfoView(MyUpdateClass):
     """view for update the profile info"""
 
     form_class = core.forms.UpdateUserForm
-    success_url = reverse_lazy('dash:dash')
+    success_url = reverse_lazy('smd-dash:dash')
     model = get_user_model()
     app_name = 'home'
     template_name = 'dash/update.html'

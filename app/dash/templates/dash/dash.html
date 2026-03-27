@@ -28,7 +28,7 @@
 {% endblock %}
 
 {% block content %}
-    dashdoard {{ owner.user }}
+    dashdoard {{ owner.user.company_name }}
 <a href="{% url 'smd-dash:profile-edit' owner.user.id %}">change password</a>
 
 
