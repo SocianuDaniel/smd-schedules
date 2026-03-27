@@ -76,7 +76,7 @@ class UpdateProfileInfoView(MyUpdateClass):
 
     def get_object(self, queryset=None):
         owner = get_object_or_404(core.models.Owner, user=self.request.user)
-        return owner
+        return owner.user
 
 
 class MyLoginView(LoginView):
