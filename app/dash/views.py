@@ -165,5 +165,6 @@ class MyPasswordChangeDoneView(PasswordChangeDoneView):
     template_name = "registration/change_password_done.html"
 
 class MyProfileDetailView(MyDetailView):
+    template_name = 'dash/profile/view.html'
     def get_object(self, queryset=None):
         return self.request.user

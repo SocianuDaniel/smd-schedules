@@ -1,0 +1,88 @@
+{% extends "home/base.html" %}
+{% load static %}
+{% block title %}fitsmd{% endblock title %}
+{% block extra_style %}
+<style>
+
+</style>
+{% endblock %}
+
+{% block content %}
+
+hello {{object}}
+<table class="table w-50 mx-auto">
+    <tr>
+        <td>Email</td>
+        <td>{{object.email}}</td>
+    </tr>
+    <tr>
+        <td>company_name</td>
+        <td>{{object.company_name}}</td>
+    </tr>
+    <tr>
+        <td>First Name</td>
+        <td>{{object.first_name}}</td>
+    </tr>
+    <tr>
+        <td>Last Name</td>
+        <td>{{object.last_name}}</td>
+    </tr>
+    <tr>
+        <td>Street name</td>
+        <td>{{object.street_name}}</td>
+    </tr>
+    <tr>
+        <td>Street number</td>
+        <td>{{object.street_number}}</td>
+    </tr>
+    <tr>
+        <td>City</td>
+        <td>{{object.city}}</td>
+    </tr>
+    <tr>
+        <td>Zip Code</td>
+        <td>{{object.zip_code}}}</td>
+    </tr>
+    <tr>
+        <td>Province</td>
+        <td>{{object.province_name}}}</td>
+    </tr>
+    <tr>
+        <td>Region</td>
+        <td>{{object.region_name}}</td>
+    </tr>
+    <tr>
+        <td>Country</td>
+        <td>{{object.country_name}}</td>
+    </tr>
+    <tr>
+        <td>CF</td>
+        <td>{{object.social_security_number}}</td>
+    </tr>
+    <tr>
+        <td>IVA</td>
+        <td>{{object.vat_number}}</td>
+    </tr>
+    <tr>
+        <td>Legal Mail</td>
+        <td>{{object.legal_mail}}</td>
+    </tr>
+    <tr>
+        <td>Codice univoco</td>
+        <td>{{object.billing_code}}</td>
+    </tr>
+    <tr>
+        <td>Celulare</td>
+        <td>{{object.mobile_phone}}</td>
+    </tr>
+    <tr>
+        <td>Telefono</td>
+        <td>{{object.phone}}</td>
+    </tr>
+    <tr>
+    </tr>
+</table>
+
+
+
+{% endblock content %}

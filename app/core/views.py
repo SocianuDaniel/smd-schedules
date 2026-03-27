@@ -57,6 +57,6 @@ class MyUpdateClass(MyBaseClass, UpdateView):
 
 class MyDetailView(MyBaseClass, DetailView):
     """Detail Base"""
-    template_name = 'core/base/view_base.html'
+
     action = 'view'
 
