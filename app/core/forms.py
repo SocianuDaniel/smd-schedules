@@ -61,3 +61,12 @@ class MySetFasswordForm(AddCSSClassToFormFields, SetPasswordForm):
     pass
 
 
+class UpdateUserForm(AddCSSClassToFormFields, forms.ModelForm):
+    class Meta:
+        model = get_user_model()
+        fields = ('company_name','first_name','last_name',
+                  'street_name','street_number','city','zip_code','province_name','region_name',
+                  'country_name','social_security_number','vat_number','legal_mail','billing_code',
+                  'mobile_phone','phone'
+                  )
+

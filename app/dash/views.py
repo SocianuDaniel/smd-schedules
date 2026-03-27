@@ -68,15 +68,15 @@ def activate(request, uidb64, token):
 class UpdateProfileInfoView(MyUpdateClass):
     """view for update the profile info"""
 
-    #form_class = core.forms.FormUpdateProfile
+    form_class = core.forms.UpdateUserForm
     success_url = reverse_lazy('dash:dash')
     model = get_user_model()
     app_name = 'home'
+    template_name = 'dash/update.html'
 
     def get_object(self, queryset=None):
         owner = get_object_or_404(core.models.Owner, user=self.request.user)
-        obj = get_object_or_404(core.models.OwnerProfile, owner=owner)
-        return obj
+        return owner
 
 
 class MyLoginView(LoginView):
