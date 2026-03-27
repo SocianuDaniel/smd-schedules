@@ -54,3 +54,9 @@ class MyUpdateClass(MyBaseClass, UpdateView):
 
         messages.add_message(request, messages.ERROR, _('stai cercando di cambiare un ojjecto che non e tuo '))
         return redirect(self.success_url)
+
+class MyDetailView(MyBaseClass, DetailView):
+    """Detail Base"""
+    template_name = 'core/base/view_base.html'
+    action = 'view'
+

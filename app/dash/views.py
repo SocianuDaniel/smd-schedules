@@ -16,7 +16,7 @@ from django.template.loader import render_to_string
 from app import tasks
 from django.http import HttpResponseBadRequest, HttpResponseRedirect
 from django.utils.http import   urlsafe_base64_encode
-from core.views import MyUpdateClass
+from core.views import MyUpdateClass, MyDetailView
 import core
 @login_required
 def dashboard(request):
@@ -72,7 +72,7 @@ class UpdateProfileInfoView(MyUpdateClass):
     success_url = reverse_lazy('smd-dash:dash')
     model = get_user_model()
     app_name = 'home'
-    template_name = 'dash/update.html'
+    template_name = 'dash/profile/update.html'
 
     def get_object(self, queryset=None):
         owner = get_object_or_404(core.models.Owner, user=self.request.user)
@@ -163,3 +163,7 @@ class MyLogoutView(LogoutView):
 
 class MyPasswordChangeDoneView(PasswordChangeDoneView):
     template_name = "registration/change_password_done.html"
+
+class MyProfileDetailView(MyDetailView):
+    def get_object(self, queryset=None):
+        return self.request.user
