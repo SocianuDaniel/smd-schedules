@@ -55,6 +55,17 @@ services:
     working_dir: /app
     command: >
       sh -c "celery -A app worker --loglevel=info -P prefork"
+    environment:
+      - DB_HOST=db
+      - DB_NAME=${DB_NAME}
+      - DB_USER=${DB_USER}
+      - DB_PASS=${DB_PASS}
+      - SECRET_KEY=${DJANGO_SECRET_KEY}
+      - ALLOWED_HOSTS=${DJANGO_ALLOWED_HOSTS}
+      - RECAPTCHA_PRIVATE_KEY=${RECAPTCHA_PRIVATE_KEY}
+      - RECAPTCHA_PUBLIC_KEY=${RECAPTCHA_PUBLIC_KEY}
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - DEBUG=1
     depends_on:
       - redis
       - app
@@ -65,7 +76,16 @@ services:
     working_dir: /app
     command: celery -A app flower --port=5555
     environment:
-      CELERY_BROKER_URL: redis://redis:6379/0
+      - DB_HOST=db
+      - DB_NAME=${DB_NAME}
+      - DB_USER=${DB_USER}
+      - DB_PASS=${DB_PASS}
+      - SECRET_KEY=${DJANGO_SECRET_KEY}
+      - ALLOWED_HOSTS=${DJANGO_ALLOWED_HOSTS}
+      - RECAPTCHA_PRIVATE_KEY=${RECAPTCHA_PRIVATE_KEY}
+      - RECAPTCHA_PUBLIC_KEY=${RECAPTCHA_PUBLIC_KEY}
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - DEBUG=1
     ports:
       - "5555:5555"
     depends_on:
