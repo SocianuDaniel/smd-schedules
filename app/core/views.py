@@ -1,11 +1,12 @@
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import CreateView, ListView, UpdateView, DetailView, DeleteView
 from django.contrib.auth.mixins import LoginRequiredMixin
-# from django.shortcuts import  get_object_or_404, Http404, redirect, HttpResponse
+from django.shortcuts import  get_object_or_404, Http404, redirect, HttpResponse
 from django.urls import reverse_lazy
 from django.contrib import messages
+from django.views.generic.base import TemplateView
 from . import models
-
+from django.contrib.auth import logout
 
 class PassRequestToFormViewMixin:
     title = ""
@@ -21,11 +22,11 @@ class PassRequestToFormViewMixin:
         context["action"] = self.action
         name = ""
         obj = _('new')
-        if self.object:
+        if hasattr(self,'object'):
             obj = self.object
-        if self.model:
-            name=self.model.__name__
-        context["title"] = _('{}  {} {}'.format(self.action, obj, name))
+        # if hasattr(self, 'model'):
+        #     name = self.model.__class__.__name__
+        context["title"] = _('{}  {}'.format(self.action, obj))
         context['back_url'] = reverse_lazy('{}:dash'.format(self.app_name))
         return context
 
@@ -33,6 +34,22 @@ class PassRequestToFormViewMixin:
 class MyBaseClass(LoginRequiredMixin, PassRequestToFormViewMixin):
     """base edit view format"""
     template_name = 'core/base/form.html'
+
+
+class MyBaseDashboard(MyBaseClass, TemplateView):
+    """Base class for owner login base dashboard"""
+    def dispatch(self, request, *args, **kwargs):
+        owner = models.Owner.objects.filter(user=request.user).first()
+        if owner:
+            return super().dispatch(request, *args, **kwargs)
+        logout(request)
+        return redirect(reverse_lazy('home:home'))
+
+    def get_template_names(self):
+        if not self.app_name:
+            raise  Http404(_('error'))
+
+        return ['{}/dash.html'.format(self.app_name),]
 
 
 class MyUpdateClass(MyBaseClass, UpdateView):
@@ -44,11 +61,9 @@ class MyUpdateClass(MyBaseClass, UpdateView):
         # inst = self.model.objects.filter(id=self.kwargs.get('pk')).first()
         inst = self.get_object()
         print(inst.__dict__)
-        print(owner.__dict__)
+        # print(owner.__dict__)
         if 'owner_id' in inst.__dict__:
-
-            if owner.user == instr:
-                return super().dispatch(request, *args, **kwargs)
+            return super().dispatch(request, *args, **kwargs)
         elif inst == request.user:
             return super().dispatch(request, *args, **kwargs)
 
@@ -60,3 +75,12 @@ class MyDetailView(MyBaseClass, DetailView):
 
     action = 'view'
 
+class MyCreateClass(MyBaseClass, CreateView):
+    """Create base """
+    action = _('create')
+
+class MyDeleteClass(MyBaseClass, DeleteView):
+    """View for deleting """
+    action = _('Delete')
+    title = _('Confirm delete ')
+    extra_context = {'delete': True}

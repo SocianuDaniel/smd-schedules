@@ -6,7 +6,7 @@ from . import views as auth_views
 app_name = "smd-dash"
 
 urlpatterns = [
-    path('', auth_views.dashboard, name='dash'),
+    path('', auth_views.Dashboard.as_view(), name='dash'),
     path('login/', auth_views.MyLoginView.as_view(), name='user-login'),
     path('logout/', auth_views.MyLogoutView.as_view(), name='user-logout'),
     path('password-reset/', auth_views.MyPasswordResetView.as_view(), name='user-password-reset'),

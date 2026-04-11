@@ -1,0 +1,39 @@
+{% extends "home/base.html" %}
+{% load static %}
+{% block title %}fitsmd{% endblock title %}
+{% block extra_style %}
+    <style>
+        .profile-image {
+            max-width: 100px;
+        }
+
+        .card {
+
+        }
+
+        .card-body {
+            min-height: 150px;
+            background-color: black;
+            font-size: 80px;
+            color: white;
+
+        }
+
+        @media screen and (max-width: 500px) {
+            .profile-image {
+                max-width: 100%;
+            }
+        }
+    </style>
+{% endblock %}
+
+{% block content %}
+    Welcome Back  {{ owner.user.company_name }}
+    Profile completed at {{owner.user.completion_percentage}}
+
+
+
+
+
+
+{% endblock content %}

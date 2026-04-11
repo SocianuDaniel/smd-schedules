@@ -19,10 +19,12 @@ from django.urls import path, include
 from home import urls as home_urls
 from owner import urls as owner_urls
 from dash import urls as dash_urls
+from location import urls as location_urls
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('owner/', include(owner_urls)),
     path('dash/', include(dash_urls)),
+    path('location/', include(location_urls)),
     path('', include(home_urls)),
 ]

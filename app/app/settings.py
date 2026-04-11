@@ -12,20 +12,22 @@ https://docs.djangoproject.com/en/5.0/ref/settings/
 import environs
 env = environs.Env()
 # reading .env1 file
-env.read_env()
+
+
 from pathlib import Path
 import os
 from django.urls import reverse_lazy
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-
+print(BASE_DIR)
+env.read_env(BASE_DIR / ".env")
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY')
+SECRET_KEY = env('SECRET_KEY')
 if not SECRET_KEY:
     raise RuntimeError('SECRET_KEY environment variable not set')
 
@@ -60,6 +62,7 @@ INSTALLED_APPS = [
     'home',
     'owner',
     'dash',
+    'location',
 ]
 
 MIDDLEWARE = [

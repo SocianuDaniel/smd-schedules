@@ -16,17 +16,30 @@ from django.template.loader import render_to_string
 from app import tasks
 from django.http import HttpResponseBadRequest, HttpResponseRedirect
 from django.utils.http import   urlsafe_base64_encode
-from core.views import MyUpdateClass, MyDetailView
+from core.views import MyUpdateClass, MyDetailView, MyBaseDashboard
 import core
-@login_required
-def dashboard(request):
-    owner = None
-    try:
-        owner = core.models.Owner.objects.get(user=request.user)
-        return render(request, 'dash/dash.html', {'owner': owner,'maria': 'maria'})
-    except core.models.Owner.DoesNotExist:
-        logout(request)
-        return redirect(reverse_lazy('home:home'))
+from .apps import DashConfig as app
+
+class Dashboard(MyBaseDashboard):
+    app_name = app.name
+    action = 'dashboard'
+    model = core.models.Owner
+    object = 'view'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        owner = get_object_or_404(core.models.Owner, user=self.request.user)
+        context['owner'] = owner
+        return context
+# @login_required
+# def dashboard(request):
+#     owner = None
+#     try:
+#         owner = core.models.Owner.objects.get(user=request.user)
+#         return render(request, 'dash/dash.html', {'owner': owner,'maria': 'maria'})
+#     except core.models.Owner.DoesNotExist:
+#         logout(request)
+#         return redirect(reverse_lazy('home:home'))
 
 
 
@@ -167,4 +180,6 @@ class MyPasswordChangeDoneView(PasswordChangeDoneView):
 class MyProfileDetailView(MyDetailView):
     template_name = 'dash/profile/view.html'
     def get_object(self, queryset=None):
-        return self.request.user
+        owner = get_object_or_404(core.models.Owner, user=self.request.user)
+        self.model=owner
+        return owner

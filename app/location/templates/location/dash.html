@@ -1,0 +1,70 @@
+{% extends "home/base.html" %}
+{% load static %}
+{% block title %}fitsmd{% endblock title %}
+{% block extra_style %}
+    <style>
+        .profile-image {
+            max-width: 100px;
+        }
+
+        .card {
+
+        }
+
+
+
+        @media screen and (max-width: 500px) {
+            .profile-image {
+                max-width: 100%;
+            }
+        }
+    </style>
+{% endblock %}
+
+{% block content %}
+
+<h3 class="text-center w-100 display-3">Your locations {{owner}}</h3>
+<div class="d-flex justify-content-center" ><div><a href="{% url 'location:add' %}" class="btn btn-primary"><i class="fa-solid fa-plus"> new location</i></a></div> </div>
+<div class="d-flex justify-content-around mt-5 p-3  ">
+    {% for location in locations %}
+<div class="card " style="width: 400px;">
+  <div class="card-header text-center">
+
+      <div class="d-flex justify-content-around" >
+            <div><a href="{% url 'location:edit' location.slug %}"><i class="fa-solid fa-edit"></i></a></div>
+          <div>{{location.name}}</div>
+          <div class="d-flex justify-content-end">
+
+                <div><a href="{% url 'location:delete' location.slug %}"><i class="fa-solid fa-trash"></i></a></div>
+          </div>
+
+      </div>
+
+  </div>
+  <div class="card-body">
+      <p class="card-text">{{ location.description }}</p>
+      <a href="tel:{{location.phone}}" class="btn "><i class="fa-solid fa-phone"></i> {{location.phone}}</a>
+      <br>
+      <a href="mailto:{{location.email}}" class="btn"><i class="fa-solid fa-envelope"></i> {{location.email}}</a>
+      <br>
+      {% if  location.show_in_search_home %}
+      visibile in ricerca
+      {% else %}
+      non visibile in ricerca home
+      {% endif %}
+
+
+
+  </div>
+  <div class="card-footer">{{location.slug}}</div>
+</div>
+{% endfor %}
+</div>
+
+
+
+
+
+
+
+{% endblock content %}

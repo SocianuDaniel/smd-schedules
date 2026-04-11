@@ -1,6 +1,6 @@
 {% extends "home/base.html" %}
 {% load static %}
-{% block title %}fitsmd{% endblock title %}
+{% block title %}{{title}}{% endblock title %}
 {% block extra_style %}
     <style>
         .profile-image {
@@ -28,8 +28,10 @@
 {% endblock %}
 
 {% block content %}
-    dashdoard {{ owner.user.company_name }}
-<a href="{% url 'smd-dash:profile-edit' owner.user.id %}">change password</a>
+{{ title }}
+    Welcome Back  {{ owner.user.company_name }}
+    Profile completed at {{owner.user.completion_percentage}}
+
 
 
 

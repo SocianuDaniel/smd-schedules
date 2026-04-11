@@ -1,6 +1,6 @@
 {% extends "home/base.html" %}
 {% load static %}
-{% block title %}fitsmd{% endblock title %}
+{% block title %}{{ title }}{% endblock title %}
 {% block extra_style %}
 <style>
 
@@ -11,12 +11,17 @@
 
 hello {{object}}
 <table class="table w-50 mx-auto">
+    <thead>
+    <tr>
+        <th></th>
+        <th><a href="{% url 'smd-dash:profile-edit' object.id %}" class="btn btn-link">Edit</a></th>
+    </tr>
     <tr>
         <td>Email</td>
         <td>{{object.email}}</td>
     </tr>
     <tr>
-        <td>company_name</td>
+        <td>Organisation</td>
         <td>{{object.company_name}}</td>
     </tr>
     <tr>
@@ -41,11 +46,11 @@ hello {{object}}
     </tr>
     <tr>
         <td>Zip Code</td>
-        <td>{{object.zip_code}}}</td>
+        <td>{{object.zip_code}}</td>
     </tr>
     <tr>
         <td>Province</td>
-        <td>{{object.province_name}}}</td>
+        <td>{{object.province_name}}</td>
     </tr>
     <tr>
         <td>Region</td>

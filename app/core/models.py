@@ -13,6 +13,8 @@ from phonenumber_field.modelfields import PhoneNumberField
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.core.exceptions import ValidationError
 from django .db.models import Q
+from django.utils.text import slugify
+from decimal import Decimal
 
 
 class LimitCountries(Countries):
@@ -49,7 +51,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     """User in the System"""
     email = models.EmailField(max_length=255, unique=True)
     company_name = models.CharField(
-        verbose_name=_('company name'),
+        _('Organisation'),
         max_length=250, blank=True
     )
     first_name = models.CharField(
@@ -208,6 +210,128 @@ class Contract(models.Model):
 
     def __str__(self):
         return f'{self.owner}-{self.weekHours}-{_("week hours contract")}'
+
+
+class Location(models.Model):
+    """Class for creation of a location for an owner"""
+
+    owner = models.ForeignKey(
+        Owner,
+        related_name='locations',
+        on_delete=models.CASCADE
+    )
+    name = models.CharField(
+        _('location name'),
+        max_length=250,
+        db_index=True
+    )
+    city = models.CharField(
+        verbose_name=_("city name"),
+        max_length=200,
+        blank=True,
+        db_index=True
+    )
+    province_name = models.CharField(
+        verbose_name=_("province name"),
+        max_length=250,
+        blank=True,
+        choices=it_province.PROVINCE_CHOICES,
+        db_index=True
+    )
+    region_name = models.CharField(
+        verbose_name=_("region name"),
+        max_length=250,
+        blank=True,
+        choices=it_region.REGION_CHOICES,
+        db_index=True
+    )
+    country_name = CountryField(
+        countries=LimitCountries,
+        default='IT'
+    )
+    email = models.EmailField(
+        max_length=255,
+        blank=True
+    )
+    phone = PhoneNumberField(
+        verbose_name=_('phone'),
+        region='IT',
+        blank=True
+    )
+    description = models.TextField(blank=True)
+    show_in_search_home = models.BooleanField(
+        default=True,
+        verbose_name=_('show in main page search'),
+        db_index=True
+    )
+    slug = models.SlugField(
+        max_length=250,
+        unique=True,
+        blank=True,
+        db_index=True
+    )
+
+    class Meta:
+        ordering = ['name']
+        verbose_name = _('location')
+        verbose_name_plural = _('locations')
+        indexes = [
+            models.Index(fields=['show_in_search_home', 'region_name']),
+            models.Index(fields=['show_in_search_home', 'province_name']),
+            models.Index(fields=['show_in_search_home', 'city']),
+            models.Index(fields=['owner', 'slug']),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        errors = {}
+
+        if not self.name or not self.name.strip():
+            errors['name'] = _('Location name is required.')
+
+        if self.city:
+            self.city = self.city.strip()
+
+        if self.email:
+            self.email = self.email.strip().lower()
+
+        if self.slug:
+            self.slug = slugify(self.slug)
+
+        if self.show_in_search_home:
+            if not self.city:
+                errors['city'] = _('City is required if the location must appear in homepage search.')
+            if not self.province_name:
+                errors['province_name'] = _('Province is required if the location must appear in homepage search.')
+            if not self.region_name:
+                errors['region_name'] = _('Region is required if the location must appear in homepage search.')
+
+        if errors:
+            raise ValidationError(errors)
+
+    def _generate_unique_slug(self):
+        base_slug = slugify(self.name)[:240] or "location"
+        slug = base_slug
+        counter = 1
+
+        while Location.objects.filter(slug=slug).exclude(pk=self.pk).exists():
+            suffix = f"-{counter}"
+            slug = f"{base_slug[:250 - len(suffix)]}{suffix}"
+            counter += 1
+
+        return slug
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+
+        if not self.slug:
+            self.slug = self._generate_unique_slug()
+
+        super().save(*args, **kwargs)
+
+
 
 
 class Employee(models.Model):
