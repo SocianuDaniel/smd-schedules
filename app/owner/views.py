@@ -51,7 +51,7 @@ def owner_register(request):
                 owner.save()
                 tasks.send_html_email.delay(subject,
                                             message,
-                                            "noreplay@smdonline.net",
+                                            "admin@smdonline.net",
                                             [user.email]
                                             )
 

@@ -147,7 +147,7 @@ class MyPasswordResetView(PasswordResetView):
             })
             tasks.send_html_email.delay(subject,
                                     message,
-                                    "noreplay@smdonline.net",
+                                    "admin@smdonline.net",
                                     [user.email])
 
         return HttpResponseRedirect(self.get_success_url())
