@@ -68,7 +68,7 @@ def activate(request, uidb64, token):
 
         tasks.send_html_email.delay(subject,
                                     message,
-                                    "noreplay@smdonline.net",
+                                    "admin@smdonline.net",
                                     [user.email]
                                     )
         return redirect('smd-dash:activation-complete')
@@ -177,9 +177,17 @@ class MyLogoutView(LogoutView):
 class MyPasswordChangeDoneView(PasswordChangeDoneView):
     template_name = "registration/change_password_done.html"
 
+
 class MyProfileDetailView(MyDetailView):
     template_name = 'dash/profile/view.html'
     def get_object(self, queryset=None):
         owner = get_object_or_404(core.models.Owner, user=self.request.user)
         self.model=owner
         return owner
+
+    def dispatch(self, request, *args, **kwargs):
+        owner = core.models.Owner.objects.filter(user=request.user).first()
+        if owner:
+            return super().dispatch(request, *args, **kwargs)
+        logout(request)
+        return redirect(reverse_lazy('home:home'))

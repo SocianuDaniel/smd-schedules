@@ -3,7 +3,6 @@ from django.contrib.auth.models import (
     BaseUserManager,
     PermissionsMixin
 )
-from django.db import models
 from django.contrib.auth import get_user_model
 from django_countries.fields import CountryField
 from django.utils.translation import gettext_lazy as _
@@ -15,8 +14,11 @@ from django.core.exceptions import ValidationError
 from django .db.models import Q
 from django.utils.text import slugify
 from decimal import Decimal
-
-
+from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
+from django.contrib.contenttypes.models import ContentType
+from django.db import models, transaction
+from datetime import datetime, timedelta
+from django.utils import timezone
 class LimitCountries(Countries):
 
     only = [
@@ -212,84 +214,155 @@ class Contract(models.Model):
         return f'{self.owner}-{self.weekHours}-{_("week hours contract")}'
 
 
-class Location(models.Model):
-    """Class for creation of a location for an owner"""
+class EventTheme(models.Model):
+    name = models.CharField(
+        max_length=120,
+        unique=True,
+        verbose_name=_("theme name"),
+    )
+    slug = models.SlugField(
+        max_length=140,
+        unique=True,
+        blank=True,
+    )
+    description = models.TextField(
+        blank=True,
+        verbose_name=_("description"),
+    )
+    is_active = models.BooleanField(
+        default=True,
+        verbose_name=_("active"),
+    )
 
+    images = GenericRelation(
+        "MediaImage",
+        related_query_name="event_themes",
+    )
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = _("event theme")
+        verbose_name_plural = _("event themes")
+
+    def __str__(self):
+        return self.name
+
+    def _generate_unique_slug(self):
+        base_slug = slugify(self.name)[:130] or "theme"
+        slug = base_slug
+        counter = 1
+
+        while EventTheme.objects.filter(slug=slug).exclude(pk=self.pk).exists():
+            suffix = f"-{counter}"
+            slug = f"{base_slug[:140 - len(suffix)]}{suffix}"
+            counter += 1
+
+        return slug
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = self._generate_unique_slug()
+        super().save(*args, **kwargs)
+
+
+class LocationQuerySet(models.QuerySet):
+    def with_owner(self):
+        return self.select_related("owner")
+
+    def visible_in_home(self):
+        return self.filter(show_in_search_home=True)
+
+    def by_owner(self, owner):
+        return self.filter(owner=owner)
+
+
+class Location(models.Model):
     owner = models.ForeignKey(
-        Owner,
-        related_name='locations',
-        on_delete=models.CASCADE
+        "Owner",
+        related_name="locations",
+        on_delete=models.CASCADE,
     )
     name = models.CharField(
-        _('location name'),
+        _("location name"),
         max_length=250,
-        db_index=True
+        db_index=True,
     )
     city = models.CharField(
         verbose_name=_("city name"),
         max_length=200,
         blank=True,
-        db_index=True
+        db_index=True,
     )
     province_name = models.CharField(
         verbose_name=_("province name"),
         max_length=250,
         blank=True,
         choices=it_province.PROVINCE_CHOICES,
-        db_index=True
+        db_index=True,
     )
     region_name = models.CharField(
         verbose_name=_("region name"),
         max_length=250,
         blank=True,
         choices=it_region.REGION_CHOICES,
-        db_index=True
+        db_index=True,
     )
     country_name = CountryField(
         countries=LimitCountries,
-        default='IT'
+        default="IT",
     )
     email = models.EmailField(
         max_length=255,
-        blank=True
+        blank=True,
     )
     phone = PhoneNumberField(
-        verbose_name=_('phone'),
-        region='IT',
-        blank=True
+        verbose_name=_("phone"),
+        region="IT",
+        blank=True,
     )
     description = models.TextField(blank=True)
     show_in_search_home = models.BooleanField(
         default=True,
-        verbose_name=_('show in main page search'),
-        db_index=True
+        verbose_name=_("show in main page search"),
+        db_index=True,
     )
     slug = models.SlugField(
         max_length=250,
         unique=True,
         blank=True,
-        db_index=True
+        db_index=True,
     )
 
+    images = GenericRelation(
+        "MediaImage",
+        related_query_name="locations",
+    )
+
+    objects = LocationQuerySet.as_manager()
+
     class Meta:
-        ordering = ['name']
-        verbose_name = _('location')
-        verbose_name_plural = _('locations')
+        ordering = ["name"]
+        verbose_name = _("location")
+        verbose_name_plural = _("locations")
         indexes = [
-            models.Index(fields=['show_in_search_home', 'region_name']),
-            models.Index(fields=['show_in_search_home', 'province_name']),
-            models.Index(fields=['show_in_search_home', 'city']),
-            models.Index(fields=['owner', 'slug']),
+            models.Index(fields=["show_in_search_home", "region_name"]),
+            models.Index(fields=["show_in_search_home", "province_name"]),
+            models.Index(fields=["show_in_search_home", "city"]),
+            models.Index(fields=["owner", "slug"]),
         ]
 
     def __str__(self):
         return self.name
 
+    @property
+    def owner_user(self):
+        return getattr(self.owner, "user", None)
+
     def clean(self):
         errors = {}
 
         if not self.name or not self.name.strip():
-            errors['name'] = _('Location name is required.')
+            errors["name"] = _("Location name is required.")
 
         if self.city:
             self.city = self.city.strip()
@@ -302,11 +375,11 @@ class Location(models.Model):
 
         if self.show_in_search_home:
             if not self.city:
-                errors['city'] = _('City is required if the location must appear in homepage search.')
+                errors["city"] = _("City is required if the location must appear in homepage search.")
             if not self.province_name:
-                errors['province_name'] = _('Province is required if the location must appear in homepage search.')
+                errors["province_name"] = _("Province is required if the location must appear in homepage search.")
             if not self.region_name:
-                errors['region_name'] = _('Region is required if the location must appear in homepage search.')
+                errors["region_name"] = _("Region is required if the location must appear in homepage search.")
 
         if errors:
             raise ValidationError(errors)
@@ -331,7 +404,75 @@ class Location(models.Model):
 
         super().save(*args, **kwargs)
 
+    @property
+    def cover_image(self):
+        return self.images.filter(
+            purpose=MediaImage.Purpose.COVER,
+            is_active=True
+        ).first()
 
+    @property
+    def gallery_images(self):
+        return self.images.filter(
+            purpose=MediaImage.Purpose.GALLERY,
+            is_active=True
+        )
+
+
+class MediaImage(models.Model):
+    class Purpose(models.TextChoices):
+        GALLERY = "gallery", _("Gallery")
+        COVER = "cover", _("Cover")
+        DESCRIPTION = "description", _("Description content")
+
+    title = models.CharField(
+        max_length=200,
+        blank=True,
+        verbose_name=_("title"),
+    )
+    image = models.ImageField(
+        upload_to="locations-events/",
+        verbose_name=_("image"),
+    )
+    alt_text = models.CharField(
+        max_length=255,
+        blank=True,
+        verbose_name=_("alt text"),
+    )
+    purpose = models.CharField(
+        max_length=20,
+        choices=Purpose.choices,
+        default=Purpose.GALLERY,
+        verbose_name=_("purpose"),
+    )
+    sort_order = models.PositiveIntegerField(
+        default=0,
+        verbose_name=_("sort order"),
+    )
+    is_active = models.BooleanField(
+        default=True,
+        verbose_name=_("active"),
+    )
+
+    content_type = models.ForeignKey(
+        ContentType,
+        on_delete=models.CASCADE,
+    )
+    object_id = models.PositiveBigIntegerField()
+    content_object = GenericForeignKey("content_type", "object_id")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+        verbose_name = _("media image")
+        verbose_name_plural = _("media images")
+        indexes = [
+            models.Index(fields=["content_type", "object_id"]),
+        ]
+
+    def __str__(self):
+        return self.title or f"Image #{self.pk}"
 
 
 class Employee(models.Model):

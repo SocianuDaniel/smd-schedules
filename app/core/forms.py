@@ -22,16 +22,30 @@ import core.models
 from django.utils.text import slugify
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
+from django.contrib.contenttypes.forms import (
+    BaseGenericInlineFormSet,
+    generic_inlineformset_factory,
+)
+
 
 class AddCSSClassToFormFields:
     """Add 'form-controll ' class to form fields"""
     class_name = 'form-control'
+    default_checkbox_classes = "form-check-input"
+    default_select_classes = "form-select"
+
     def __init__(self, *args, **kwargs):
         if "request" in kwargs.keys():
             self.request = kwargs.pop("request")
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
-            field.widget.attrs['class'] = self.class_name
+            widget = field.widget
+            if isinstance(widget, forms.CheckboxInput):
+                widget.attrs.setdefault("class", self.default_checkbox_classes)
+            elif isinstance(widget, forms.Select):
+                widget.attrs.setdefault("class", self.default_select_classes)
+            else:
+                widget.attrs['class'] = self.class_name
 
 
 class OwnerCreationForm(UserCreationForm, AddCSSClassToFormFields):
@@ -140,3 +154,135 @@ class UpdateLocationForm(CreateLocationForm):
 
 class DeleteForm(AddCSSClassToFormFields, forms.Form):
     pass
+
+
+class MediaImageForm(forms.ModelForm):
+    set_as_cover = forms.BooleanField(
+        required=False,
+        label=_("Set as cover"),
+    )
+
+    class Meta:
+        model = core.models.MediaImage
+        fields = [
+            "title",
+            "image",
+            "alt_text",
+            "sort_order",
+            "is_active",
+        ]
+        widgets = {
+            "title": forms.TextInput(attrs={"class": "form-control"}),
+            "image": forms.ClearableFileInput(attrs={"class": "form-control"}),
+            "alt_text": forms.TextInput(attrs={"class": "form-control"}),
+            "sort_order": forms.NumberInput(attrs={"class": "form-control"}),
+            "is_active": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        if self.instance.pk and self.instance.purpose == core.models.MediaImage.Purpose.COVER:
+            self.fields["set_as_cover"].initial = True
+
+
+class BaseLocationImageFormSet(BaseGenericInlineFormSet):
+    MAX_GALLERY_IMAGES = 5
+
+    def clean(self):
+        super().clean()
+
+        if any(self.errors):
+            return
+
+        cover_count = 0
+        gallery_count = 0
+
+        for form in self.forms:
+            if not hasattr(form, "cleaned_data"):
+                continue
+
+            if not form.cleaned_data:
+                continue
+
+            if form.cleaned_data.get("DELETE", False):
+                continue
+
+            image = form.cleaned_data.get("image") or getattr(form.instance, "image", None)
+            is_active = form.cleaned_data.get("is_active", True)
+            set_as_cover = form.cleaned_data.get("set_as_cover", False)
+
+            if not image or not is_active:
+                continue
+
+            if set_as_cover:
+                cover_count += 1
+            else:
+                gallery_count += 1
+
+        if cover_count > 1:
+            raise ValidationError(
+                _("Only one active cover image is allowed for each location.")
+            )
+
+        if gallery_count > self.MAX_GALLERY_IMAGES:
+            raise ValidationError(
+                _("You can upload a maximum of %(max)s gallery images per location.") % {
+                    "max": self.MAX_GALLERY_IMAGES
+                }
+            )
+
+    def save(self, commit=True):
+        instances = super().save(commit=False)
+
+        selected_cover_form = None
+        active_forms = []
+
+        for form in self.forms:
+            if not hasattr(form, "cleaned_data"):
+                continue
+
+            if not form.cleaned_data or form.cleaned_data.get("DELETE", False):
+                continue
+
+            active_forms.append(form)
+
+            if form.cleaned_data.get("set_as_cover") and form.cleaned_data.get("is_active", True):
+                selected_cover_form = form
+
+        for obj in self.deleted_objects:
+            obj.delete()
+
+        for form in active_forms:
+            instance = form.instance
+
+            if form.cleaned_data.get("is_active", True):
+                if selected_cover_form and form is selected_cover_form:
+                    instance.purpose = core.models.MediaImage.Purpose.COVER
+                else:
+                    instance.purpose = core.models.MediaImage.Purpose.GALLERY
+
+            if commit:
+                instance.save()
+
+        if commit:
+            self.save_m2m()
+
+        return [form.instance for form in active_forms]
+
+
+LocationImageFormSet = generic_inlineformset_factory(
+    model=core.models.MediaImage,
+    form=MediaImageForm,
+    formset=BaseLocationImageFormSet,
+    fields=[
+        "title",
+        "image",
+        "alt_text",
+        "sort_order",
+        "is_active",
+    ],
+    extra=1,
+    can_delete=True,
+    max_num=6,
+)

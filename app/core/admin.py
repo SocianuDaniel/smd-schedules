@@ -77,3 +77,6 @@ admin.site.register(models.Employee)
 admin.site.register(models.Shift)
 admin.site.register(models.Schedule)
 admin.site.register(models.Location)
+admin.site.register(models.MediaImage)
+
+

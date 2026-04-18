@@ -28,6 +28,7 @@
 <div class="d-flex justify-content-around mt-5 p-3  ">
     {% for location in locations %}
 <div class="card " style="width: 400px;">
+
   <div class="card-header text-center">
 
       <div class="d-flex justify-content-around" >
@@ -41,12 +42,19 @@
       </div>
 
   </div>
+    {% if location.cover_image and location.cover_image.image %}
+    <img class="card-img-bottom"
+        src="{{ location.cover_image.image.url }}"
+        alt="{{ location.cover_image.alt_text|default:location.name }}"
+    >
+{% endif %}
   <div class="card-body">
       <p class="card-text">{{ location.description }}</p>
       <a href="tel:{{location.phone}}" class="btn "><i class="fa-solid fa-phone"></i> {{location.phone}}</a>
       <br>
       <a href="mailto:{{location.email}}" class="btn"><i class="fa-solid fa-envelope"></i> {{location.email}}</a>
       <br>
+
       {% if  location.show_in_search_home %}
       visibile in ricerca
       {% else %}

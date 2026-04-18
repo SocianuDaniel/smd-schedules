@@ -1,12 +1,18 @@
 
 
-from core.forms import CreateLocationForm, UpdateLocationForm, DeleteForm
+from core.forms import (
+    CreateLocationForm, UpdateLocationForm,
+    DeleteForm, CreateLocationForm, LocationImageFormSet
+)
 from django.urls import reverse_lazy
 from django.contrib import messages
 from django.shortcuts import  get_object_or_404
 from .apps import LocationConfig as app
-from core.views import  MyCreateClass, MyBaseDashboard, MyUpdateClass, MyDeleteClass
+from core.views import  MyCreateClass, MyBaseDashboard, MyUpdateClass, MyDeleteClass, MyDetailView
 from core import models
+from django.http import HttpResponseRedirect
+from django.db import transaction
+from django.utils.translation import gettext_lazy as _
 
 
 class LocationDashboard(MyBaseDashboard):
@@ -28,17 +34,9 @@ class CreateLocation(MyCreateClass):
     success_url = reverse_lazy('{}:dash'.format(app.name))
     app_name = app.name
 
-    def form_valid(self, form):
-        self.object = form.save(commit=False)
-        owner = get_object_or_404(models.Owner, user=self.request.user)
-
-        self.object.owner = owner
-        self.object.save()
-        return super().form_valid(form)
-
 
 class UpdateLocation(MyUpdateClass):
-    form_class = UpdateLocationForm
+    form_class = CreateLocationForm
     success_url = reverse_lazy('location:dash')
     model = models.Location
     app_name = app.name
@@ -51,3 +49,47 @@ class DeleteLocation(MyDeleteClass):
     app_name = app.name
     model = models.Location
     form_class = DeleteForm
+
+
+class LocationImagesUpdateView(MyDetailView):
+    template_name = "location/location_images_form.html"
+    context_object_name = "location"
+    model = models.Location
+    app_name = app.name
+
+    def get_queryset(self):
+        return self.model.objects.with_owner().by_owner(self.request.user.owner)
+
+    def get_success_url(self):
+        return reverse_lazy("{}:images-update".format(self.app_name), kwargs={"slug": self.object.slug})
+
+    def get_formset(self):
+        if self.request.method == "POST":
+            return LocationImageFormSet(
+                self.request.POST,
+                self.request.FILES,
+                instance=self.object,
+                prefix="images",
+            )
+        return LocationImageFormSet(
+            instance=self.object,
+            prefix="images",
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["image_formset"] = kwargs.get("image_formset") or self.get_formset()
+        return context
+
+    def post(self, request, *args, **kwargs):
+        self.object = self.get_object()
+        formset = self.get_formset()
+
+        if formset.is_valid():
+            with transaction.atomic():
+                formset.save()
+            messages.success(request, _("Images updated successfully."))
+            return HttpResponseRedirect(self.get_success_url())
+
+        messages.error(request, _("Please correct the errors below."))
+        return self.render_to_response(self.get_context_data(image_formset=formset))

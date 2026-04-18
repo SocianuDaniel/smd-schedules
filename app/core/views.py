@@ -24,8 +24,6 @@ class PassRequestToFormViewMixin:
         obj = _('new')
         if hasattr(self,'object'):
             obj = self.object
-        # if hasattr(self, 'model'):
-        #     name = self.model.__class__.__name__
         context["title"] = _('{}  {}'.format(self.action, obj))
         context['back_url'] = reverse_lazy('{}:dash'.format(self.app_name))
         return context
@@ -60,8 +58,6 @@ class MyUpdateClass(MyBaseClass, UpdateView):
         owner = models.Owner.objects.filter(user=request.user).first()
         # inst = self.model.objects.filter(id=self.kwargs.get('pk')).first()
         inst = self.get_object()
-        print(inst.__dict__)
-        # print(owner.__dict__)
         if 'owner_id' in inst.__dict__:
             return super().dispatch(request, *args, **kwargs)
         elif inst == request.user:
@@ -70,14 +66,17 @@ class MyUpdateClass(MyBaseClass, UpdateView):
         messages.add_message(request, messages.ERROR, _('stai cercando di cambiare un ojjecto che non e tuo '))
         return redirect(self.success_url)
 
+
 class MyDetailView(MyBaseClass, DetailView):
     """Detail Base"""
 
     action = 'view'
 
+
 class MyCreateClass(MyBaseClass, CreateView):
     """Create base """
     action = _('create')
+
 
 class MyDeleteClass(MyBaseClass, DeleteView):
     """View for deleting """

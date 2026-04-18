@@ -45,9 +45,22 @@
         </div>
     {% endfor %}
 
-    </div>
-    <button type="submit" class="btn ">{{ action }}</button>
+    {% if image_formset %}
+        <h3>Images</h3>
+            {{ image_formset.management_form }}
 
-        <a href="{{ back_url }} ">Cancel</a>
+            {% for image_form in image_formset %}
+            <div class="image-form">
+            {{ image_form.as_p }}
+            </div>
+        <hr>
+            {% endfor %}
+    {% endif %}
+
+
+    </div>
+    <button type="submit" class="btn btn-primary ">{{ action }}</button>
+
+        <a href="{{ back_url }} " class="btn" >Cancel</a>
 </form>
 {% endblock %}

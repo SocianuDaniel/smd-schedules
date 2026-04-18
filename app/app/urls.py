@@ -20,6 +20,9 @@ from home import urls as home_urls
 from owner import urls as owner_urls
 from dash import urls as dash_urls
 from location import urls as location_urls
+from django.conf import settings
+from django.conf.urls.static import static
+
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -28,3 +31,5 @@ urlpatterns = [
     path('location/', include(location_urls)),
     path('', include(home_urls)),
 ]
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

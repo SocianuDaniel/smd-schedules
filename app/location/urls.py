@@ -9,6 +9,7 @@ urlpatterns = [
     path('add/', views.CreateLocation.as_view(), name="add"),
     path('edit/<slug:slug>/', views.UpdateLocation.as_view(), name="edit"),
     path('delete/<slug:slug>/', views.DeleteLocation.as_view(), name="delete"),
+    path("<slug:slug>/images/", views.LocationImagesUpdateView.as_view(), name="images-update"),
 
 
 ]

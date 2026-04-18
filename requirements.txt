@@ -10,5 +10,6 @@ django-bootstrap5
 uwsgi
 flower
 environs
+Pillow
 
 
