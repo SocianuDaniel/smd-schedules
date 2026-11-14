@@ -12,8 +12,11 @@ services:
     command: >
       sh -c " python manage.py wait_for_db &&
               python manage.py migrate &&
+              python manage.py import_istat_comuni &&
+              python manage.py importa_cap &&
               python manage.py update_site_domain &&
               python manage.py create_admin_superuser &&
+              
               python manage.py runserver 0.0.0.0:8000"
     environment:
       - DB_HOST=db
@@ -37,7 +40,7 @@ services:
   db:
     image: postgres:18-alpine
     volumes:
-      - dev-db-data:/var/lib/postgresql/data
+      - dev-db-data:/var/lib/postgresql
     environment:
       - POSTGRES_DB=${DB_NAME}
       - POSTGRES_USER=${DB_USER}

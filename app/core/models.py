@@ -13,12 +13,126 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.core.exceptions import ValidationError
 from django .db.models import Q
 from django.utils.text import slugify
-from decimal import Decimal
+
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
 from django.contrib.contenttypes.models import ContentType
 from django.db import models, transaction
-from datetime import datetime, timedelta
-from django.utils import timezone
+
+
+class Regione(models.Model):
+    codice_istat = models.PositiveIntegerField(unique=True)
+    codice_ripartizione_geografica = models.PositiveIntegerField(null=True, blank=True)
+    ripartizione_geografica = models.CharField(max_length=50, blank=True, null=True)
+    nome = models.CharField(max_length=100)
+    codice_nuts1_2021 = models.CharField(max_length=10, blank=True, null=True)
+    codice_nuts2_2021 = models.CharField(max_length=10, blank=True, null=True)
+    codice_nuts1_2024 = models.CharField(max_length=10, blank=True, null=True)
+    codice_nuts2_2024 = models.CharField(max_length=10, blank=True, null=True)
+
+    class Meta:
+        ordering = ["nome"]
+        verbose_name = "Regione"
+        verbose_name_plural = "Regioni"
+
+    def __str__(self):
+        return self.nome
+
+
+class Provincia(models.Model):
+    TIPOLOGIE = (
+        (1, "Provincia"),
+        (2, "Città metropolitana"),
+        (3, "Libero consorzio / altra unità statistica"),
+    )
+
+    codice_istat = models.PositiveIntegerField(unique=True)
+    codice_storico = models.PositiveIntegerField(null=True, blank=True)
+    nome = models.CharField(max_length=150)
+    tipologia = models.PositiveSmallIntegerField(null=True, blank=True, choices=TIPOLOGIE)
+    sigla_automobilistica = models.CharField(max_length=4, blank=True, null=True)
+    regione = models.ForeignKey(Regione, on_delete=models.PROTECT, related_name="province")
+    codice_nuts3_2021 = models.CharField(max_length=10, blank=True, null=True)
+    codice_nuts3_2024 = models.CharField(max_length=10, blank=True, null=True)
+
+    class Meta:
+        ordering = ["nome"]
+        verbose_name = "Provincia"
+        verbose_name_plural = "Province"
+
+    def __str__(self):
+        return self.nome
+
+
+class Comune(models.Model):
+    codice_istat = models.PositiveIntegerField(unique=True)
+    progressivo_comune = models.PositiveIntegerField(null=True, blank=True)
+
+    denominazione = models.CharField(max_length=150)
+    denominazione_italiana = models.CharField(max_length=150, blank=True, null=True)
+    denominazione_altra_lingua = models.CharField(max_length=150, blank=True, null=True)
+
+    codice_catastale = models.CharField(max_length=10, blank=True, null=True)
+    capoluogo = models.BooleanField(default=False)
+
+    codice_numerico = models.PositiveIntegerField(null=True, blank=True)
+    codice_numerico_107_2017_2025 = models.PositiveIntegerField(null=True, blank=True)
+    codice_numerico_110_2010_2016 = models.PositiveIntegerField(null=True, blank=True)
+    codice_numerico_107_2006_2009 = models.PositiveIntegerField(null=True, blank=True)
+    codice_numerico_103_1995_2005 = models.PositiveIntegerField(null=True, blank=True)
+
+    regione = models.ForeignKey(Regione, on_delete=models.PROTECT, related_name="comuni")
+    provincia = models.ForeignKey(Provincia, on_delete=models.PROTECT, related_name="comuni")
+
+    class Meta:
+        ordering = ["denominazione"]
+        verbose_name = "Comune"
+        verbose_name_plural = "Comuni"
+
+    def __str__(self):
+        return self.denominazione
+
+class ComuneCap(models.Model):
+    """Modello per comune e cap """
+    comune = models.ForeignKey(Comune, on_delete=models.CASCADE, related_name='caps')
+    cap = models.CharField(max_length=5)
+
+    class Meta:
+        unique_together = ('comune', 'cap')
+
+    def __str__(self):
+        return f"{self.comune.denominazione} - {self.cap}"
+
+
+# class Indirizzo(models.Model):
+#     comune_cap = models.ForeignKey(
+#         ComuneCap,
+#         on_delete=models.PROTECT,
+#         related_name="indirizzi"
+#     )
+#     via = models.CharField(max_length=255, blank=True, null=True)
+#     civico = models.CharField(max_length=20, blank=True, null=True)
+#
+#     @property
+#     def comune(self):
+#         return self.comune_cap.comune
+#
+#     @property
+#     def provincia(self):
+#         return self.comune_cap.comune.provincia
+#
+#     @property
+#     def regione(self):
+#         return self.comune_cap.comune.regione
+#
+#     @property
+#     def cap(self):
+#         return self.comune_cap.cap
+#
+#     def __str__(self):
+#         return f"{self.via or ''} {self.civico or ''} -  {self.comune} {self.cap} ({self.provincia.sigla_automobilistica})"
+
+
+
 class LimitCountries(Countries):
 
     only = [
@@ -72,27 +186,30 @@ class User(AbstractBaseUser, PermissionsMixin):
         max_length=20,
         blank=True
     )
-    city = models.CharField(
-        verbose_name=_("city name"),
-        max_length=200,
-        blank=True
+    comune_cap = models.ForeignKey(
+        ComuneCap,
+        on_delete=models.PROTECT,
+        related_name="indirizzi",
+        blank=True, null=True
     )
-    zip_code = models.CharField(
-        verbose_name=_("zip code"),
-        max_length=20,
-        blank=True
-    )
-    province_name = models.CharField(
-        verbose_name=_("province name"),
-        max_length=250,
-        blank=True,
-        choices=it_province.PROVINCE_CHOICES)
-    region_name = models.CharField(
-        verbose_name=_("region name"),
-        max_length=250,
-        blank=True,
-        choices=it_region.REGION_CHOICES
-    )
+    # city = models.CharField(
+    #     verbose_name=_("city name"),
+    #     max_length=200,
+    #     blank=True
+    # )
+    #
+    # province_name = models.CharField(
+    #     verbose_name=_("province name"),
+    #     max_length=250,
+    #     blank=True,
+    #     choices=it_province.PROVINCE_CHOICES)
+    # region_name = models.CharField(
+    #     verbose_name=_("region name"),
+    #     max_length=250,
+    #     blank=True,
+    #     choices=it_region.REGION_CHOICES
+    # )
+
     country_name = CountryField(countries=LimitCountries, default='IT')
     social_security_number = models.CharField(
         verbose_name=_("social security number"),
@@ -134,8 +251,8 @@ class User(AbstractBaseUser, PermissionsMixin):
 
         single_fields = [
             'company_name', 'first_name', 'last_name', 'street_name',
-            'street_number', 'city', 'zip_code', 'province_name',
-            'region_name', 'country_name',
+            'street_number',
+            'comune_cap', 'country_name',
             'social_security_number', 'vat_number', 'billing_code'
         ]
 
@@ -156,6 +273,30 @@ class User(AbstractBaseUser, PermissionsMixin):
 
         percentage = (filled / total) * 100 if total > 0 else 0
         return round(percentage, 2)
+    def comune(self):
+        comune = None
+        if self.comune_cap: comune=self.comune_cap.comune
+        return comune
+
+
+    @property
+    def provincia(self):
+        provincia =None
+        if self.comune_cap:
+            provincia = self.comune_cap.comune.provincia
+        return provincia
+
+    @property
+    def regione(self):
+        regione = None
+        if self.comune_cap : regione=self.comune_cap.comune.regione
+        return regione
+
+    @property
+    def cap(self):
+        cap = None
+        if self.comune_cap : cap=self.comune_cap.cap
+        return cap
 
     def get_full_name(self):
         name = f'{self.first_name} {self.last_name}'

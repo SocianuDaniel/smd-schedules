@@ -3,20 +3,9 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm, PasswordChangeForm, AuthenticationForm, PasswordResetForm, \
     SetPasswordForm
 
+
 from django_recaptcha.fields import ReCaptchaField
-from app import tasks
-from django.contrib.sites.shortcuts import get_current_site
-from django.template.loader import render_to_string
-from core.tokens import account_activation_token
-from django.utils.http import   urlsafe_base64_encode
-from django.utils.encoding import force_bytes, force_str
-from django.conf import settings
-from django_countries.fields import CountryField
-from django_countries.widgets import CountrySelectWidget
-from django_recaptcha.fields import ReCaptchaField
-from localflavor.it import it_region
-import localflavor.it.forms as ita_forms
-from phonenumber_field.formfields import PhoneNumberField
+
 from django import forms
 import core.models
 from django.utils.text import slugify
@@ -78,13 +67,87 @@ class MySetFasswordForm(AddCSSClassToFormFields, SetPasswordForm):
 
 
 class UpdateUserForm(AddCSSClassToFormFields, forms.ModelForm):
+    regione = forms.ModelChoiceField(
+        queryset=core.models.Regione.objects.all(),
+        required=False
+    )
+    provincia = forms.ModelChoiceField(
+        queryset=core.models.Provincia.objects.none(),
+        required=False)
+    comune = forms.ModelChoiceField(
+        queryset=core.models.Comune.objects.none(),
+        required=False
+    )
     class Meta:
         model = get_user_model()
         fields = ('company_name', 'first_name', 'last_name',
-                  'street_name', 'street_number','city', 'zip_code','province_name', 'region_name',
+                  'street_name', 'street_number','regione','provincia','comune','comune_cap',
                   'country_name', 'social_security_number', 'vat_number', 'legal_mail', 'billing_code',
                   'mobile_phone', 'phone'
                   )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.fields["comune_cap"].queryset = core.models.ComuneCap.objects.none()
+
+        regione_id = self.data.get("regione") or self.initial.get("regione")
+        provincia_id = self.data.get("provincia") or self.initial.get("provincia")
+        comune_id = self.data.get("comune") or self.initial.get("comune")
+
+        if regione_id:
+            self.fields["provincia"].queryset = core.models.Provincia.objects.filter(
+                regione_id=regione_id
+            ).order_by("nome")
+
+        if provincia_id:
+            self.fields["comune"].queryset = core.models.Comune.objects.filter(
+                provincia_id=provincia_id
+            ).order_by("denominazione")
+
+        if comune_id:
+            self.fields["comune_cap"].queryset = core.models.ComuneCap.objects.filter(
+                comune_id=comune_id
+            ).order_by("cap")
+
+        if self.instance.pk and self.instance.comune_cap_id:
+            comune = self.instance.comune_cap.comune
+            provincia = comune.provincia
+            regione = comune.regione
+
+            self.fields["provincia"].queryset = core.models.Provincia.objects.filter(
+                regione=regione
+            ).order_by("nome")
+
+            self.fields["comune"].queryset = core.models.Comune.objects.filter(
+                provincia=provincia
+            ).order_by("denominazione")
+
+            self.fields["comune_cap"].queryset = core.models.ComuneCap.objects.filter(
+                comune=comune
+            ).order_by("cap")
+
+            self.initial["regione"] = regione.pk
+            self.initial["provincia"] = provincia.pk
+            self.initial["comune"] = comune.pk
+
+    def clean(self):
+        cleaned_data = super().clean()
+        regione = cleaned_data.get("regione")
+        provincia = cleaned_data.get("provincia")
+        comune = cleaned_data.get("comune")
+        comune_cap = cleaned_data.get("comune_cap")
+
+        if provincia and regione and provincia.regione_id != regione.id:
+            self.add_error("provincia", "La provincia non appartiene alla regione selezionata.")
+
+        if comune and provincia and comune.provincia_id != provincia.id:
+            self.add_error("comune", "Il comune non appartiene alla provincia selezionata.")
+
+        if comune_cap and comune and comune_cap.comune_id != comune.id:
+            self.add_error("comune_cap", "Il CAP non appartiene al comune selezionato.")
+
+        return cleaned_data
 
 
 class CreateLocationForm(AddCSSClassToFormFields, forms.ModelForm):

@@ -1,24 +1,13 @@
 {% extends "home/base.html" %}
-{% load static %}
+ {% load static django_bootstrap5 %}
 {% block title %}{{title}}{% endblock title %}
 {% block extra_style %}
     <style>
-        .profile-image {
-            max-width: 100px;
+        .col-dash{
+            min-height: 400px;
+            background-color: rgb(78, 88, 117);
+            color: navajowhite;
         }
-
-        .card {
-
-        }
-
-        .card-body {
-            min-height: 150px;
-            background-color: black;
-            font-size: 80px;
-            color: white;
-
-        }
-
         @media screen and (max-width: 500px) {
             .profile-image {
                 max-width: 100%;
@@ -28,9 +17,13 @@
 {% endblock %}
 
 {% block content %}
-{{ title }}
-    Welcome Back  {{ owner.user.company_name }}
-    Profile completed at {{owner.user.completion_percentage}}
+<div class="row ">
+    <div class="col-md-4 col-lù-3 col-dash">
+        <h3 class="display-3 text-center py-3">Profilo</h3>
+
+        {{owner.user.completion_percentage}}
+    </div>
+</div>
 
 
 

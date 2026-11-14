@@ -1,0 +1,5 @@
+<!-- templates/indirizzi/options_province.html -->
+<option value="">---------</option>
+{% for provincia in provincie %}
+    <option value="{{ provincia.pk }}">{{ provincia.nome }}</option>
+{% endfor %}

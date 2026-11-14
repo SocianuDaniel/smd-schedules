@@ -8,7 +8,12 @@
 {% endblock %}
 {% block content %}
 
-<form method="post" class="w-50 mx-auto">
+<form method="post" class="w-50 mx-auto" id="indirizzo-form"
+      data-url-province="{% url 'home:ajax_load_provincie' %}"
+      data-url-comuni="{% url 'home:ajax_load_comuni' %}"
+      data-url-caps="{% url 'home:ajax_load_caps' %}">
+
+
     <h2 class="w-100 text-center display-3">update Contact Info</h2>
     {% csrf_token %}
      {% if form.non_field_errors %}
@@ -42,4 +47,63 @@
     </div>
     <button type="submit" class="btn-info">Update</button>
 </form>
+
+
 {% endblock %}
+{% block extra_js %}
+    <script>
+document.addEventListener("DOMContentLoaded", function () {
+    const form = document.getElementById("indirizzo-form");
+    const regioneSelect = document.getElementById("id_regione");
+    const provinciaSelect = document.getElementById("id_provincia");
+    const comuneSelect = document.getElementById("id_comune");
+    const capSelect = document.getElementById("id_comune_cap");
+
+    regioneSelect.addEventListener("change", function () {
+        const regioneId = this.value;
+
+        provinciaSelect.innerHTML = '<option value="">---------</option>';
+        comuneSelect.innerHTML = '<option value="">---------</option>';
+        capSelect.innerHTML = '<option value="">---------</option>';
+
+        if (!regioneId) return;
+
+        fetch(`${form.dataset.urlProvince}?regione=${regioneId}`)
+            .then(response => response.text())
+            .then(html => {
+                provinciaSelect.innerHTML = html;
+            });
+    });
+
+    provinciaSelect.addEventListener("change", function () {
+        const provinciaId = this.value;
+
+        comuneSelect.innerHTML = '<option value="">---------</option>';
+        capSelect.innerHTML = '<option value="">---------</option>';
+
+        if (!provinciaId) return;
+
+        fetch(`${form.dataset.urlComuni}?provincia=${provinciaId}`)
+            .then(response => response.text())
+            .then(html => {
+                comuneSelect.innerHTML = html;
+            });
+    });
+
+    comuneSelect.addEventListener("change", function () {
+        const comuneId = this.value;
+
+        capSelect.innerHTML = '<option value="">---------</option>';
+
+        if (!comuneId) return;
+
+        fetch(`${form.dataset.urlCaps}?comune=${comuneId}`)
+            .then(response => response.text())
+            .then(html => {
+                capSelect.innerHTML = html;
+            });
+    });
+});
+</script>
+
+{% endblock extra_js %}

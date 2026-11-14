@@ -41,8 +41,9 @@
 
       </div>
 
-  </div>
+  </div><a href="{% url 'location:images-update' location.slug %}">edit image</a>
     {% if location.cover_image and location.cover_image.image %}
+
     <img class="card-img-bottom"
         src="{{ location.cover_image.image.url }}"
         alt="{{ location.cover_image.alt_text|default:location.name }}"

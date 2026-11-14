@@ -1,0 +1,5 @@
+<!-- templates/indirizzi/options_comuni.html -->
+<option value="">---------</option>
+{% for comune in comuni %}
+    <option value="{{ comune.pk }}">{{ comune.denominazione }}</option>
+{% endfor %}

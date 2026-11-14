@@ -1,0 +1,5 @@
+<!-- templates/indirizzi/options_caps.html -->
+<option value="">---------</option>
+{% for item in caps %}
+    <option value="{{ item.pk }}">{{ item.cap }}</option>
+{% endfor %}

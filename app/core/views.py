@@ -7,6 +7,8 @@ from django.contrib import messages
 from django.views.generic.base import TemplateView
 from . import models
 from django.contrib.auth import logout
+from django.shortcuts import render
+
 
 class PassRequestToFormViewMixin:
     title = ""
@@ -32,6 +34,10 @@ class PassRequestToFormViewMixin:
 class MyBaseClass(LoginRequiredMixin, PassRequestToFormViewMixin):
     """base edit view format"""
     template_name = 'core/base/form.html'
+
+
+
+
 
 
 class MyBaseDashboard(MyBaseClass, TemplateView):

@@ -16,6 +16,7 @@ from django.utils.translation import gettext_lazy as _
 
 
 class LocationDashboard(MyBaseDashboard):
+    """Dashboard for the location return a list of the locations of an owner"""
     app_name = app.name
 
     def get_context_data(self, **kwargs):
@@ -33,6 +34,15 @@ class CreateLocation(MyCreateClass):
     form_class = CreateLocationForm
     success_url = reverse_lazy('{}:dash'.format(app.name))
     app_name = app.name
+
+    def form_valid(self, form):
+        owner = models.Owner.objects.get(
+            user=self.request.user
+        )
+
+        form.instance.owner = owner
+
+        return super().form_valid(form)
 
 
 class UpdateLocation(MyUpdateClass):

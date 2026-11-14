@@ -1,5 +1,4 @@
 from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import login_required
 from django.contrib.auth import get_user_model
 from django.contrib.auth.views import (
     LoginView, PasswordChangeView, PasswordChangeDoneView, LogoutView,
@@ -19,6 +18,7 @@ from django.utils.http import   urlsafe_base64_encode
 from core.views import MyUpdateClass, MyDetailView, MyBaseDashboard
 import core
 from .apps import DashConfig as app
+
 
 class Dashboard(MyBaseDashboard):
     app_name = app.name
@@ -82,7 +82,7 @@ class UpdateProfileInfoView(MyUpdateClass):
     """view for update the profile info"""
 
     form_class = core.forms.UpdateUserForm
-    success_url = reverse_lazy('smd-dash:dash')
+    success_url = reverse_lazy('smd-dash:profile-view')
     model = get_user_model()
     app_name = 'home'
     template_name = 'dash/profile/update.html'

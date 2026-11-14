@@ -3,4 +3,7 @@ from . import views
 app_name = "home"
 urlpatterns = [
     path('', views.home, name='home'),
+    path('ajax/load_provincie/', views.load_provincie, name='ajax_load_provincie'),
+    path('ajax/load_comuni/', views.load_comune, name='ajax_load_comuni'),
+    path('ajax/load_caps/', views.load_cap, name='ajax_load_caps'),
 ]

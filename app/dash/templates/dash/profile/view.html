@@ -11,78 +11,97 @@
 
 hello {{object}}
 <table class="table w-50 mx-auto">
-    <thead>
     <tr>
         <th></th>
         <th><a href="{% url 'smd-dash:profile-edit' object.id %}" class="btn btn-link">Edit</a></th>
     </tr>
     <tr>
         <td>Email</td>
-        <td>{{object.email}}</td>
+        <td>{{object.user.email}}</td>
     </tr>
     <tr>
         <td>Organisation</td>
-        <td>{{object.company_name}}</td>
+        <td>{{object.user.company_name}}</td>
     </tr>
     <tr>
         <td>First Name</td>
-        <td>{{object.first_name}}</td>
+        <td>{{object.user.first_name}}</td>
     </tr>
     <tr>
         <td>Last Name</td>
-        <td>{{object.last_name}}</td>
+        <td>{{object.user.last_name}}</td>
     </tr>
     <tr>
         <td>Street name</td>
-        <td>{{object.street_name}}</td>
+        <td>{{object.user.street_name}}</td>
     </tr>
     <tr>
         <td>Street number</td>
-        <td>{{object.street_number}}</td>
+        <td>{{object.user.street_number}}</td>
     </tr>
     <tr>
         <td>City</td>
-        <td>{{object.city}}</td>
+
+        <td>
+            {% if object.user.comune %}
+                {{object.user.comune}}
+            {% endif %}
+
+        </td>
     </tr>
     <tr>
         <td>Zip Code</td>
-        <td>{{object.zip_code}}</td>
+        <td>
+            {% if object.user.cap %}
+                {{object.user.cap}}
+            {% endif %}
+        </td>
     </tr>
     <tr>
         <td>Province</td>
-        <td>{{object.province_name}}</td>
+        <td>
+
+            {% if object.user.provincia %}
+                {{object.user.provincia}}
+            {% endif %}
+
+        </td>
     </tr>
     <tr>
         <td>Region</td>
-        <td>{{object.region_name}}</td>
+        <td>
+            {% if object.user.regione %}
+                {{object.user.regione}}
+            {% endif %}
+        </td>
     </tr>
     <tr>
         <td>Country</td>
-        <td>{{object.country_name}}</td>
+        <td>{{object.user.country_name}}</td>
     </tr>
     <tr>
         <td>CF</td>
-        <td>{{object.social_security_number}}</td>
+        <td>{{object.user.social_security_number}}</td>
     </tr>
     <tr>
         <td>IVA</td>
-        <td>{{object.vat_number}}</td>
+        <td>{{object.user.vat_number}}</td>
     </tr>
     <tr>
         <td>Legal Mail</td>
-        <td>{{object.legal_mail}}</td>
+        <td>{{object.user.legal_mail}}</td>
     </tr>
     <tr>
         <td>Codice univoco</td>
-        <td>{{object.billing_code}}</td>
+        <td>{{object.user.billing_code}}</td>
     </tr>
     <tr>
         <td>Celulare</td>
-        <td>{{object.mobile_phone}}</td>
+        <td>{{object.user.mobile_phone}}</td>
     </tr>
     <tr>
         <td>Telefono</td>
-        <td>{{object.phone}}</td>
+        <td>{{object.user.phone}}</td>
     </tr>
     <tr>
     </tr>

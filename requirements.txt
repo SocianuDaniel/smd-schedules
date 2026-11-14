@@ -11,5 +11,6 @@ uwsgi
 flower
 environs
 Pillow
-
-
+pandas
+openpyxl
+six
