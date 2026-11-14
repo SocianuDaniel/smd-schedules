@@ -124,6 +124,7 @@ celerybeat.pid
 # Environments
 .env1
 .env
+.env.sample
 .venv
 env/
 venv/
