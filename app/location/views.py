@@ -8,7 +8,7 @@ from django.urls import reverse_lazy
 from django.contrib import messages
 from django.shortcuts import  get_object_or_404
 from .apps import LocationConfig as app
-from core.views import  MyCreateClass, MyBaseDashboard, MyUpdateClass, MyDeleteClass, MyDetailView
+from core.views import  MyCreateClass, MyBaseDashboard, MyUpdateClass, MyDeleteClass, MyDetailView, OwnedObjectMixin
 from core import models
 from django.http import HttpResponseRedirect
 from django.db import transaction
@@ -45,15 +45,20 @@ class CreateLocation(MyCreateClass):
         return super().form_valid(form)
 
 
-class UpdateLocation(MyUpdateClass):
+class UpdateLocation(OwnedObjectMixin, MyUpdateClass):
     form_class = CreateLocationForm
     success_url = reverse_lazy('location:dash')
     model = models.Location
     app_name = app.name
     template_name = 'core/base/form.html'
 
+    def dispatch(self, request, *args, **kwargs):
 
-class DeleteLocation(MyDeleteClass):
+
+
+
+
+class DeleteLocation(OwnedObjectMixin, MyUpdateClass):
     """Class For deleteng a location"""
     success_url = reverse_lazy('{}:dash'.format(app.name))
     app_name = app.name

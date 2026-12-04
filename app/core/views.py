@@ -30,7 +30,9 @@ class PassRequestToFormViewMixin:
         context['back_url'] = reverse_lazy('{}:dash'.format(self.app_name))
         return context
 
-
+class OwnedObjectMixin:
+    def get_queryset(self):
+        return super().get_queryset().filter(owner__user=self.request.user)
 class MyBaseClass(LoginRequiredMixin, PassRequestToFormViewMixin):
     """base edit view format"""
     template_name = 'core/base/form.html'
@@ -60,17 +62,17 @@ class MyUpdateClass(MyBaseClass, UpdateView):
     """Update base"""
     action = _('update')
 
-    def dispatch(self, request, *args, **kwargs):
-        owner = models.Owner.objects.filter(user=request.user).first()
-        # inst = self.model.objects.filter(id=self.kwargs.get('pk')).first()
-        inst = self.get_object()
-        if 'owner_id' in inst.__dict__:
-            return super().dispatch(request, *args, **kwargs)
-        elif inst == request.user:
-            return super().dispatch(request, *args, **kwargs)
-
-        messages.add_message(request, messages.ERROR, _('stai cercando di cambiare un ojjecto che non e tuo '))
-        return redirect(self.success_url)
+    # def dispatch(self, request, *args, **kwargs):
+    #     owner = models.Owner.objects.filter(user=request.user).first()
+    #     # inst = self.model.objects.filter(id=self.kwargs.get('pk')).first()
+    #     inst = self.get_object()
+    #     if 'owner_id' in inst.__dict__:
+    #         return super().dispatch(request, *args, **kwargs)
+    #     elif inst == request.user:
+    #         return super().dispatch(request, *args, **kwargs)
+    #
+    #     messages.add_message(request, messages.ERROR, _('stai cercando di cambiare un ojjecto che non e tuo '))
+    #     return redirect(self.success_url)
 
 
 class MyDetailView(MyBaseClass, DetailView):
