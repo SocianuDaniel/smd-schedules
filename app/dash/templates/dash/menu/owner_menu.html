@@ -2,12 +2,15 @@
     <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Profilo</a>
     <ul class="dropdown-menu">
 
+        <li>
+            <a class="dropdown-item" href="{% url 'scheduling:week' %}">Turni</a>
+        </li>
         <li class="nav-item">
             <a class="nav-link" href="{% url 'smd-dash:dash' %}">Area personale</a>
         </li>
         <li>
               <a class="dropdown-item" href="{% url 'smd-dash:profile-view'  %}">Profile View </a>
-        </li
+        </li>
         <li>
               <a class="dropdown-item" href="{% url 'location:dash'  %}">Locations </a>
         </li>

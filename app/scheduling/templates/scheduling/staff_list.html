@@ -1,0 +1,38 @@
+{% extends "home/base.html" %}
+{% block title %}Dipendenti{% endblock title %}
+{% block content %}
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <a href="{% url 'scheduling:week' %}" class="text-decoration-none">&larr; Turni</a>
+            <h2 class="mb-0">Dipendenti</h2>
+            <div class="text-muted">
+                Attivi: {{ active_count }}{% if max_staff %} su {{ max_staff }} (piano {{ plan_label }}){% endif %}
+            </div>
+        </div>
+        <a class="btn btn-primary" href="{% url 'scheduling:staff-add' %}">Aggiungi dipendente</a>
+    </div>
+
+    <table class="table align-middle">
+        <thead class="table-light">
+            <tr><th>Nome</th><th>Mansione</th><th>Ore contratto</th><th>Stato</th><th></th></tr>
+        </thead>
+        <tbody>
+            {% for person in staff %}
+            <tr>
+                <td>{{ person }}</td>
+                <td>{{ person.job_title }}</td>
+                <td>{% if person.weekly_hours %}{{ person.weekly_hours|floatformat:1 }}{% endif %}</td>
+                <td>
+                    {% if person.is_active %}<span class="badge bg-success">attivo</span>
+                    {% else %}<span class="badge bg-secondary">non attivo</span>{% endif %}
+                </td>
+                <td class="text-end"><a href="{% url 'scheduling:staff-edit' person.pk %}">Modifica</a></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-muted py-4">Ancora nessun dipendente.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock content %}

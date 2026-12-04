@@ -1,0 +1,196 @@
+from datetime import timedelta
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models, transaction
+from django.db.models import F, Q
+
+from .plans import DEFAULT_PLAN, limit
+
+MAX_SHIFT_DURATION = timedelta(hours=16)
+
+
+class Company(models.Model):
+    """Azienda che usa il servizio. Per ora coincide con un Owner."""
+
+    class Plan(models.TextChoices):
+        FREE = "free", "Gratuito"
+        PRO = "pro", "Pro"
+        BUSINESS = "business", "Business"
+
+    owner = models.OneToOneField(
+        "core.Owner",
+        on_delete=models.CASCADE,
+        related_name="company",
+    )
+    name = models.CharField("nome", max_length=200)
+    plan = models.CharField(
+        max_length=20, choices=Plan.choices, default=DEFAULT_PLAN
+    )
+    timezone = models.CharField(max_length=50, default="Europe/Rome")
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "azienda"
+        verbose_name_plural = "aziende"
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def tz(self):
+        return ZoneInfo(self.timezone)
+
+
+class StaffMember(models.Model):
+    """Persona che lavora per l'azienda. Non serve un account."""
+
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name="staff"
+    )
+    first_name = models.CharField("nome", max_length=100)
+    last_name = models.CharField("cognome", max_length=100, blank=True)
+    email = models.EmailField("email", blank=True)
+    job_title = models.CharField("mansione", max_length=100, blank=True)
+    weekly_hours = models.DecimalField(
+        "ore settimanali da contratto",
+        max_digits=4,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(80)],
+    )
+    is_active = models.BooleanField("attivo", default=True)
+
+    class Meta:
+        ordering = ["first_name", "last_name", "id"]
+        verbose_name = "dipendente"
+        verbose_name_plural = "dipendenti"
+
+    def __str__(self):
+        return self.full_name
+
+    @property
+    def full_name(self):
+        return f"{self.first_name} {self.last_name}".strip()
+
+    def clean(self):
+        # Il limite del piano conta solo quando si crea o si riattiva.
+        if not (self.is_active and self.company_id):
+            return
+        if self.pk and StaffMember.objects.filter(
+            pk=self.pk, is_active=True
+        ).exists():
+            return
+        max_staff = limit(self.company, "max_staff")
+        if max_staff is None:
+            return
+        active = StaffMember.objects.filter(
+            company_id=self.company_id, is_active=True
+        ).exclude(pk=self.pk).count()
+        if active >= max_staff:
+            raise ValidationError(
+                "Hai raggiunto il limite di %(max)s dipendenti attivi "
+                "del tuo piano.",
+                params={"max": max_staff},
+            )
+
+
+class WorkShift(models.Model):
+    """Un turno di lavoro di una persona, in una sede.
+
+    Inizio e fine sono date e ore complete, quindi i turni notturni
+    non richiedono casi speciali.
+    """
+
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name="shifts"
+    )
+    location = models.ForeignKey(
+        "core.Location",
+        on_delete=models.PROTECT,
+        related_name="work_shifts",
+    )
+    staff = models.ForeignKey(
+        StaffMember, on_delete=models.CASCADE, related_name="shifts"
+    )
+    start_at = models.DateTimeField("inizio")
+    end_at = models.DateTimeField("fine")
+    break_minutes = models.PositiveSmallIntegerField(
+        "pausa (minuti)", default=0
+    )
+    job_title = models.CharField("mansione", max_length=100, blank=True)
+    note = models.CharField("note", max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["start_at", "id"]
+        verbose_name = "turno"
+        verbose_name_plural = "turni"
+        indexes = [
+            models.Index(fields=["staff", "start_at"]),
+            models.Index(fields=["company", "start_at"]),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(end_at__gt=F("start_at")),
+                name="workshift_end_after_start",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.staff} {self.start_at:%d/%m/%Y %H:%M}"
+
+    @property
+    def duration(self):
+        return self.end_at - self.start_at
+
+    @property
+    def net_hours(self):
+        """Ore lavorate, tolta la pausa."""
+        seconds = int(self.duration.total_seconds())
+        hours = Decimal(seconds) / Decimal(3600)
+        hours -= Decimal(self.break_minutes) / Decimal(60)
+        return hours.quantize(Decimal("0.01"))
+
+    def clean(self):
+        if not (self.start_at and self.end_at):
+            return
+
+        if self.end_at <= self.start_at:
+            raise ValidationError("La fine deve essere dopo l'inizio.")
+        if self.duration > MAX_SHIFT_DURATION:
+            raise ValidationError("Un turno non puo' durare piu' di 16 ore.")
+        if timedelta(minutes=self.break_minutes) >= self.duration:
+            raise ValidationError("La pausa deve essere piu' corta del turno.")
+
+        if not (self.company_id and self.staff_id and self.location_id):
+            return
+
+        if self.staff.company_id != self.company_id:
+            raise ValidationError("Il dipendente non e' di questa azienda.")
+        if self.location.owner_id != self.company.owner_id:
+            raise ValidationError("La sede non e' di questa azienda.")
+
+        # Sovrapposizione con altri turni della stessa persona, in
+        # qualunque sede e anche a cavallo della mezzanotte.
+        overlapping = WorkShift.objects.filter(
+            staff_id=self.staff_id,
+            start_at__lt=self.end_at,
+            end_at__gt=self.start_at,
+        ).exclude(pk=self.pk)
+        if overlapping.exists():
+            raise ValidationError(
+                "Il dipendente ha gia' un turno che si sovrappone."
+            )
+
+    def save(self, *args, **kwargs):
+        with transaction.atomic():
+            # Blocca la persona, cosi' due salvataggi contemporanei non
+            # superano insieme il controllo delle sovrapposizioni.
+            StaffMember.objects.select_for_update().filter(
+                pk=self.staff_id
+            ).first()
+            self.full_clean()
+            super().save(*args, **kwargs)

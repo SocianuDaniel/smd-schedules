@@ -1,0 +1,121 @@
+from datetime import datetime, timedelta
+
+from django import forms
+from django.core.exceptions import ValidationError
+from django.db.models import Q
+
+from core.forms import AddCSSClassToFormFields
+
+from .models import StaffMember, WorkShift
+
+
+class StaffForm(AddCSSClassToFormFields, forms.ModelForm):
+    class Meta:
+        model = StaffMember
+        fields = [
+            "first_name", "last_name", "email", "job_title",
+            "weekly_hours", "is_active",
+        ]
+
+    def __init__(self, *args, company, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.company = company
+        # L'azienda si imposta qui, cosi' i controlli del modello
+        # (limite del piano) la trovano durante la validazione.
+        self.instance.company = company
+
+
+class ShiftForm(AddCSSClassToFormFields, forms.Form):
+    """Form del turno: giorno e orari locali; se la fine e' prima
+    dell'inizio il turno finisce il giorno dopo (turno notturno)."""
+
+    staff = forms.ModelChoiceField(
+        queryset=StaffMember.objects.none(), label="Dipendente"
+    )
+    location = forms.ModelChoiceField(queryset=None, label="Sede")
+    date = forms.DateField(
+        label="Giorno",
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+    )
+    start_time = forms.TimeField(
+        label="Inizio",
+        widget=forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
+    )
+    end_time = forms.TimeField(
+        label="Fine",
+        help_text="Se e' prima dell'inizio, il turno finisce il giorno dopo.",
+        widget=forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
+    )
+    break_minutes = forms.IntegerField(
+        label="Pausa (minuti)", min_value=0, max_value=480,
+        required=False, initial=0,
+    )
+    job_title = forms.CharField(
+        label="Mansione", max_length=100, required=False
+    )
+    note = forms.CharField(label="Note", max_length=255, required=False)
+
+    def __init__(self, *args, company, instance=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.company = company
+        self.instance = instance or WorkShift(company=company)
+
+        people = company.staff.filter(is_active=True)
+        if instance is not None:
+            people = company.staff.filter(
+                Q(is_active=True) | Q(pk=instance.staff_id)
+            )
+        self.fields["staff"].queryset = people
+
+        locations = company.owner.locations.all()
+        self.fields["location"].queryset = locations
+        if locations.count() == 1:
+            # Piano gratuito: una sola sede, niente da scegliere.
+            self.fields["location"].initial = locations.first()
+            self.fields["location"].widget = forms.HiddenInput()
+
+        if instance is not None and instance.pk:
+            start = instance.start_at.astimezone(company.tz)
+            end = instance.end_at.astimezone(company.tz)
+            self.initial.update({
+                "staff": instance.staff_id,
+                "location": instance.location_id,
+                "date": start.date(),
+                "start_time": start.time().replace(second=0, microsecond=0),
+                "end_time": end.time().replace(second=0, microsecond=0),
+                "break_minutes": instance.break_minutes,
+                "job_title": instance.job_title,
+                "note": instance.note,
+            })
+
+    def clean(self):
+        cleaned = super().clean()
+        keys = ("staff", "location", "date", "start_time", "end_time")
+        if not all(cleaned.get(key) for key in keys):
+            return cleaned
+
+        tz = self.company.tz
+        day = cleaned["date"]
+        start_time, end_time = cleaned["start_time"], cleaned["end_time"]
+        end_day = day if end_time > start_time else day + timedelta(days=1)
+
+        shift = self.instance
+        shift.company = self.company
+        shift.staff = cleaned["staff"]
+        shift.location = cleaned["location"]
+        shift.start_at = datetime.combine(day, start_time, tzinfo=tz)
+        shift.end_at = datetime.combine(end_day, end_time, tzinfo=tz)
+        shift.break_minutes = cleaned.get("break_minutes") or 0
+        shift.job_title = cleaned.get("job_title", "")
+        shift.note = cleaned.get("note", "")
+
+        try:
+            shift.full_clean()
+        except ValidationError as error:
+            for message in error.messages:
+                self.add_error(None, message)
+        return cleaned
+
+    def save(self):
+        self.instance.save()
+        return self.instance

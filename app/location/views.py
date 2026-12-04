@@ -6,7 +6,9 @@ from core.forms import (
 )
 from django.urls import reverse_lazy
 from django.contrib import messages
-from django.shortcuts import  get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
+from django.db.models import ProtectedError
+from scheduling import plans, services
 from .apps import LocationConfig as app
 from core.views import  MyCreateClass, MyBaseDashboard, MyUpdateClass, MyDeleteClass, MyDetailView, OwnedObjectMixin
 from core import models
@@ -35,6 +37,27 @@ class CreateLocation(MyCreateClass):
     success_url = reverse_lazy('{}:dash'.format(app.name))
     app_name = app.name
 
+    def _limit_reached(self):
+        """Il piano limita il numero di sedi (controllo lato server)."""
+        company = services.get_or_create_company(self.request.user)
+        if company is not None and not plans.can_add_location(company):
+            messages.error(
+                self.request,
+                _("Your plan does not allow adding more locations."),
+            )
+            return True
+        return False
+
+    def get(self, request, *args, **kwargs):
+        if self._limit_reached():
+            return redirect(self.success_url)
+        return super().get(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        if self._limit_reached():
+            return redirect(self.success_url)
+        return super().post(request, *args, **kwargs)
+
     def form_valid(self, form):
         owner = models.Owner.objects.get(
             user=self.request.user
@@ -62,7 +85,18 @@ class DeleteLocation(OwnedObjectMixin, MyDeleteClass):
     success_url = reverse_lazy('{}:dash'.format(app.name))
     app_name = app.name
     model = models.Location
+    # Serve: i form della base ricevono `request` (vedi AddCSSClassToFormFields).
+    form_class = DeleteForm
 
+    def form_valid(self, form):
+        try:
+            return super().form_valid(form)
+        except ProtectedError:
+            messages.error(
+                self.request,
+                _("This location has shifts and cannot be deleted."),
+            )
+            return redirect(self.success_url)
 
 
 class LocationImagesUpdateView(OwnedObjectMixin, MyDetailView):
@@ -72,7 +106,7 @@ class LocationImagesUpdateView(OwnedObjectMixin, MyDetailView):
     app_name = app.name
 
     def get_queryset(self):
-        return self.model.objects.with_owner().by_owner(self.request.user.owner)
+        return super().get_queryset().with_owner()
 
     def get_success_url(self):
         return reverse_lazy("{}:images-update".format(self.app_name), kwargs={"slug": self.object.slug})

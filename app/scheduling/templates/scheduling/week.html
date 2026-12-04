@@ -1,0 +1,104 @@
+{% extends "home/base.html" %}
+{% block title %}Turni{% endblock title %}
+{% block extra_style %}
+<style>
+    .week-table th, .week-table td { vertical-align: top; min-width: 110px; }
+    .week-table .staff-col { min-width: 160px; }
+    .shift-pill {
+        display: block; margin-bottom: 4px; padding: 4px 6px;
+        border-radius: 6px; background: #e7f1ff; color: #052c65;
+        text-decoration: none; font-size: 0.85rem;
+    }
+    .shift-pill small { display: block; color: #3d5a80; }
+    .add-link { color: #adb5bd; text-decoration: none; font-size: 0.85rem; }
+    .add-link:hover { color: #0d6efd; }
+    @media print {
+        nav, .no-print, .alert, .add-link { display: none !important; }
+        .shift-pill { background: none; border: 1px solid #999; color: #000; }
+    }
+</style>
+{% endblock extra_style %}
+
+{% block content %}
+<div class="container-fluid px-4 py-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h2 class="mb-0">Turni</h2>
+            <div class="text-muted">
+                {{ company.name }} &middot;
+                {{ monday|date:"d/m/Y" }} &ndash; {{ sunday|date:"d/m/Y" }}
+            </div>
+        </div>
+        <div class="no-print d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-secondary" href="{{ prev_url }}">&larr; Precedente</a>
+            <a class="btn btn-outline-secondary" href="{{ today_url }}">Oggi</a>
+            <a class="btn btn-outline-secondary" href="{{ next_url }}">Successiva &rarr;</a>
+            <a class="btn btn-primary" href="{% url 'scheduling:shift-add' %}">Nuovo turno</a>
+            <a class="btn btn-outline-primary" href="{% url 'scheduling:staff-list' %}">Dipendenti</a>
+            <form method="post" action="{% url 'scheduling:copy-week' %}" class="d-inline">
+                {% csrf_token %}
+                <input type="hidden" name="week" value="{{ monday|date:'Y-m-d' }}">
+                <button type="submit" class="btn btn-outline-secondary">Copia sulla settimana dopo</button>
+            </form>
+            <button type="button" class="btn btn-outline-secondary" onclick="window.print()">Stampa</button>
+        </div>
+    </div>
+
+    {% if not has_staff %}
+        <div class="alert alert-info">
+            Per iniziare, <a href="{% url 'scheduling:staff-add' %}">aggiungi i tuoi dipendenti</a>.
+        </div>
+    {% endif %}
+
+    <div class="table-responsive">
+        <table class="table table-bordered week-table">
+            <thead class="table-light">
+                <tr>
+                    <th class="staff-col">Dipendente</th>
+                    {% for day in grid.days %}
+                        <th>{{ day.name }} {{ day.date|date:"d/m" }}</th>
+                    {% endfor %}
+                    <th>Ore</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in grid.rows %}
+                <tr>
+                    <td class="staff-col">
+                        <strong>{{ row.staff }}</strong>
+                        {% if not row.staff.is_active %}<span class="badge bg-secondary">non attivo</span>{% endif %}
+                        {% if row.staff.job_title %}<br><small class="text-muted">{{ row.staff.job_title }}</small>{% endif %}
+                    </td>
+                    {% for cell in row.cells %}
+                    <td>
+                        {% for shift in cell.shifts %}
+                            <a class="shift-pill" href="{% url 'scheduling:shift-edit' shift.id %}">
+                                {{ shift.label }}
+                                {% if shift.job_title %}<small>{{ shift.job_title }}</small>{% endif %}
+                                {% if shift.location %}<small>{{ shift.location }}</small>{% endif %}
+                            </a>
+                        {% endfor %}
+                        {% if row.staff.is_active %}
+                            <a class="add-link" href="{% url 'scheduling:shift-add' %}?staff={{ row.staff.pk }}&amp;date={{ cell.date|date:'Y-m-d' }}">+ turno</a>
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                    <td class="{% if row.over %}text-danger fw-bold{% endif %}">
+                        {{ row.hours|floatformat:1 }}
+                        {% if row.contract %}/ {{ row.contract|floatformat:1 }}{% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="9" class="text-center text-muted py-4">Nessun dipendente.</td></tr>
+                {% endfor %}
+            </tbody>
+            <tfoot class="table-light">
+                <tr>
+                    <td colspan="8" class="text-end"><strong>Totale ore della settimana</strong></td>
+                    <td><strong>{{ grid.total_hours|floatformat:1 }}</strong></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+{% endblock content %}

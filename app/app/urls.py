@@ -29,6 +29,7 @@ urlpatterns = [
     path('owner/', include(owner_urls)),
     path('dash/', include(dash_urls)),
     path('location/', include(location_urls)),
+    path('schedule/', include('scheduling.urls')),
     path('', include(home_urls)),
 ]
 if settings.DEBUG:
