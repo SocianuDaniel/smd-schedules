@@ -62,7 +62,7 @@ class DeleteLocation(OwnedObjectMixin, MyDeleteClass):
     success_url = reverse_lazy('{}:dash'.format(app.name))
     app_name = app.name
     model = models.Location
-    form_class = DeleteForm
+
 
 
 class LocationImagesUpdateView(OwnedObjectMixin, MyDetailView):
