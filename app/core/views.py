@@ -33,18 +33,18 @@ class PassRequestToFormViewMixin:
 class OwnedObjectMixin:
     def get_queryset(self):
         return super().get_queryset().filter(owner__user=self.request.user)
+
+
 class MyBaseClass(LoginRequiredMixin, PassRequestToFormViewMixin):
     """base edit view format"""
     template_name = 'core/base/form.html'
 
 
-
-
-
-
 class MyBaseDashboard(MyBaseClass, TemplateView):
     """Base class for owner login base dashboard"""
     def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
         owner = models.Owner.objects.filter(user=request.user).first()
         if owner:
             return super().dispatch(request, *args, **kwargs)

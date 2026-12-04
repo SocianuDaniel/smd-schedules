@@ -52,13 +52,12 @@ class UpdateLocation(OwnedObjectMixin, MyUpdateClass):
     app_name = app.name
     template_name = 'core/base/form.html'
 
-    def dispatch(self, request, *args, **kwargs):
 
 
 
 
 
-class DeleteLocation(OwnedObjectMixin, MyUpdateClass):
+class DeleteLocation(OwnedObjectMixin, MyDeleteClass):
     """Class For deleteng a location"""
     success_url = reverse_lazy('{}:dash'.format(app.name))
     app_name = app.name
@@ -66,7 +65,7 @@ class DeleteLocation(OwnedObjectMixin, MyUpdateClass):
     form_class = DeleteForm
 
 
-class LocationImagesUpdateView(MyDetailView):
+class LocationImagesUpdateView(OwnedObjectMixin, MyDetailView):
     template_name = "location/location_images_form.html"
     context_object_name = "location"
     model = models.Location
