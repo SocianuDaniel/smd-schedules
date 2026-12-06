@@ -61,15 +61,39 @@ def parse_week(value, today=None):
     return monday_of(day)
 
 
-def _local_midnight(day, tz):
-    return datetime.combine(day, time.min, tzinfo=tz)
+# Il "giorno di lavoro" va dalle 06:00 alle 06:00 del giorno dopo, cosi'
+# un turno di chiusura alle 02:00 resta nel giorno in cui si e' aperto.
+DAY_START_HOUR = 6
+
+
+def day_bounds(day, tz):
+    """Inizio e fine (escluso) del giorno di lavoro `day`."""
+    start = datetime.combine(day, time(DAY_START_HOUR), tzinfo=tz)
+    end = datetime.combine(
+        day + timedelta(days=1), time(DAY_START_HOUR), tzinfo=tz
+    )
+    return start, end
+
+
+def business_day(moment, tz):
+    """Giorno di lavoro a cui appartiene un istante."""
+    local = moment.astimezone(tz)
+    return (local - timedelta(hours=DAY_START_HOUR)).date()
+
+
+def parse_day(value, company):
+    """Giorno di lavoro indicato (AAAA-MM-GG), altrimenti quello attuale."""
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError):
+        return business_day(datetime.now(company.tz), company.tz)
 
 
 def week_grid(company, monday):
     """Dati per il calendario: una riga per persona, una cella per giorno."""
     tz = company.tz
-    start = _local_midnight(monday, tz)
-    end = _local_midnight(monday + timedelta(days=7), tz)
+    start = day_bounds(monday, tz)[0]
+    end = day_bounds(monday + timedelta(days=7), tz)[0]
 
     shifts = list(
         company.shifts.filter(start_at__gte=start, start_at__lt=end)
@@ -86,7 +110,7 @@ def week_grid(company, monday):
         label = f"{local_start:%H:%M}–{local_end:%H:%M}"
         if local_end.date() != local_start.date():
             label += " (+1)"
-        cells[shift.staff_id][local_start.date()].append({
+        cells[shift.staff_id][business_day(shift.start_at, tz)].append({
             "id": shift.pk,
             "label": label,
             "job_title": shift.job_title,
@@ -137,8 +161,8 @@ def copy_week(company, source_monday):
     con turni gia' presenti) vengono saltati. Restituisce (copiati, saltati).
     """
     tz = company.tz
-    start = _local_midnight(source_monday, tz)
-    end = _local_midnight(source_monday + timedelta(days=7), tz)
+    start = day_bounds(source_monday, tz)[0]
+    end = day_bounds(source_monday + timedelta(days=7), tz)[0]
     source = company.shifts.filter(
         start_at__gte=start, start_at__lt=end, staff__is_active=True
     ).select_related("staff", "location")

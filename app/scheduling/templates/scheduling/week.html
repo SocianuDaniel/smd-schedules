@@ -33,7 +33,8 @@
             <a class="btn btn-outline-secondary" href="{{ prev_url }}">&larr; Precedente</a>
             <a class="btn btn-outline-secondary" href="{{ today_url }}">Oggi</a>
             <a class="btn btn-outline-secondary" href="{{ next_url }}">Successiva &rarr;</a>
-            <a class="btn btn-primary" href="{% url 'scheduling:shift-add' %}">Nuovo turno</a>
+            <a class="btn btn-primary" href="{% url 'scheduling:day' %}">Pianifica giorno</a>
+            <a class="btn btn-outline-primary" href="{% url 'scheduling:shift-add' %}">Nuovo turno</a>
             <a class="btn btn-outline-primary" href="{% url 'scheduling:staff-list' %}">Dipendenti</a>
             <form method="post" action="{% url 'scheduling:copy-week' %}" class="d-inline">
                 {% csrf_token %}
@@ -56,7 +57,9 @@
                 <tr>
                     <th class="staff-col">Dipendente</th>
                     {% for day in grid.days %}
-                        <th>{{ day.name }} {{ day.date|date:"d/m" }}</th>
+                        <th>
+                            <a href="{% url 'scheduling:day' %}?date={{ day.date|date:'Y-m-d' }}" class="text-decoration-none" title="Pianifica questo giorno">{{ day.name }} {{ day.date|date:"d/m" }}</a>
+                        </th>
                     {% endfor %}
                     <th>Ore</th>
                 </tr>

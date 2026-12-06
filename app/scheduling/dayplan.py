@@ -1,0 +1,249 @@
+"""Pianificazione di un giorno: dati per la timeline e salvataggio.
+
+La timeline lavora in ore dalla mezzanotte del giorno scelto (un turno che
+finisce alle 02:00 del giorno dopo va da 22 a 26) e in multipli di 15 minuti.
+Il salvataggio sostituisce, in un'unica transazione, i turni del giorno per
+la sede scelta: se una sola riga non e' valida non viene salvato niente.
+"""
+import math
+from datetime import datetime, time, timedelta
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+
+from . import services
+from .models import WorkShift
+
+MAX_SHIFTS_PER_DAY = 3
+WINDOW_HOURS = 24
+
+
+class PlanError(Exception):
+    def __init__(self, errors):
+        super().__init__("; ".join(errors))
+        self.errors = errors
+
+
+def _wall_hours(moment, day, tz):
+    """Ore dalla mezzanotte di `day`, secondo l'orologio locale."""
+    local = moment.astimezone(tz).replace(tzinfo=None)
+    return (local - datetime.combine(day, time.min)).total_seconds() / 3600
+
+
+def _at(day, hours, tz):
+    naive = datetime.combine(day, time.min) + timedelta(hours=hours)
+    return naive.replace(tzinfo=tz)
+
+
+def _round_quarter(hours):
+    return round(hours * 4) / 4
+
+
+def _quarter(value):
+    """Ore in multipli di 15 minuti, oppure None se il valore non e' valido."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if not math.isfinite(value):
+        return None
+    if abs(value * 4 - round(value * 4)) > 1e-6:
+        return None
+    return _round_quarter(value)
+
+
+def _is_id(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def day_data(company, day, location):
+    """Dati della timeline: persone attive e turni del giorno nella sede."""
+    tz = company.tz
+    start, end = services.day_bounds(day, tz)
+    shifts = WorkShift.objects.filter(
+        company=company,
+        location=location,
+        start_at__gte=start,
+        start_at__lt=end,
+        staff__is_active=True,
+    ).order_by("start_at")
+
+    window_end = services.DAY_START_HOUR + WINDOW_HOURS
+    by_staff = {}
+    for shift in shifts:
+        first = _wall_hours(shift.start_at, day, tz)
+        last = _wall_hours(shift.end_at, day, tz)
+        by_staff.setdefault(shift.staff_id, []).append({
+            "id": shift.pk,
+            "start": first,
+            "duration": last - first,
+            "break_minutes": shift.break_minutes,
+            # Un turno che continua oltre il giorno non si modifica qui.
+            "locked": last > window_end + 1e-6,
+        })
+
+    return {
+        "date": day.isoformat(),
+        "location": location.pk,
+        "startHour": services.DAY_START_HOUR,
+        "employees": [
+            {
+                "id": person.pk,
+                "name": person.full_name,
+                "shifts": by_staff.get(person.pk, []),
+            }
+            for person in company.staff.filter(is_active=True)
+        ],
+    }
+
+
+def _parse(company, payload):
+    """Controlla il contenuto ricevuto.
+
+    Restituisce [(persona, [(id, inizio, fine)], id eliminati)]. Un turno
+    con inizio None e' "bloccato": va lasciato com'e'.
+    """
+    first = services.DAY_START_HOUR
+    last = first + WINDOW_HOURS
+    people = {p.pk: p for p in company.staff.filter(is_active=True)}
+
+    rows = payload.get("employees")
+    if not isinstance(rows, list):
+        raise PlanError(["Dati non validi."])
+
+    errors, plan, seen = [], [], set()
+    for row in rows:
+        person_id = row.get("id") if isinstance(row, dict) else None
+        person = people.get(person_id) if _is_id(person_id) else None
+        if person is None or person.pk in seen:
+            errors.append("Dipendente non valido.")
+            continue
+        seen.add(person.pk)
+
+        items = row.get("shifts")
+        if not isinstance(items, list):
+            errors.append(f"{person}: dati non validi.")
+            continue
+        if len(items) > MAX_SHIFTS_PER_DAY:
+            errors.append(
+                f"{person}: al massimo {MAX_SHIFTS_PER_DAY} turni al giorno."
+            )
+            continue
+
+        deleted = row.get("deleted", [])
+        if not isinstance(deleted, list) or not all(map(_is_id, deleted)):
+            errors.append(f"{person}: dati non validi.")
+            continue
+
+        parsed = []
+        for item in items:
+            if not isinstance(item, dict):
+                errors.append(f"{person}: dati non validi.")
+                continue
+            shift_id = item.get("id")
+            if item.get("locked") is True:
+                # Turno che non si modifica qui: resta com'e'.
+                if _is_id(shift_id):
+                    parsed.append((shift_id, None, None))
+                else:
+                    errors.append(f"{person}: dati non validi.")
+                continue
+            start = _quarter(item.get("start"))
+            end = _quarter(item.get("end"))
+            valid = (
+                (shift_id is None or _is_id(shift_id))
+                and start is not None
+                and end is not None
+                and first <= start < last
+                and start < end <= last
+            )
+            if not valid:
+                errors.append(f"{person}: orario non valido.")
+                continue
+            parsed.append((shift_id, start, end))
+
+        ids = [i for i, _, _ in parsed if i is not None]
+        if len(ids) != len(set(ids)) or set(ids) & set(deleted):
+            errors.append(f"{person}: turni duplicati.")
+        plan.append((person, parsed, set(deleted)))
+
+    if errors:
+        raise PlanError(errors)
+    return plan
+
+
+def save_day(company, day, location, payload):
+    """Sostituisce i turni del giorno nella sede con quelli ricevuti.
+
+    I dettagli dei turni gia' esistenti (pausa, mansione, note) restano.
+    Restituisce i dati aggiornati, oppure solleva PlanError senza salvare.
+    """
+    tz = company.tz
+    win_start, win_end = services.day_bounds(day, tz)
+    plan = _parse(company, payload)
+
+    errors = []
+    with transaction.atomic():
+        for person, parsed, deleted in plan:
+            existing = {
+                shift.pk: shift
+                for shift in WorkShift.objects.select_for_update().filter(
+                    company=company, location=location, staff=person,
+                    start_at__gte=win_start, start_at__lt=win_end,
+                )
+            }
+            kept = {i for i, _, _ in parsed if i is not None}
+            locked = {i for i, start, _ in parsed if start is None}
+
+            # Se qualcuno ha cambiato i turni nel frattempo, non si
+            # sovrascrive: chi salva deve prima ricaricare la pagina.
+            if kept - set(existing) or set(existing) - kept - deleted:
+                errors.append(
+                    f"{person}: i turni sono cambiati, ricarica la pagina."
+                )
+                continue
+
+            # Prima si tolgono i vecchi turni, poi si ricreano: cosi' uno
+            # spostamento non entra in conflitto con la posizione di prima.
+            WorkShift.objects.filter(
+                pk__in=[pk for pk in existing if pk not in locked]
+            ).delete()
+
+            for shift_id, start, end in parsed:
+                if start is None:
+                    continue
+                old = existing.get(shift_id)
+                start_at, end_at = _at(day, start, tz), _at(day, end, tz)
+                if old is not None:
+                    # Un orario non toccato resta preciso al minuto.
+                    old_start = _wall_hours(old.start_at, day, tz)
+                    old_end = _wall_hours(old.end_at, day, tz)
+                    if _round_quarter(old_start) == start:
+                        start_at = old.start_at
+                    if _round_quarter(old_end) == end:
+                        end_at = old.end_at
+
+                minutes = (end_at - start_at).total_seconds() / 60
+                pause = old.break_minutes if old else 0
+                if pause >= minutes:
+                    pause = 0
+
+                shift = WorkShift(
+                    pk=shift_id if old else None,
+                    company=company,
+                    location=location,
+                    staff=person,
+                    start_at=start_at,
+                    end_at=end_at,
+                    break_minutes=pause,
+                    job_title=old.job_title if old else "",
+                    note=old.note if old else "",
+                )
+                try:
+                    shift.save()
+                except ValidationError as error:
+                    errors.extend(f"{person}: {m}" for m in error.messages)
+
+        if errors:
+            # L'eccezione annulla tutta la transazione.
+            raise PlanError(errors)
+
+    return day_data(company, day, location)

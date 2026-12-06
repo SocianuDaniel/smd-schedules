@@ -1,13 +1,15 @@
+import json
 from datetime import date, timedelta
 from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from . import plans, services
+from . import dayplan, plans, services
 from .forms import ShiftForm, StaffForm
 from .models import StaffMember, WorkShift
 
@@ -33,6 +35,18 @@ def company_required(view):
 def _week_url(day):
     monday = services.monday_of(day)
     return f"{reverse('scheduling:week')}?week={monday.isoformat()}"
+
+
+def _shift_week_url(shift, company):
+    """Settimana che contiene il giorno di lavoro del turno."""
+    return _week_url(services.business_day(shift.start_at, company.tz))
+
+
+def _day_url(day, location=None):
+    url = f"{reverse('scheduling:day')}?date={day.isoformat()}"
+    if location is not None:
+        url += f"&location={location.pk}"
+    return url
 
 
 @company_required
@@ -71,8 +85,7 @@ def shift_create(request):
     if request.method == "POST" and form.is_valid():
         shift = form.save()
         messages.success(request, "Turno salvato.")
-        return redirect(_week_url(shift.start_at.astimezone(
-            request.company.tz).date()))
+        return redirect(_shift_week_url(shift, request.company))
     return render(request, "scheduling/form.html", {
         "form": form,
         "title": "Nuovo turno",
@@ -89,8 +102,7 @@ def shift_edit(request, pk):
     if request.method == "POST" and form.is_valid():
         shift = form.save()
         messages.success(request, "Turno aggiornato.")
-        return redirect(_week_url(shift.start_at.astimezone(
-            request.company.tz).date()))
+        return redirect(_shift_week_url(shift, request.company))
     return render(request, "scheduling/form.html", {
         "form": form,
         "title": "Modifica turno",
@@ -103,7 +115,7 @@ def shift_edit(request, pk):
 def shift_delete(request, pk):
     shift = get_object_or_404(WorkShift, pk=pk, company=request.company)
     start = shift.start_at.astimezone(request.company.tz)
-    back = _week_url(start.date())
+    back = _shift_week_url(shift, request.company)
     if request.method == "POST":
         shift.delete()
         messages.success(request, "Turno eliminato.")
@@ -133,6 +145,76 @@ def copy_week(request):
             "con turni gia' presenti.",
         )
     return redirect(_week_url(monday + timedelta(days=7)))
+
+
+def _pick_location(locations, value):
+    """La sede richiesta se e' dell'azienda, altrimenti la prima."""
+    if value and str(value).isdigit():
+        for location in locations:
+            if location.pk == int(value):
+                return location
+    return locations[0]
+
+
+@company_required
+def day(request):
+    """Pianificazione di un giorno con la timeline."""
+    company = request.company
+    chosen = services.parse_day(request.GET.get("date"), company)
+    locations = list(company.owner.locations.order_by("name", "id"))
+    location = _pick_location(locations, request.GET.get("location"))
+
+    return render(request, "scheduling/day.html", {
+        "company": company,
+        "day": chosen,
+        "day_name": services.DAY_NAMES[chosen.weekday()],
+        "plan": dayplan.day_data(company, chosen, location),
+        "locations": locations,
+        "location": location,
+        "show_locations": len(locations) > 1,
+        "start_hour": services.DAY_START_HOUR,
+        "prev_url": _day_url(chosen - timedelta(days=1), location),
+        "next_url": _day_url(chosen + timedelta(days=1), location),
+        "today_url": reverse("scheduling:day"),
+        "week_url": _week_url(chosen),
+        "save_url": reverse("scheduling:day-save"),
+        "has_staff": company.staff.filter(is_active=True).exists(),
+    })
+
+
+@company_required
+@require_POST
+def day_save(request):
+    """Salva la timeline di un giorno (JSON). Tutto o niente."""
+    company = request.company
+
+    def fail(message, status=400):
+        return JsonResponse({"errors": [message]}, status=status)
+
+    try:
+        payload = json.loads(request.body)
+    except ValueError:
+        return fail("Richiesta non valida.")
+    if not isinstance(payload, dict):
+        return fail("Richiesta non valida.")
+
+    try:
+        chosen = date.fromisoformat(payload.get("date"))
+    except (TypeError, ValueError):
+        return fail("Data non valida.")
+
+    location_id = payload.get("location")
+    location = None
+    if isinstance(location_id, int) and not isinstance(location_id, bool):
+        location = company.owner.locations.filter(pk=location_id).first()
+    if location is None:
+        return fail("Sede non valida.", status=404)
+
+    try:
+        data = dayplan.save_day(company, chosen, location, payload)
+    except dayplan.PlanError as error:
+        return JsonResponse({"errors": error.errors}, status=400)
+    return JsonResponse(data)
 
 
 @company_required

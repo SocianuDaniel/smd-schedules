@@ -1,0 +1,67 @@
+{% extends "home/base.html" %}
+{% load static %}
+{% block title %}Pianifica {{ day|date:"d/m/Y" }}{% endblock title %}
+
+{% block content %}
+<div class="container-fluid px-4 py-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div>
+            <a href="{{ week_url }}" class="text-decoration-none" data-leave>&larr; Calendario settimanale</a>
+            <h2 class="mb-0">{{ day_name }} {{ day|date:"d/m/Y" }}</h2>
+            <div class="text-muted">
+                {{ company.name }}{% if show_locations %} &middot; {{ location.name }}{% endif %}
+                &middot; giorno di lavoro dalle {{ start_hour|stringformat:"02d" }}:00 alle {{ start_hour|stringformat:"02d" }}:00
+            </div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a class="btn btn-outline-secondary" href="{{ prev_url }}" data-leave>&larr;</a>
+            <input type="date" id="day-picker" class="form-control" style="width: auto;" value="{{ day|date:'Y-m-d' }}">
+            <a class="btn btn-outline-secondary" href="{{ next_url }}" data-leave>&rarr;</a>
+            <a class="btn btn-outline-secondary" href="{{ today_url }}" data-leave>Oggi</a>
+            {% if show_locations %}
+            <form method="get" class="d-flex gap-2">
+                <input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}">
+                <select name="location" class="form-select" onchange="this.form.submit()" aria-label="Sede">
+                    {% for item in locations %}
+                        <option value="{{ item.pk }}"{% if item.pk == location.pk %} selected{% endif %}>{{ item.name }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if not has_staff %}
+        <div class="alert alert-info">
+            Per iniziare, <a href="{% url 'scheduling:staff-add' %}">aggiungi i tuoi dipendenti</a>.
+        </div>
+    {% endif %}
+
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <button type="button" id="day-save" class="btn btn-primary" disabled>Salva</button>
+        <button type="button" id="day-discard" class="btn btn-outline-secondary" disabled>Annulla modifiche</button>
+        <span id="day-status" class="text-muted"></span>
+    </div>
+    <div id="day-messages"></div>
+
+    <p class="small text-muted mb-2">
+        Doppio clic su una riga o &laquo;+ turno&raquo; per aggiungere &middot; trascina per spostare
+        &middot; trascina i bordi per cambiare inizio e fine &middot; &times; per eliminare.
+        Tutto si salva con &laquo;Salva&raquo;.
+    </p>
+
+    <div id="timeline-root" style="overflow-x: auto; padding-bottom: 12px;"></div>
+</div>
+
+<div id="day-config" hidden
+     data-save-url="{{ save_url }}"
+     data-csrf="{{ csrf_token }}"
+     data-day-url="{% url 'scheduling:day' %}"
+     {% if show_locations %}data-show-locations="1"{% endif %}></div>
+{{ plan|json_script:"day-data" }}
+{% endblock content %}
+
+{% block extra_js %}
+<script src="{% static 'scheduling/js/timeline.js' %}"></script>
+<script src="{% static 'scheduling/js/day.js' %}"></script>
+{% endblock extra_js %}

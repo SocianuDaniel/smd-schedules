@@ -1,0 +1,374 @@
+import json
+from datetime import date
+
+from django.test import TestCase
+from django.urls import reverse
+
+from scheduling import dayplan, services
+from scheduling.models import WorkShift
+
+from .helpers import (
+    ROME, add_location, dt, make_company, make_shift, make_staff,
+)
+
+DAY = date(2026, 12, 7)  # lunedi'
+
+
+def payload(company, location, *people, day=DAY):
+    return {
+        "date": day.isoformat(),
+        "location": location.pk,
+        "employees": [
+            {"id": p[0].pk, "shifts": p[1], "deleted": p[2] if len(p) > 2 else []}
+            for p in people
+        ],
+    }
+
+
+class BusinessDayTests(TestCase):
+    def test_early_morning_belongs_to_the_previous_day(self):
+        self.assertEqual(
+            services.business_day(dt(2026, 12, 8, 2), ROME), date(2026, 12, 7)
+        )
+        self.assertEqual(
+            services.business_day(dt(2026, 12, 8, 6), ROME), date(2026, 12, 8)
+        )
+
+    def test_weekly_grid_puts_the_closing_shift_on_the_opening_day(self):
+        _, company = make_company()
+        mario = make_staff(company)
+        make_shift(company, mario, dt(2026, 12, 8, 1), dt(2026, 12, 8, 5))
+        row = services.week_grid(company, DAY)["rows"][0]
+        self.assertEqual(len(row["cells"][0]["shifts"]), 1)  # lunedi'
+        self.assertEqual(len(row["cells"][1]["shifts"]), 0)  # martedi'
+
+
+class DayDataTests(TestCase):
+    def setUp(self):
+        _, self.company = make_company()
+        self.location = self.company.owner.locations.get()
+        self.mario = make_staff(self.company)
+
+    def test_shifts_are_hours_from_midnight(self):
+        make_shift(self.company, self.mario, dt(2026, 12, 7, 22), dt(2026, 12, 8, 2),
+                   break_minutes=15)
+        data = dayplan.day_data(self.company, DAY, self.location)
+        shift = data["employees"][0]["shifts"][0]
+        self.assertEqual(shift["start"], 22)
+        self.assertEqual(shift["duration"], 4)
+        self.assertEqual(shift["break_minutes"], 15)
+        self.assertFalse(shift["locked"])
+        self.assertEqual(data["startHour"], 6)
+
+    def test_other_days_locations_and_inactive_staff_are_left_out(self):
+        other = add_location(self.company)
+        make_shift(self.company, self.mario, dt(2026, 12, 8, 9), dt(2026, 12, 8, 17))
+        make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17),
+                   location=other)
+        ex = make_staff(self.company, "Ex", is_active=False)
+        make_shift(self.company, ex, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17))
+        data = dayplan.day_data(self.company, DAY, self.location)
+        self.assertEqual([e["name"] for e in data["employees"]], ["Mario"])
+        self.assertEqual(data["employees"][0]["shifts"], [])
+
+    def test_shift_running_past_the_window_is_locked(self):
+        make_shift(self.company, self.mario, dt(2026, 12, 8, 4), dt(2026, 12, 8, 9))
+        shift = dayplan.day_data(self.company, DAY, self.location)["employees"][0]["shifts"][0]
+        self.assertTrue(shift["locked"])
+
+
+class SaveDayTests(TestCase):
+    def setUp(self):
+        _, self.company = make_company()
+        self.location = self.company.owner.locations.get()
+        self.mario = make_staff(self.company)
+        self.luca = make_staff(self.company, "Luca")
+
+    def save(self, *people, **kwargs):
+        """Salva e restituisce i dati aggiornati."""
+        return dayplan.save_day(
+            self.company, kwargs.get("day", DAY), self.location,
+            payload(self.company, self.location, *people),
+        )
+
+    def test_creates_shifts_in_local_time(self):
+        self.save((self.mario, [{"id": None, "start": 9, "end": 17.5}]))
+        shift = WorkShift.objects.get()
+        self.assertEqual(shift.start_at.astimezone(ROME), dt(2026, 12, 7, 9))
+        self.assertEqual(shift.end_at.astimezone(ROME), dt(2026, 12, 7, 17, 30))
+
+    def test_night_shift_ends_the_next_morning(self):
+        self.save((self.mario, [{"id": None, "start": 22, "end": 29.5}]))
+        shift = WorkShift.objects.get()
+        self.assertEqual(shift.end_at.astimezone(ROME), dt(2026, 12, 8, 5, 30))
+
+    def test_early_hours_after_midnight_are_valid(self):
+        self.save((self.mario, [{"id": None, "start": 25, "end": 27}]))
+        shift = WorkShift.objects.get()
+        self.assertEqual(shift.start_at.astimezone(ROME), dt(2026, 12, 8, 1))
+
+    def test_moving_a_shift_keeps_its_id_and_details(self):
+        old = make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17),
+                         break_minutes=30, job_title="Cassa", note="chiave")
+        data = self.save((self.mario, [{"id": old.pk, "start": 10, "end": 18}]))
+        shift = WorkShift.objects.get()
+        self.assertEqual(shift.pk, old.pk)
+        self.assertEqual(shift.start_at.astimezone(ROME), dt(2026, 12, 7, 10))
+        self.assertEqual(
+            (shift.break_minutes, shift.job_title, shift.note), (30, "Cassa", "chiave")
+        )
+        mario = next(e for e in data["employees"] if e["id"] == self.mario.pk)
+        self.assertEqual(mario["shifts"][0]["id"], old.pk)
+
+    def test_untouched_times_stay_exact(self):
+        old = make_shift(self.company, self.mario, dt(2026, 12, 7, 9, 10), dt(2026, 12, 7, 17))
+        self.save((self.mario, [{"id": old.pk, "start": 9.25, "end": 17}]))
+        shift = WorkShift.objects.get()
+        self.assertEqual(shift.start_at.astimezone(ROME), dt(2026, 12, 7, 9, 10))
+
+    def test_shift_can_move_into_the_place_of_another_that_moves_away(self):
+        a = make_shift(self.company, self.mario, dt(2026, 12, 7, 8), dt(2026, 12, 7, 12))
+        b = make_shift(self.company, self.mario, dt(2026, 12, 7, 13), dt(2026, 12, 7, 17))
+        self.save((self.mario, [
+            {"id": a.pk, "start": 13, "end": 17},
+            {"id": b.pk, "start": 8, "end": 12},
+        ]))
+        self.assertEqual(WorkShift.objects.get(pk=a.pk).start_at.astimezone(ROME).hour, 13)
+        self.assertEqual(WorkShift.objects.get(pk=b.pk).start_at.astimezone(ROME).hour, 8)
+
+    def test_deleted_shifts_are_removed(self):
+        old = make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17))
+        self.save((self.mario, [], [old.pk]))
+        self.assertEqual(WorkShift.objects.count(), 0)
+
+    def test_shifts_the_client_never_saw_are_not_deleted(self):
+        # Qualcuno ha aggiunto un turno mentre la pagina era aperta.
+        make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17))
+        with self.assertRaisesMessage(dayplan.PlanError, "cambiati"):
+            self.save((self.mario, []))
+        self.assertEqual(WorkShift.objects.count(), 1)
+
+    def test_other_locations_and_days_are_untouched(self):
+        other = add_location(self.company)
+        elsewhere = make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 12),
+                               location=other)
+        next_day = make_shift(self.company, self.mario, dt(2026, 12, 8, 9), dt(2026, 12, 8, 12))
+        self.save((self.mario, [{"id": None, "start": 14, "end": 18}]))
+        self.assertTrue(WorkShift.objects.filter(pk=elsewhere.pk).exists())
+        self.assertTrue(WorkShift.objects.filter(pk=next_day.pk).exists())
+
+    def test_conflict_with_another_location_rolls_everything_back(self):
+        other = add_location(self.company)
+        make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 12),
+                   location=other)
+        keep = make_shift(self.company, self.luca, dt(2026, 12, 7, 9), dt(2026, 12, 7, 12))
+        with self.assertRaisesMessage(dayplan.PlanError, "Mario"):
+            self.save(
+                (self.luca, [{"id": keep.pk, "start": 15, "end": 19}]),
+                (self.mario, [{"id": None, "start": 10, "end": 14}]),
+            )
+        # Niente salvato, neanche la modifica di Luca che era valida.
+        self.assertEqual(WorkShift.objects.get(pk=keep.pk).start_at.astimezone(ROME).hour, 9)
+        self.assertEqual(WorkShift.objects.count(), 2)
+
+    def test_overlapping_rows_are_rejected(self):
+        with self.assertRaises(dayplan.PlanError):
+            self.save((self.mario, [
+                {"id": None, "start": 9, "end": 13},
+                {"id": None, "start": 12, "end": 16},
+            ]))
+        self.assertEqual(WorkShift.objects.count(), 0)
+
+    def test_locked_shifts_are_left_alone(self):
+        late = make_shift(self.company, self.mario, dt(2026, 12, 8, 4), dt(2026, 12, 8, 9),
+                          note="resta")
+        self.save((self.mario, [
+            {"id": late.pk, "locked": True},
+            {"id": None, "start": 9, "end": 13},
+        ]))
+        late.refresh_from_db()
+        self.assertEqual(late.note, "resta")
+        self.assertEqual(WorkShift.objects.count(), 2)
+
+    def test_invalid_input_is_rejected(self):
+        bad_rows = [
+            {"id": None, "start": 9.1, "end": 17},           # non a quarti d'ora
+            {"id": None, "start": 5, "end": 9},              # prima dell'inizio del giorno
+            {"id": None, "start": 9, "end": 31},             # oltre la fine del giorno
+            {"id": None, "start": 12, "end": 12},            # durata zero
+            {"id": None, "start": 14, "end": 12},            # fine prima dell'inizio
+            {"id": None, "start": "9", "end": 17},           # tipo sbagliato
+            {"id": None, "start": True, "end": 17},
+            {"id": None, "start": float("nan"), "end": 17},
+            {"id": None, "start": 6, "end": 23},             # piu' di 16 ore
+            "turno",
+        ]
+        for row in bad_rows:
+            with self.assertRaises(dayplan.PlanError, msg=str(row)):
+                self.save((self.mario, [row]))
+        self.assertEqual(WorkShift.objects.count(), 0)
+
+    def test_at_most_three_shifts(self):
+        rows = [{"id": None, "start": 6 + 4 * i, "end": 8 + 4 * i} for i in range(4)]
+        with self.assertRaisesMessage(dayplan.PlanError, "al massimo 3"):
+            self.save((self.mario, rows))
+
+    def test_shortening_a_shift_below_its_break_drops_the_break(self):
+        old = make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17),
+                         break_minutes=60)
+        self.save((self.mario, [{"id": old.pk, "start": 9, "end": 9.5}]))
+        self.assertEqual(WorkShift.objects.get().break_minutes, 0)
+
+    def test_unknown_or_foreign_people_are_rejected(self):
+        _, other = make_company("b@example.com", "B")
+        stranger = make_staff(other, "Estraneo")
+        for person_id in (stranger.pk, 999999, "x", None):
+            body = {
+                "date": DAY.isoformat(), "location": self.location.pk,
+                "employees": [{"id": person_id, "shifts": []}],
+            }
+            with self.assertRaises(dayplan.PlanError, msg=str(person_id)):
+                dayplan.save_day(self.company, DAY, self.location, body)
+
+    def test_malformed_payloads(self):
+        for body in ({}, {"employees": "x"}, {"employees": [1]}, {"employees": [{"id": self.mario.pk}]}):
+            with self.assertRaises(dayplan.PlanError, msg=str(body)):
+                dayplan.save_day(self.company, DAY, self.location, body)
+
+
+class DayViewTests(TestCase):
+    def setUp(self):
+        self.user, self.company = make_company()
+        self.location = self.company.owner.locations.get()
+        self.mario = make_staff(self.company)
+        self.client.force_login(self.user)
+
+    def post(self, body, **extra):
+        return self.client.post(
+            reverse("scheduling:day-save"), json.dumps(body),
+            content_type="application/json", **extra,
+        )
+
+    def body(self, shifts, **overrides):
+        data = {
+            "date": DAY.isoformat(), "location": self.location.pk,
+            "employees": [{"id": self.mario.pk, "shifts": shifts, "deleted": []}],
+        }
+        data.update(overrides)
+        return data
+
+    def test_page_renders_with_the_data(self):
+        make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17))
+        response = self.client.get(reverse("scheduling:day") + "?date=2026-12-07")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "day-data")
+        self.assertContains(response, "Mario")
+        self.assertContains(response, "scheduling/js/timeline.js")
+
+    def test_page_defaults_to_today_with_bad_input(self):
+        for query in ("", "?date=boh", "?date=2026-13-45&location=abc"):
+            response = self.client.get(reverse("scheduling:day") + query)
+            self.assertEqual(response.status_code, 200, query)
+
+    def test_location_menu_only_with_several_locations(self):
+        response = self.client.get(reverse("scheduling:day"))
+        self.assertNotContains(response, 'name="location"')
+        add_location(self.company, "Seconda")
+        response = self.client.get(reverse("scheduling:day"))
+        self.assertContains(response, 'name="location"')
+
+    def test_foreign_location_in_the_query_is_ignored(self):
+        _, other = make_company("b@example.com", "B")
+        foreign = other.owner.locations.get()
+        response = self.client.get(
+            reverse("scheduling:day") + f"?location={foreign.pk}"
+        )
+        self.assertEqual(response.context["location"], self.location)
+
+    def test_save_returns_fresh_data(self):
+        response = self.post(self.body([{"id": None, "start": 9, "end": 17}]))
+        self.assertEqual(response.status_code, 200)
+        shift = response.json()["employees"][0]["shifts"][0]
+        self.assertEqual((shift["start"], shift["duration"]), (9, 8))
+        self.assertTrue(shift["id"])
+
+    def test_errors_come_back_as_json(self):
+        make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 12))
+        response = self.post(self.body([]))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("cambiati", response.json()["errors"][0])
+
+    def test_bad_requests(self):
+        cases = [
+            (self.client.post(reverse("scheduling:day-save"), "non json",
+                              content_type="application/json"), 400),
+            (self.post([1, 2]), 400),
+            (self.post(self.body([], date="ieri")), 400),
+            (self.post(self.body([], date=None)), 400),
+            (self.post(self.body([], location=999999)), 404),
+            (self.post(self.body([], location="1")), 404),
+            (self.post(self.body([], location=[1])), 404),
+        ]
+        for response, status in cases:
+            self.assertEqual(response.status_code, status, response.content)
+        self.assertEqual(WorkShift.objects.count(), 0)
+
+    def test_save_needs_post_and_login(self):
+        self.assertEqual(
+            self.client.get(reverse("scheduling:day-save")).status_code, 405
+        )
+        self.client.logout()
+        response = self.post(self.body([]))
+        self.assertEqual(response.status_code, 302)
+
+    def test_csrf_is_enforced(self):
+        from django.test import Client
+        strict = Client(enforce_csrf_checks=True)
+        strict.force_login(self.user)
+        response = strict.post(
+            reverse("scheduling:day-save"), json.dumps(self.body([])),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_cannot_save_into_another_companys_location(self):
+        _, other = make_company("b@example.com", "B")
+        foreign = other.owner.locations.get()
+        response = self.post(self.body([], location=foreign.pk))
+        self.assertEqual(response.status_code, 404)
+
+    def test_other_company_cannot_move_my_shifts(self):
+        mine = make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17))
+        user_b, other = make_company("b@example.com", "B")
+        luca = make_staff(other, "Luca")
+        self.client.force_login(user_b)
+        body = {
+            "date": DAY.isoformat(), "location": other.owner.locations.get().pk,
+            "employees": [{"id": self.mario.pk, "shifts": [], "deleted": [mine.pk]}],
+        }
+        response = self.post(body)
+        self.assertEqual(response.status_code, 400)
+        self.assertTrue(WorkShift.objects.filter(pk=mine.pk).exists())
+        self.assertTrue(luca.pk)
+
+    def test_week_view_links_to_the_day_editor(self):
+        response = self.client.get(reverse("scheduling:week") + "?week=2026-12-07")
+        self.assertContains(response, reverse("scheduling:day") + "?date=2026-12-07")
+
+
+class ShiftFormBusinessDayTests(TestCase):
+    def setUp(self):
+        self.user, self.company = make_company()
+        self.mario = make_staff(self.company)
+        self.location = self.company.owner.locations.get()
+        self.client.force_login(self.user)
+
+    def test_start_before_six_counts_as_the_night_of_the_chosen_day(self):
+        self.client.post(reverse("scheduling:shift-add"), {
+            "staff": self.mario.pk, "location": self.location.pk,
+            "date": "2026-12-07", "start_time": "02:00", "end_time": "05:00",
+        })
+        shift = WorkShift.objects.get()
+        self.assertEqual(shift.start_at.astimezone(ROME), dt(2026, 12, 8, 2))
+        edit = self.client.get(reverse("scheduling:shift-edit", args=[shift.pk]))
+        self.assertContains(edit, 'value="2026-12-07"')

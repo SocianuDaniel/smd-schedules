@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from django import forms
 from django.core.exceptions import ValidationError
@@ -6,6 +6,7 @@ from django.db.models import Q
 
 from core.forms import AddCSSClassToFormFields
 
+from . import services
 from .models import StaffMember, WorkShift
 
 
@@ -35,6 +36,12 @@ class ShiftForm(AddCSSClassToFormFields, forms.Form):
     location = forms.ModelChoiceField(queryset=None, label="Sede")
     date = forms.DateField(
         label="Giorno",
+        help_text=(
+            f"Il giorno di lavoro va dalle {services.DAY_START_HOUR:02d}:00 "
+            f"alle {services.DAY_START_HOUR:02d}:00 del giorno dopo: un "
+            "turno che inizia prima di quell'ora conta come notte del giorno "
+            "scelto."
+        ),
         widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
     )
     start_time = forms.TimeField(
@@ -80,7 +87,9 @@ class ShiftForm(AddCSSClassToFormFields, forms.Form):
             self.initial.update({
                 "staff": instance.staff_id,
                 "location": instance.location_id,
-                "date": start.date(),
+                "date": services.business_day(
+                    instance.start_at, company.tz
+                ),
                 "start_time": start.time().replace(second=0, microsecond=0),
                 "end_time": end.time().replace(second=0, microsecond=0),
                 "break_minutes": instance.break_minutes,
@@ -97,6 +106,9 @@ class ShiftForm(AddCSSClassToFormFields, forms.Form):
         tz = self.company.tz
         day = cleaned["date"]
         start_time, end_time = cleaned["start_time"], cleaned["end_time"]
+        # Prima dell'inizio del giorno di lavoro si e' gia' nella notte.
+        if start_time < time(services.DAY_START_HOUR):
+            day += timedelta(days=1)
         end_day = day if end_time > start_time else day + timedelta(days=1)
 
         shift = self.instance
