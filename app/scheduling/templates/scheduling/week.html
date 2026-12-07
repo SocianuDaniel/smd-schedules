@@ -12,8 +12,16 @@
     .shift-pill small { display: block; color: #3d5a80; }
     .add-link { color: #adb5bd; text-decoration: none; font-size: 0.85rem; }
     .add-link:hover { color: #0d6efd; }
+    .off-btn { color: #adb5bd; font-size: 0.85rem; }
+    .off-btn:hover { color: #dc3545; }
+    .off-cell { background: #f1f3f5; }
+    .off-badge {
+        display: inline-block; padding: 2px 8px; border-radius: 6px;
+        background: #6c757d; color: #fff; font-size: 0.8rem; font-weight: 600;
+    }
     @media print {
-        nav, .no-print, .alert, .add-link { display: none !important; }
+        nav, .no-print, .alert, .add-link, .off-btn { display: none !important; }
+        .off-badge { background: none; color: #000; border: 1px solid #999; }
         .shift-pill { background: none; border: 1px solid #999; color: #000; }
     }
 </style>
@@ -73,7 +81,7 @@
                         {% if row.staff.job_title %}<br><small class="text-muted">{{ row.staff.job_title }}</small>{% endif %}
                     </td>
                     {% for cell in row.cells %}
-                    <td>
+                    <td{% if cell.off %} class="off-cell"{% endif %}>
                         {% for shift in cell.shifts %}
                             <a class="shift-pill" href="{% url 'scheduling:shift-edit' shift.id %}">
                                 {{ shift.label }}
@@ -81,8 +89,28 @@
                                 {% if shift.location %}<small>{{ shift.location }}</small>{% endif %}
                             </a>
                         {% endfor %}
-                        {% if row.staff.is_active %}
+                        {% if cell.off %}
+                            <span class="off-badge">OFF</span>
+                            <form method="post" action="{% url 'scheduling:day-off' %}" class="d-inline no-print">
+                                {% csrf_token %}
+                                <input type="hidden" name="staff" value="{{ row.staff.pk }}">
+                                <input type="hidden" name="date" value="{{ cell.date|date:'Y-m-d' }}">
+                                <input type="hidden" name="week" value="{{ monday|date:'Y-m-d' }}">
+                                <input type="hidden" name="action" value="clear">
+                                <button type="submit" class="btn btn-link btn-sm p-0 off-btn" title="Togli l'off">togli</button>
+                            </form>
+                        {% elif row.staff.is_active %}
                             <a class="add-link" href="{% url 'scheduling:shift-add' %}?staff={{ row.staff.pk }}&amp;date={{ cell.date|date:'Y-m-d' }}">+ turno</a>
+                            {% if not cell.shifts %}
+                            <form method="post" action="{% url 'scheduling:day-off' %}" class="d-inline no-print">
+                                {% csrf_token %}
+                                <input type="hidden" name="staff" value="{{ row.staff.pk }}">
+                                <input type="hidden" name="date" value="{{ cell.date|date:'Y-m-d' }}">
+                                <input type="hidden" name="week" value="{{ monday|date:'Y-m-d' }}">
+                                <input type="hidden" name="action" value="set">
+                                <button type="submit" class="btn btn-link btn-sm p-0 off-btn" title="Imposta off">&middot; off</button>
+                            </form>
+                            {% endif %}
                         {% endif %}
                     </td>
                     {% endfor %}

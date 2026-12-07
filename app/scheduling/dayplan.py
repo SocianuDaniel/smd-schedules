@@ -66,6 +66,7 @@ def day_data(company, day, location):
         staff__is_active=True,
     ).order_by("start_at")
 
+    off = services.staff_off_on(company, day)
     window_end = services.DAY_START_HOUR + WINDOW_HOURS
     by_staff = {}
     for shift in shifts:
@@ -91,11 +92,17 @@ def day_data(company, day, location):
                 "shifts": by_staff.get(person.pk, []),
             }
             for person in company.staff.filter(is_active=True)
+            if person.pk not in off
+        ],
+        # Chi e' in off non viene caricato nella timeline.
+        "off": [
+            person.full_name
+            for person in company.staff.filter(is_active=True, pk__in=off)
         ],
     }
 
 
-def _parse(company, payload):
+def _parse(company, day, payload):
     """Controlla il contenuto ricevuto.
 
     Restituisce [(persona, [(id, inizio, fine)], id eliminati)]. Un turno
@@ -104,6 +111,7 @@ def _parse(company, payload):
     first = services.DAY_START_HOUR
     last = first + WINDOW_HOURS
     people = {p.pk: p for p in company.staff.filter(is_active=True)}
+    off = services.staff_off_on(company, day)
 
     rows = payload.get("employees")
     if not isinstance(rows, list):
@@ -117,6 +125,11 @@ def _parse(company, payload):
             errors.append("Dipendente non valido.")
             continue
         seen.add(person.pk)
+        if person.pk in off:
+            errors.append(
+                f"{person} e' in off in questo giorno: ricarica la pagina."
+            )
+            continue
 
         items = row.get("shifts")
         if not isinstance(items, list):
@@ -178,7 +191,7 @@ def save_day(company, day, location, payload):
     """
     tz = company.tz
     win_start, win_end = services.day_bounds(day, tz)
-    plan = _parse(company, payload)
+    plan = _parse(company, day, payload)
 
     errors = []
     with transaction.atomic():

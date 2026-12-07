@@ -11,6 +11,10 @@ from .plans import DEFAULT_PLAN, limit
 
 MAX_SHIFT_DURATION = timedelta(hours=16)
 
+# Il "giorno di lavoro" va dalle 06:00 alle 06:00 del giorno dopo, cosi'
+# un turno di chiusura alle 02:00 resta nel giorno in cui si e' aperto.
+DAY_START_HOUR = 6
+
 
 class Company(models.Model):
     """Azienda che usa il servizio. Per ora coincide con un Owner."""
@@ -173,6 +177,19 @@ class WorkShift(models.Model):
         if self.location.owner_id != self.company.owner_id:
             raise ValidationError("La sede non e' di questa azienda.")
 
+        local_start = self.start_at.astimezone(self.company.tz)
+        work_day = (local_start - timedelta(hours=DAY_START_HOUR)).date()
+        if DayOff.objects.filter(
+            staff_id=self.staff_id, date=work_day
+        ).exists():
+            raise ValidationError(
+                "%(name)s e' in off il %(day)s.",
+                params={
+                    "name": self.staff,
+                    "day": f"{work_day:%d/%m/%Y}",
+                },
+            )
+
         # Sovrapposizione con altri turni della stessa persona, in
         # qualunque sede e anche a cavallo della mezzanotte.
         overlapping = WorkShift.objects.filter(
@@ -194,3 +211,32 @@ class WorkShift(models.Model):
             ).first()
             self.full_clean()
             super().save(*args, **kwargs)
+
+
+class DayOff(models.Model):
+    """Giorno di riposo di una persona (giorno di lavoro 06:00-06:00).
+
+    Chi e' in off non compare nella pianificazione del giorno e non puo'
+    avere turni quel giorno.
+    """
+
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name="days_off"
+    )
+    staff = models.ForeignKey(
+        StaffMember, on_delete=models.CASCADE, related_name="days_off"
+    )
+    date = models.DateField("giorno")
+
+    class Meta:
+        ordering = ["date", "staff_id"]
+        verbose_name = "giorno di off"
+        verbose_name_plural = "giorni di off"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["staff", "date"], name="dayoff_unique_staff_date"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.staff} off {self.date:%d/%m/%Y}"

@@ -37,6 +37,13 @@
         </div>
     {% endif %}
 
+    {% if plan.off %}
+        <div class="alert alert-secondary py-2">
+            In off questo giorno (non caricati nella timeline): <strong>{{ plan.off|join:", " }}</strong>.
+            Puoi togliere l'off dal <a href="{{ week_url }}" data-leave>calendario settimanale</a>.
+        </div>
+    {% endif %}
+
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
         <button type="button" id="day-save" class="btn btn-primary" disabled>Salva</button>
         <button type="button" id="day-discard" class="btn btn-outline-secondary" disabled>Annulla modifiche</button>

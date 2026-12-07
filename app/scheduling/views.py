@@ -129,6 +129,32 @@ def shift_delete(request, pk):
 
 @company_required
 @require_POST
+def day_off(request):
+    """Mette o toglie l'off di una persona in un giorno (dalla settimana)."""
+    monday = services.parse_week(request.POST.get("week"))
+    person = None
+    if request.POST.get("staff", "").isdigit():
+        person = request.company.staff.filter(
+            pk=int(request.POST["staff"])
+        ).first()
+    try:
+        day = date.fromisoformat(request.POST.get("date", ""))
+    except ValueError:
+        day = None
+    action = request.POST.get("action")
+
+    if person is None or day is None or action not in ("set", "clear"):
+        messages.error(request, "Richiesta non valida.")
+        return redirect(_week_url(monday))
+
+    error = services.set_day_off(request.company, person, day, action == "set")
+    if error:
+        messages.error(request, error)
+    return redirect(_week_url(day))
+
+
+@company_required
+@require_POST
 def copy_week(request):
     monday = services.parse_week(request.POST.get("week"))
     copied, skipped = services.copy_week(request.company, monday)
@@ -142,7 +168,7 @@ def copy_week(request):
         messages.error(
             request,
             f"{skipped} turni non sono stati copiati perche' in conflitto "
-            "con turni gia' presenti.",
+            "con turni gia' presenti o con giorni di off.",
         )
     return redirect(_week_url(monday + timedelta(days=7)))
 

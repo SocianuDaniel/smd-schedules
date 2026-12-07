@@ -7,7 +7,7 @@ from django.db.models import Q
 
 from core.models import Location, Owner
 
-from .models import Company
+from .models import DAY_START_HOUR, Company, DayOff, WorkShift
 
 DAY_NAMES = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"]
 DEFAULT_LOCATION_NAME = "Sede principale"
@@ -61,11 +61,6 @@ def parse_week(value, today=None):
     return monday_of(day)
 
 
-# Il "giorno di lavoro" va dalle 06:00 alle 06:00 del giorno dopo, cosi'
-# un turno di chiusura alle 02:00 resta nel giorno in cui si e' aperto.
-DAY_START_HOUR = 6
-
-
 def day_bounds(day, tz):
     """Inizio e fine (escluso) del giorno di lavoro `day`."""
     start = datetime.combine(day, time(DAY_START_HOUR), tzinfo=tz)
@@ -89,6 +84,45 @@ def parse_day(value, company):
         return business_day(datetime.now(company.tz), company.tz)
 
 
+def days_off(company, first_day, last_day):
+    """Insieme di (id persona, giorno) in off tra due giorni (inclusi)."""
+    return set(
+        DayOff.objects.filter(
+            company=company, date__gte=first_day, date__lte=last_day
+        ).values_list("staff_id", "date")
+    )
+
+
+def staff_off_on(company, day):
+    """Id delle persone in off nel giorno di lavoro `day`."""
+    return set(
+        DayOff.objects.filter(company=company, date=day).values_list(
+            "staff_id", flat=True
+        )
+    )
+
+
+def set_day_off(company, person, day, off):
+    """Mette o toglie l'off. Restituisce un messaggio d'errore o None."""
+    if not off:
+        DayOff.objects.filter(staff=person, date=day).delete()
+        return None
+    if not person.is_active:
+        return f"{person} non e' attivo."
+    start, end = day_bounds(day, company.tz)
+    if WorkShift.objects.filter(
+        staff=person, start_at__gte=start, start_at__lt=end
+    ).exists():
+        return (
+            f"{person} ha gia' dei turni il {day:%d/%m/%Y}: "
+            "eliminali prima di mettere l'off."
+        )
+    DayOff.objects.get_or_create(
+        company=company, staff=person, date=day
+    )
+    return None
+
+
 def week_grid(company, monday):
     """Dati per il calendario: una riga per persona, una cella per giorno."""
     tz = company.tz
@@ -101,6 +135,7 @@ def week_grid(company, monday):
         .order_by("start_at")
     )
     show_location = company.owner.locations.count() > 1
+    off = days_off(company, monday, monday + timedelta(days=6))
 
     cells = defaultdict(lambda: defaultdict(list))
     hours = defaultdict(Decimal)
@@ -129,7 +164,12 @@ def week_grid(company, monday):
         rows.append({
             "staff": person,
             "cells": [
-                {"date": day, "shifts": cells[person.pk][day]} for day in days
+                {
+                    "date": day,
+                    "shifts": cells[person.pk][day],
+                    "off": (person.pk, day) in off,
+                }
+                for day in days
             ],
             "hours": total,
             "contract": person.weekly_hours,
@@ -158,7 +198,8 @@ def copy_week(company, source_monday):
     """Copia i turni della settimana su quella successiva.
 
     I turni che non si possono creare (persona non piu' attiva, conflitti
-    con turni gia' presenti) vengono saltati. Restituisce (copiati, saltati).
+    con turni gia' presenti, giorni di off) vengono saltati.
+    Restituisce (copiati, saltati).
     """
     tz = company.tz
     start = day_bounds(source_monday, tz)[0]
