@@ -21,6 +21,8 @@ const DEFAULT_DURATION = 4; // ore
 const TURNO_COLOR = 'rgba(0,128,255,0.5)';
 const CONFLICT_COLOR = 'rgba(220,53,69,0.6)';
 const LOCKED_COLOR = 'rgba(108,117,125,0.45)';
+const OPEN_COLOR = 'rgba(255,159,64,0.65)';
+const OPEN_BG = '#fff8e1';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const formatTime = (hour, minute) => `${pad2(hour)}:${pad2(minute)}`;
@@ -121,10 +123,11 @@ class Timeline {
   }
 
   /* start: ora di inizio (dalla mezzanotte del giorno), duration: ore. */
-  addTurno({ start, duration, id = null, breakMinutes = 0, locked = false }) {
+  addTurno({ start, duration, id = null, breakMinutes = 0, locked = false, jobTitle = '' }) {
     const turno = this.createTurnoDiv(locked);
     if (id !== null && id !== undefined) turno.dataset.shiftId = id;
     turno.dataset.breakMinutes = breakMinutes;
+    if (jobTitle) turno.dataset.jobTitle = jobTitle;
 
     const totalQuarters = this.hours * 4;
     const startQuarter = Math.min(
@@ -338,9 +341,10 @@ class Timeline {
 }
 
 class EmployeeRow {
-  constructor({ id, name, startHour = 6, hours = 24, quarterWidth = 20, quarterHeight = 30 }) {
+  constructor({ id, name, jobTitle = '', startHour = 6, hours = 24, quarterWidth = 20, quarterHeight = 30 }) {
     this.id = id;
     this.name = name;
+    this.jobTitle = jobTitle;
     this.turni = [];
     this.deletedIds = [];
     this.master = null;
@@ -434,12 +438,12 @@ class EmployeeRow {
   }
 
   /* fromServer: i turni gia' salvati si mostrano sempre, senza controlli. */
-  addTurno({ start, duration, id = null, breakMinutes = 0, locked = false, fromServer = false }) {
+  addTurno({ start, duration, id = null, breakMinutes = 0, locked = false, jobTitle = '', fromServer = false }) {
     if (!fromServer && this.turni.length >= MAX_TURNI) {
       this.notify(`massimo ${MAX_TURNI} turni al giorno.`);
       return null;
     }
-    const turno = this.timeline.addTurno({ start, duration, id, breakMinutes, locked });
+    const turno = this.timeline.addTurno({ start, duration, id, breakMinutes, locked, jobTitle });
     turno._ownerRow = this;
     if (!fromServer && this.hasConflict(turno)) {
       this.notify('il turno si sovrappone a un altro.');
@@ -540,6 +544,162 @@ class EmployeeRow {
   }
 }
 
+/*
+ * Posto libero: un turno preso da un template, ancora senza persona.
+ * Si puo' spostare e ridimensionare; scegliendo un dipendente il turno passa
+ * nella sua riga (se non si sovrappone ad altri) e questa riga sparisce.
+ * I posti non assegnati non vengono salvati.
+ */
+class OpenSlotRow {
+  constructor({ slot, master }) {
+    this.master = master;
+    this.jobTitle = slot.job_title || '';
+    this.breakMinutes = slot.break_minutes || 0;
+
+    this.root = document.createElement('div');
+    this.root.className = 'open-row';
+    Object.assign(this.root.style, {
+      display: 'flex',
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: '10px',
+    });
+
+    const leftBox = document.createElement('div');
+    Object.assign(leftBox.style, {
+      display: 'flex',
+      alignItems: 'center',
+      flex: '0 0 auto',
+      position: 'sticky',
+      left: '0',
+      zIndex: '30',
+      background: OPEN_BG,
+    });
+
+    this.select = document.createElement('select');
+    this.select.className = 'open-select';
+    this.select.setAttribute('aria-label', 'Dipendente per questo turno');
+    this.select.style.width = (NAME_COL - 8) + 'px';
+    this.select.style.marginRight = '8px';
+    this.fillOptions();
+    this.select.addEventListener('change', () => this.assign());
+
+    this.infoBox = document.createElement('div');
+    this.infoBox.style.width = INFO_COL + 'px';
+    this.infoBox.style.fontSize = '12px';
+    this.infoBox.style.userSelect = 'none';
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'open-remove';
+    remove.textContent = 'rimuovi';
+    remove.style.width = (BTN_COL - 10) + 'px';
+    remove.style.marginRight = '10px';
+    remove.style.padding = '5px 8px';
+    remove.style.boxSizing = 'border-box';
+    remove.addEventListener('click', () => this.remove());
+
+    leftBox.append(this.select, this.infoBox, remove);
+
+    this.timeline = new Timeline({
+      startHour: master.startHour,
+      hours: master.hours,
+      quarterWidth: master.quarterWidth,
+      quarterHeight: master.quarterHeight,
+    });
+    this.timeline.root.classList.add('timeline-grid');
+    this.root.append(leftBox, this.timeline.root);
+
+    this.turno = this.timeline.addTurno({
+      start: slot.start, duration: slot.duration, breakMinutes: this.breakMinutes,
+    });
+    this.turno._ownerRow = this;
+    this.turno.style.backgroundColor = OPEN_COLOR;
+    this.turni = [this.turno];
+    this.updateInfo();
+  }
+
+  /* Prima chi ha la stessa mansione, poi tutti gli altri. */
+  fillOptions() {
+    const select = this.select;
+    select.textContent = '';
+    const first = document.createElement('option');
+    first.value = '';
+    first.textContent = '— scegli dipendente —';
+    select.appendChild(first);
+
+    const people = this.master.employeeRows;
+    const wanted = this.jobTitle.trim().toLowerCase();
+    const same = wanted
+      ? people.filter((p) => p.jobTitle.trim().toLowerCase() === wanted)
+      : [];
+    const others = people.filter((p) => !same.includes(p));
+    const label = (p) => (p.jobTitle ? `${p.name} — ${p.jobTitle}` : p.name);
+    const group = (title, list) => {
+      if (!list.length) return;
+      const wrap = same.length && others.length ? document.createElement('optgroup') : select;
+      if (wrap !== select) {
+        wrap.label = title;
+        select.appendChild(wrap);
+      }
+      list.forEach((p) => {
+        const option = document.createElement('option');
+        option.value = p.id;
+        option.textContent = label(p);
+        wrap.appendChild(option);
+      });
+    };
+    group(`Mansione: ${this.jobTitle}`, same);
+    group('Tutti gli altri', others);
+  }
+
+  // Interfaccia usata dal Timeline per i turni (qui non ci sono conflitti).
+  hasConflict() { return false; }
+  markConflict() {}
+  rangeOf(turno) {
+    const info = this.timeline.getTurnoTimeInfo(turno);
+    return [info.startQuarter, info.endQuarter];
+  }
+  changed() { this.updateInfo(); this.master.changed(); }
+  deleteTurno() { this.remove(); }
+
+  updateInfo() {
+    const info = this.timeline.getTurnoTimeInfo(this.turno);
+    const text =
+      `${formatTime(info.start.hour, info.start.minute)} → ` +
+      `${formatTime(info.end.hour, info.end.minute)} ` +
+      `(${info.duration.hour}h ${info.duration.minute}m)`;
+    this.infoBox.textContent = this.jobTitle ? `${text} · ${this.jobTitle}` : text;
+    const label = this.turno.querySelector('.turno-label');
+    label.textContent =
+      `${formatTime(info.start.hour, info.start.minute)}–` +
+      `${formatTime(info.end.hour, info.end.minute)}`;
+  }
+
+  assign() {
+    if (!this.select.value) return;
+    const target = this.master.employeeRows.find((r) => String(r.id) === this.select.value);
+    const info = this.timeline.getTurnoTimeInfo(this.turno);
+    const created = target && target.addTurno({
+      start: info.startAbs,
+      duration: info.endAbs - info.startAbs,
+      breakMinutes: this.breakMinutes,
+      jobTitle: this.jobTitle,
+    });
+    if (!created) {
+      // Conflitto o troppi turni: la riga resta e il motivo e' gia' stato mostrato.
+      this.select.value = '';
+      return;
+    }
+    this.master.removeOpenRow(this);
+  }
+
+  remove() {
+    this.master.removeOpenRow(this);
+    this.master.changed();
+  }
+}
+
 class MasterTimeline {
   constructor({
     startHour = 6, hours = 24, quarterWidth = 20, quarterHeight = 30,
@@ -552,6 +712,7 @@ class MasterTimeline {
     this.onChange = onChange;
     this.onMessage = onMessage;
     this.employeeRows = [];
+    this.openRows = [];
 
     this.root = document.createElement('div');
     this.root.style.display = 'flex';
@@ -560,6 +721,12 @@ class MasterTimeline {
 
     this.headerRow = this.createHeaderRow();
     this.root.appendChild(this.headerRow);
+
+    // Posti liberi da template: sopra le righe delle persone.
+    this.openContainer = document.createElement('div');
+    this.openContainer.style.display = 'flex';
+    this.openContainer.style.flexDirection = 'column';
+    this.root.appendChild(this.openContainer);
 
     this.rowsContainer = document.createElement('div');
     this.rowsContainer.style.display = 'flex';
@@ -620,6 +787,7 @@ class MasterTimeline {
     const row = new EmployeeRow({
       id: dipendente.id,
       name: dipendente.nome,
+      jobTitle: dipendente.jobTitle || '',
       startHour: this.startHour,
       hours: this.hours,
       quarterWidth: this.quarterWidth,
@@ -638,11 +806,58 @@ class MasterTimeline {
     this.calculateTotalHours();
   }
 
+  clearOpenRows() {
+    this.openRows = [];
+    this.openContainer.textContent = '';
+  }
+
+  /* Dati dei posti liberi attuali (per rimetterli dopo un ricaricamento). */
+  openSlots() {
+    return this.openRows.map((row) => {
+      const info = row.timeline.getTurnoTimeInfo(row.turno);
+      return {
+        start: info.startAbs,
+        duration: info.endAbs - info.startAbs,
+        break_minutes: row.breakMinutes,
+        job_title: row.jobTitle,
+      };
+    });
+  }
+
+  addOpenSlot(slot) {
+    const row = new OpenSlotRow({ slot, master: this });
+    this.openRows.push(row);
+    this.openContainer.appendChild(row.root);
+    return row;
+  }
+
+  removeOpenRow(row) {
+    this.openRows = this.openRows.filter((r) => r !== row);
+    row.root.remove();
+  }
+
+  /* Carica un template come posti liberi. Restituisce quanti turni sono
+     stati accorciati perche' uscivano dalla giornata. */
+  loadTemplate(template) {
+    let clipped = 0;
+    const limit = this.startHour + this.hours;
+    for (const slot of template.slots) {
+      if (slot.start < this.startHour || slot.start + slot.duration > limit) clipped += 1;
+      this.addOpenSlot(slot);
+    }
+    if (template.slots.length) this.changed();
+    return clipped;
+  }
+
   /* data: { employees: [{ id, name, shifts: [{ id, start, duration, break_minutes, locked }] }] } */
-  loadData(data) {
+  loadData(data, { keepOpen = false } = {}) {
+    const open = keepOpen ? this.openSlots() : [];
     this.clear();
+    this.clearOpenRows();
     for (const person of data.employees) {
-      const row = this.addEmployee({ id: person.id, nome: person.name });
+      const row = this.addEmployee({
+        id: person.id, nome: person.name, jobTitle: person.job_title || '',
+      });
       for (const shift of person.shifts) {
         row.addTurno({
           start: shift.start,
@@ -654,6 +869,7 @@ class MasterTimeline {
         });
       }
     }
+    open.forEach((slot) => this.addOpenSlot(slot));
   }
 
   /* Formato atteso dal server. */
@@ -668,7 +884,13 @@ class MasterTimeline {
           const id = turno.dataset.shiftId ? Number(turno.dataset.shiftId) : null;
           if (turno.dataset.locked) return { id, locked: true };
           const info = row.timeline.getTurnoTimeInfo(turno);
-          return { id, start: info.startAbs, end: info.endAbs };
+          const shift = { id, start: info.startAbs, end: info.endAbs };
+          if (id === null) {
+            // Turno nuovo (ad esempio da un template): porta mansione e pausa.
+            shift.job_title = turno.dataset.jobTitle || '';
+            shift.break_minutes = Number(turno.dataset.breakMinutes || 0);
+          }
+          return shift;
         }),
       })),
     };

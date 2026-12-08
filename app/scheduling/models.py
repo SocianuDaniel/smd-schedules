@@ -240,3 +240,54 @@ class DayOff(models.Model):
 
     def __str__(self):
         return f"{self.staff} off {self.date:%d/%m/%Y}"
+
+
+class DayTemplate(models.Model):
+    """Schema di un giorno: turni senza persona, da caricare e assegnare."""
+
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name="day_templates"
+    )
+    name = models.CharField("nome", max_length=60)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+        verbose_name = "template di giorno"
+        verbose_name_plural = "template di giorno"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "name"], name="daytemplate_unique_name"
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class TemplateSlot(models.Model):
+    """Un turno del template. Gli orari sono minuti dalla mezzanotte del
+    giorno (06:00 = 360; 02:00 del giorno dopo = 1560)."""
+
+    template = models.ForeignKey(
+        DayTemplate, on_delete=models.CASCADE, related_name="slots"
+    )
+    start_minute = models.PositiveSmallIntegerField()
+    duration_minutes = models.PositiveSmallIntegerField()
+    break_minutes = models.PositiveSmallIntegerField(default=0)
+    job_title = models.CharField("mansione", max_length=100, blank=True)
+
+    class Meta:
+        ordering = ["start_minute", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(duration_minutes__gt=0),
+                name="templateslot_positive_duration",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    break_minutes__lt=models.F("duration_minutes")
+                ),
+                name="templateslot_break_shorter_than_duration",
+            ),
+        ]

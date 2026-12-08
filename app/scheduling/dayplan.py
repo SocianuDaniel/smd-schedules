@@ -11,7 +11,7 @@ from datetime import datetime, time, timedelta
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from . import services
+from . import daytemplates, services
 from .models import WorkShift
 
 MAX_SHIFTS_PER_DAY = 3
@@ -89,6 +89,7 @@ def day_data(company, day, location):
             {
                 "id": person.pk,
                 "name": person.full_name,
+                "job_title": person.job_title,
                 "shifts": by_staff.get(person.pk, []),
             }
             for person in company.staff.filter(is_active=True)
@@ -99,14 +100,30 @@ def day_data(company, day, location):
             person.full_name
             for person in company.staff.filter(is_active=True, pk__in=off)
         ],
+        "templates": daytemplates.template_list(company),
     }
+
+
+def _details(item):
+    """Mansione e pausa di un turno nuovo, oppure None se non validi."""
+    title = item.get("job_title", "")
+    pause = item.get("break_minutes", 0)
+    if not isinstance(title, str) or len(title.strip()) > 100:
+        return None
+    if isinstance(pause, bool) or not isinstance(pause, int):
+        return None
+    if not 0 <= pause <= 600:
+        return None
+    return {"job_title": title.strip(), "break_minutes": pause}
 
 
 def _parse(company, day, payload):
     """Controlla il contenuto ricevuto.
 
-    Restituisce [(persona, [(id, inizio, fine)], id eliminati)]. Un turno
-    con inizio None e' "bloccato": va lasciato com'e'.
+    Restituisce [(persona, [(id, inizio, fine, dettagli)], id eliminati)].
+    Un turno con inizio None e' "bloccato": va lasciato com'e'. I dettagli
+    (mansione, pausa) servono solo ai turni nuovi, ad esempio quelli che
+    arrivano da un template.
     """
     first = services.DAY_START_HOUR
     last = first + WINDOW_HOURS
@@ -155,7 +172,7 @@ def _parse(company, day, payload):
             if item.get("locked") is True:
                 # Turno che non si modifica qui: resta com'e'.
                 if _is_id(shift_id):
-                    parsed.append((shift_id, None, None))
+                    parsed.append((shift_id, None, None, {}))
                 else:
                     errors.append(f"{person}: dati non validi.")
                 continue
@@ -171,9 +188,13 @@ def _parse(company, day, payload):
             if not valid:
                 errors.append(f"{person}: orario non valido.")
                 continue
-            parsed.append((shift_id, start, end))
+            details = _details(item) if shift_id is None else {}
+            if details is None:
+                errors.append(f"{person}: dati non validi.")
+                continue
+            parsed.append((shift_id, start, end, details))
 
-        ids = [i for i, _, _ in parsed if i is not None]
+        ids = [i for i, _, _, _ in parsed if i is not None]
         if len(ids) != len(set(ids)) or set(ids) & set(deleted):
             errors.append(f"{person}: turni duplicati.")
         plan.append((person, parsed, set(deleted)))
@@ -203,8 +224,8 @@ def save_day(company, day, location, payload):
                     start_at__gte=win_start, start_at__lt=win_end,
                 )
             }
-            kept = {i for i, _, _ in parsed if i is not None}
-            locked = {i for i, start, _ in parsed if start is None}
+            kept = {i for i, _, _, _ in parsed if i is not None}
+            locked = {i for i, start, _, _ in parsed if start is None}
 
             # Se qualcuno ha cambiato i turni nel frattempo, non si
             # sovrascrive: chi salva deve prima ricaricare la pagina.
@@ -220,7 +241,7 @@ def save_day(company, day, location, payload):
                 pk__in=[pk for pk in existing if pk not in locked]
             ).delete()
 
-            for shift_id, start, end in parsed:
+            for shift_id, start, end, details in parsed:
                 if start is None:
                     continue
                 old = existing.get(shift_id)
@@ -235,7 +256,10 @@ def save_day(company, day, location, payload):
                         end_at = old.end_at
 
                 minutes = (end_at - start_at).total_seconds() / 60
-                pause = old.break_minutes if old else 0
+                pause = (
+                    old.break_minutes if old
+                    else details.get("break_minutes", 0)
+                )
                 if pause >= minutes:
                     pause = 0
 
@@ -247,7 +271,9 @@ def save_day(company, day, location, payload):
                     start_at=start_at,
                     end_at=end_at,
                     break_minutes=pause,
-                    job_title=old.job_title if old else "",
+                    job_title=(
+                        old.job_title if old else details.get("job_title", "")
+                    ),
                     note=old.note if old else "",
                 )
                 try:
