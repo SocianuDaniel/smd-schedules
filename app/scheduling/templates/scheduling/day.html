@@ -51,10 +51,21 @@
     </div>
     <div id="day-messages"></div>
 
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2" id="template-bar">
+        <label for="template-select" class="mb-0 text-muted">Template:</label>
+        <select id="template-select" class="form-select" style="width: auto; min-width: 12rem;"></select>
+        <button type="button" id="template-load" class="btn btn-outline-primary">Carica</button>
+        <button type="button" id="template-delete" class="btn btn-outline-danger">Elimina</button>
+        <button type="button" id="template-save" class="btn btn-outline-secondary"
+                title="Crea un template dai turni salvati di questo giorno">Salva giorno come template</button>
+    </div>
+
     <p class="small text-muted mb-2">
         Doppio clic su una riga o &laquo;+ turno&raquo; per aggiungere &middot; trascina per spostare
         &middot; trascina i bordi per cambiare inizio e fine &middot; &times; per eliminare.
         Tutto si salva con &laquo;Salva&raquo;.
+        Con un template i turni compaiono come &laquo;posti liberi&raquo; (in arancione): scegli il dipendente
+        da ogni menu. I posti non assegnati non vengono salvati.
     </p>
 
     <div id="timeline-root" style="overflow-x: auto; padding-bottom: 12px;"></div>
@@ -64,6 +75,8 @@
      data-save-url="{{ save_url }}"
      data-csrf="{{ csrf_token }}"
      data-day-url="{% url 'scheduling:day' %}"
+     data-template-save-url="{{ template_save_url }}"
+     data-template-delete-url="{{ template_delete_url }}"
      {% if show_locations %}data-show-locations="1"{% endif %}></div>
 {{ plan|json_script:"day-data" }}
 {% endblock content %}

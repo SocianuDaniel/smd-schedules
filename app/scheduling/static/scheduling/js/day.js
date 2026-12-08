@@ -9,6 +9,12 @@
 
   let saved = initial; // ultima versione salvata, per "Annulla modifiche"
   let dirty = false;
+  let templates = initial.templates || [];
+
+  const templateSelect = document.getElementById('template-select');
+  const loadButton = document.getElementById('template-load');
+  const deleteTemplateButton = document.getElementById('template-delete');
+  const saveTemplateButton = document.getElementById('template-save');
 
   function showMessages(messages, kind) {
     messageBox.textContent = '';
@@ -47,6 +53,12 @@
   setDirty(false);
 
   saveButton.addEventListener('click', async () => {
+    const open = master.openRows.length;
+    if (open && !window.confirm(
+      `Ci sono ${open} posti liberi senza dipendente: non verranno salvati. Salvare lo stesso?`
+    )) {
+      return;
+    }
     saveButton.disabled = true;
     statusBox.textContent = 'Salvataggio…';
     try {
@@ -61,9 +73,14 @@
       const body = await response.json().catch(() => ({}));
       if (response.ok) {
         saved = body;
-        master.loadData(body);
-        setDirty(false);
-        showMessages(['Pianificazione salvata.'], 'success');
+        master.loadData(body, { keepOpen: true });
+        setDirty(master.openRows.length > 0);
+        showMessages(
+          master.openRows.length
+            ? [`Pianificazione salvata. Restano ${master.openRows.length} posti liberi da assegnare.`]
+            : ['Pianificazione salvata.'],
+          'success'
+        );
       } else {
         setDirty(true);
         showMessages(
@@ -81,6 +98,91 @@
     master.loadData(saved);
     setDirty(false);
     showMessages([], 'info');
+  });
+
+  /* ---- Template ---- */
+  function renderTemplates(selectedId) {
+    templateSelect.textContent = '';
+    if (!templates.length) {
+      const none = document.createElement('option');
+      none.textContent = 'Nessun template';
+      none.value = '';
+      templateSelect.appendChild(none);
+    }
+    templates.forEach((tpl) => {
+      const option = document.createElement('option');
+      option.value = tpl.id;
+      option.textContent = `${tpl.name} (${tpl.slots.length} turni)`;
+      templateSelect.appendChild(option);
+    });
+    if (selectedId) templateSelect.value = selectedId;
+    loadButton.disabled = !templates.length;
+    deleteTemplateButton.disabled = !templates.length;
+  }
+  renderTemplates();
+
+  async function postJson(url, body) {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': config.dataset.csrf },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    return { ok: response.ok, status: response.status, data };
+  }
+
+  const errorsOf = (data) => (data.errors && data.errors.length ? data.errors : ['Operazione non riuscita.']);
+
+  loadButton.addEventListener('click', () => {
+    const tpl = templates.find((item) => String(item.id) === templateSelect.value);
+    if (!tpl) return;
+    const clipped = master.loadTemplate(tpl);
+    const text = [`Template «${tpl.name}» caricato: scegli il dipendente per ogni posto libero.`];
+    if (clipped) text.push(`${clipped} turni escono dalla giornata e sono stati accorciati.`);
+    showMessages(text, clipped ? 'warning' : 'info');
+  });
+
+  saveTemplateButton.addEventListener('click', async () => {
+    if (dirty) {
+      showMessages(['Salva prima la pianificazione: il template si crea dai turni salvati.'], 'warning');
+      return;
+    }
+    const name = window.prompt('Nome del template:');
+    if (name === null) return;
+    const body = { name, date: initial.date, location: initial.location };
+    try {
+      let result = await postJson(config.dataset.templateSaveUrl, body);
+      if (result.status === 409 && window.confirm(`${errorsOf(result.data)[0]} Sostituirlo?`)) {
+        result = await postJson(config.dataset.templateSaveUrl, { ...body, replace: true });
+      }
+      if (result.ok) {
+        templates = result.data.templates;
+        const created = templates.find((item) => item.name.toLowerCase() === name.trim().toLowerCase());
+        renderTemplates(created && created.id);
+        showMessages(['Template salvato.'], 'success');
+      } else if (result.status !== 409) {
+        showMessages(errorsOf(result.data), 'danger');
+      }
+    } catch (error) {
+      showMessages(['Connessione assente: riprova tra poco.'], 'danger');
+    }
+  });
+
+  deleteTemplateButton.addEventListener('click', async () => {
+    const tpl = templates.find((item) => String(item.id) === templateSelect.value);
+    if (!tpl || !window.confirm(`Eliminare il template «${tpl.name}»?`)) return;
+    try {
+      const result = await postJson(config.dataset.templateDeleteUrl, { id: tpl.id });
+      if (result.ok) {
+        templates = result.data.templates;
+        renderTemplates();
+        showMessages(['Template eliminato.'], 'success');
+      } else {
+        showMessages(errorsOf(result.data), 'danger');
+      }
+    } catch (error) {
+      showMessages(['Connessione assente: riprova tra poco.'], 'danger');
+    }
   });
 
   // Cambio giorno dal calendario: stessa sede.

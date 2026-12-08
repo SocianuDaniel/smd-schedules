@@ -13,18 +13,21 @@ PLANS = {
         "label": "Gratuito",
         "max_locations": 1,
         "max_staff": 10,
+        "max_templates": 3,
         "org_units": False,
     },
     "pro": {
         "label": "Pro",
         "max_locations": 10,
         "max_staff": 100,
+        "max_templates": 20,
         "org_units": False,
     },
     "business": {
         "label": "Business",
         "max_locations": None,  # nessun limite
         "max_staff": None,
+        "max_templates": None,
         "org_units": True,
     },
 }
@@ -49,4 +52,12 @@ def can_add_staff(company):
     return (
         max_staff is None
         or company.staff.filter(is_active=True).count() < max_staff
+    )
+
+
+def can_add_template(company):
+    max_templates = limit(company, "max_templates")
+    return (
+        max_templates is None
+        or company.day_templates.count() < max_templates
     )

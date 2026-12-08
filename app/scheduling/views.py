@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from . import dayplan, plans, services
+from . import dayplan, daytemplates, plans, services
 from .forms import ShiftForm, StaffForm
 from .models import StaffMember, WorkShift
 
@@ -204,6 +204,8 @@ def day(request):
         "today_url": reverse("scheduling:day"),
         "week_url": _week_url(chosen),
         "save_url": reverse("scheduling:day-save"),
+        "template_save_url": reverse("scheduling:template-save"),
+        "template_delete_url": reverse("scheduling:template-delete"),
         "has_staff": company.staff.filter(is_active=True).exists(),
     })
 
@@ -241,6 +243,57 @@ def day_save(request):
     except dayplan.PlanError as error:
         return JsonResponse({"errors": error.errors}, status=400)
     return JsonResponse(data)
+
+
+def _template_request(request):
+    """Legge il JSON di una richiesta sui template e la sede scelta."""
+    try:
+        payload = json.loads(request.body)
+    except ValueError:
+        payload = None
+    if not isinstance(payload, dict):
+        raise daytemplates.TemplateError("Richiesta non valida.")
+    return payload
+
+
+@company_required
+@require_POST
+def template_save(request):
+    """Crea un template dai turni salvati di un giorno (JSON)."""
+    company = request.company
+    try:
+        payload = _template_request(request)
+        try:
+            chosen = date.fromisoformat(payload.get("date"))
+        except (TypeError, ValueError):
+            raise daytemplates.TemplateError("Data non valida.")
+        location_id = payload.get("location")
+        location = None
+        if isinstance(location_id, int) and not isinstance(location_id, bool):
+            location = company.owner.locations.filter(pk=location_id).first()
+        if location is None:
+            raise daytemplates.TemplateError("Sede non valida.", status=404)
+        templates = daytemplates.save_from_day(
+            company, payload.get("name"), chosen, location,
+            replace=payload.get("replace") is True,
+        )
+    except daytemplates.TemplateError as error:
+        return JsonResponse({"errors": [error.message]}, status=error.status)
+    return JsonResponse({"templates": templates})
+
+
+@company_required
+@require_POST
+def template_delete(request):
+    try:
+        payload = _template_request(request)
+        template_id = payload.get("id")
+        if not isinstance(template_id, int) or isinstance(template_id, bool):
+            raise daytemplates.TemplateError("Template non valido.")
+        templates = daytemplates.delete(request.company, template_id)
+    except daytemplates.TemplateError as error:
+        return JsonResponse({"errors": [error.message]}, status=error.status)
+    return JsonResponse({"templates": templates})
 
 
 @company_required

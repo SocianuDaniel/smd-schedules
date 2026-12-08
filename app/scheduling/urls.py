@@ -8,6 +8,11 @@ urlpatterns = [
     path("", views.week, name="week"),
     path("day/", views.day, name="day"),
     path("day/save/", views.day_save, name="day-save"),
+    path("day/template/save/", views.template_save, name="template-save"),
+    path(
+        "day/template/delete/", views.template_delete,
+        name="template-delete",
+    ),
     path("shift/add/", views.shift_create, name="shift-add"),
     path("shift/<int:pk>/edit/", views.shift_edit, name="shift-edit"),
     path("shift/<int:pk>/delete/", views.shift_delete, name="shift-delete"),
