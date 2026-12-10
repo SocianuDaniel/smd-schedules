@@ -1,0 +1,1343 @@
+From ad24f375152b4e48c2796f286d539a4dc40565c8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 23:01:53 +0100
+Subject: [PATCH] Add day templates to the daily planner
+
+A template is a named set of shifts without people, created from the saved
+shifts of a day. Loading it on a day adds "open slots" to the timeline (with
+the full employee list, people with the same job title first); choosing an
+employee moves the slot into that person's row. Unassigned slots are never
+saved. Template count is limited per plan (free 3, pro 20).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018B5VEaGeYzGcHP5RYZhUYD
+---
+ app/scheduling/dayplan.py                     |  48 +++-
+ app/scheduling/daytemplates.py                | 122 +++++++++
+ .../migrations/0003_daytemplates.py           |  97 +++++++
+ app/scheduling/models.py                      |  51 ++++
+ app/scheduling/plans.py                       |  11 +
+ app/scheduling/static/scheduling/js/day.js    | 108 +++++++-
+ .../static/scheduling/js/timeline.js          | 236 +++++++++++++++-
+ app/scheduling/templates/scheduling/day.html  |  13 +
+ app/scheduling/tests/test_templates.py        | 254 ++++++++++++++++++
+ app/scheduling/urls.py                        |   5 +
+ app/scheduling/views.py                       |  55 +++-
+ 11 files changed, 978 insertions(+), 22 deletions(-)
+ create mode 100644 app/scheduling/daytemplates.py
+ create mode 100644 app/scheduling/migrations/0003_daytemplates.py
+ create mode 100644 app/scheduling/tests/test_templates.py
+
+diff --git a/app/scheduling/dayplan.py b/app/scheduling/dayplan.py
+index e1526c5..e4e35df 100644
+--- a/app/scheduling/dayplan.py
++++ b/app/scheduling/dayplan.py
+@@ -11,7 +11,7 @@ from datetime import datetime, time, timedelta
+ from django.core.exceptions import ValidationError
+ from django.db import transaction
+ 
+-from . import services
++from . import daytemplates, services
+ from .models import WorkShift
+ 
+ MAX_SHIFTS_PER_DAY = 3
+@@ -89,6 +89,7 @@ def day_data(company, day, location):
+             {
+                 "id": person.pk,
+                 "name": person.full_name,
++                "job_title": person.job_title,
+                 "shifts": by_staff.get(person.pk, []),
+             }
+             for person in company.staff.filter(is_active=True)
+@@ -99,14 +100,30 @@ def day_data(company, day, location):
+             person.full_name
+             for person in company.staff.filter(is_active=True, pk__in=off)
+         ],
++        "templates": daytemplates.template_list(company),
+     }
+ 
+ 
++def _details(item):
++    """Mansione e pausa di un turno nuovo, oppure None se non validi."""
++    title = item.get("job_title", "")
++    pause = item.get("break_minutes", 0)
++    if not isinstance(title, str) or len(title.strip()) > 100:
++        return None
++    if isinstance(pause, bool) or not isinstance(pause, int):
++        return None
++    if not 0 <= pause <= 600:
++        return None
++    return {"job_title": title.strip(), "break_minutes": pause}
++
++
+ def _parse(company, day, payload):
+     """Controlla il contenuto ricevuto.
+ 
+-    Restituisce [(persona, [(id, inizio, fine)], id eliminati)]. Un turno
+-    con inizio None e' "bloccato": va lasciato com'e'.
++    Restituisce [(persona, [(id, inizio, fine, dettagli)], id eliminati)].
++    Un turno con inizio None e' "bloccato": va lasciato com'e'. I dettagli
++    (mansione, pausa) servono solo ai turni nuovi, ad esempio quelli che
++    arrivano da un template.
+     """
+     first = services.DAY_START_HOUR
+     last = first + WINDOW_HOURS
+@@ -155,7 +172,7 @@ def _parse(company, day, payload):
+             if item.get("locked") is True:
+                 # Turno che non si modifica qui: resta com'e'.
+                 if _is_id(shift_id):
+-                    parsed.append((shift_id, None, None))
++                    parsed.append((shift_id, None, None, {}))
+                 else:
+                     errors.append(f"{person}: dati non validi.")
+                 continue
+@@ -171,9 +188,13 @@ def _parse(company, day, payload):
+             if not valid:
+                 errors.append(f"{person}: orario non valido.")
+                 continue
+-            parsed.append((shift_id, start, end))
++            details = _details(item) if shift_id is None else {}
++            if details is None:
++                errors.append(f"{person}: dati non validi.")
++                continue
++            parsed.append((shift_id, start, end, details))
+ 
+-        ids = [i for i, _, _ in parsed if i is not None]
++        ids = [i for i, _, _, _ in parsed if i is not None]
+         if len(ids) != len(set(ids)) or set(ids) & set(deleted):
+             errors.append(f"{person}: turni duplicati.")
+         plan.append((person, parsed, set(deleted)))
+@@ -203,8 +224,8 @@ def save_day(company, day, location, payload):
+                     start_at__gte=win_start, start_at__lt=win_end,
+                 )
+             }
+-            kept = {i for i, _, _ in parsed if i is not None}
+-            locked = {i for i, start, _ in parsed if start is None}
++            kept = {i for i, _, _, _ in parsed if i is not None}
++            locked = {i for i, start, _, _ in parsed if start is None}
+ 
+             # Se qualcuno ha cambiato i turni nel frattempo, non si
+             # sovrascrive: chi salva deve prima ricaricare la pagina.
+@@ -220,7 +241,7 @@ def save_day(company, day, location, payload):
+                 pk__in=[pk for pk in existing if pk not in locked]
+             ).delete()
+ 
+-            for shift_id, start, end in parsed:
++            for shift_id, start, end, details in parsed:
+                 if start is None:
+                     continue
+                 old = existing.get(shift_id)
+@@ -235,7 +256,10 @@ def save_day(company, day, location, payload):
+                         end_at = old.end_at
+ 
+                 minutes = (end_at - start_at).total_seconds() / 60
+-                pause = old.break_minutes if old else 0
++                pause = (
++                    old.break_minutes if old
++                    else details.get("break_minutes", 0)
++                )
+                 if pause >= minutes:
+                     pause = 0
+ 
+@@ -247,7 +271,9 @@ def save_day(company, day, location, payload):
+                     start_at=start_at,
+                     end_at=end_at,
+                     break_minutes=pause,
+-                    job_title=old.job_title if old else "",
++                    job_title=(
++                        old.job_title if old else details.get("job_title", "")
++                    ),
+                     note=old.note if old else "",
+                 )
+                 try:
+diff --git a/app/scheduling/daytemplates.py b/app/scheduling/daytemplates.py
+new file mode 100644
+index 0000000..0e94036
+--- /dev/null
++++ b/app/scheduling/daytemplates.py
+@@ -0,0 +1,122 @@
++"""Template di giorno: turni senza persona, ricavati da un giorno salvato.
++
++Un template nasce dai turni gia' salvati di un giorno in una sede: si
++toglie la persona e restano orari, pausa e mansione.
++"""
++from django.db import transaction
++
++from . import plans, services
++from .models import DayTemplate, TemplateSlot, WorkShift
++
++MAX_SLOTS = 40
++
++
++class TemplateError(Exception):
++    """Errore da mostrare all'utente. `status` e' il codice HTTP."""
++
++    def __init__(self, message, status=400):
++        super().__init__(message)
++        self.message = message
++        self.status = status
++
++
++def as_data(template):
++    """Template in formato per la pagina: ore dalla mezzanotte del giorno."""
++    return {
++        "id": template.pk,
++        "name": template.name,
++        "slots": [
++            {
++                "start": slot.start_minute / 60,
++                "duration": slot.duration_minutes / 60,
++                "break_minutes": slot.break_minutes,
++                "job_title": slot.job_title,
++            }
++            for slot in template.slots.all()
++        ],
++    }
++
++
++def template_list(company):
++    templates = company.day_templates.prefetch_related("slots")
++    return [as_data(template) for template in templates]
++
++
++def save_from_day(company, name, day, location, replace=False):
++    name = (name or "").strip() if isinstance(name, str) else ""
++    if not name:
++        raise TemplateError("Scrivi un nome per il template.")
++    if len(name) > 60:
++        raise TemplateError("Il nome puo' avere al massimo 60 caratteri.")
++
++    tz = company.tz
++    start, end = services.day_bounds(day, tz)
++    shifts = list(
++        WorkShift.objects.filter(
++            company=company,
++            location=location,
++            start_at__gte=start,
++            start_at__lt=end,
++            staff__is_active=True,
++        ).order_by("start_at", "id")
++    )
++    if not shifts:
++        raise TemplateError(
++            "Non ci sono turni salvati in questo giorno: salva la "
++            "pianificazione e riprova."
++        )
++    if len(shifts) > MAX_SLOTS:
++        raise TemplateError(
++            f"Troppi turni per un template (al massimo {MAX_SLOTS})."
++        )
++
++    midnight = start.astimezone(tz).replace(
++        hour=0, minute=0, second=0, microsecond=0, tzinfo=None
++    )
++    slots = []
++    for shift in shifts:
++        # Orologio locale: un turno 22:00-02:00 resta 22:00-02:00 anche
++        # nei giorni con il cambio d'ora.
++        first = shift.start_at.astimezone(tz).replace(tzinfo=None)
++        last = shift.end_at.astimezone(tz).replace(tzinfo=None)
++        begin = round((first - midnight).total_seconds() / 60)
++        length = round((last - first).total_seconds() / 60)
++        slots.append(TemplateSlot(
++            start_minute=begin,
++            duration_minutes=length,
++            break_minutes=min(shift.break_minutes, max(length - 1, 0)),
++            job_title=shift.job_title,
++        ))
++
++    with transaction.atomic():
++        existing = company.day_templates.select_for_update().filter(
++            name__iexact=name
++        ).first()
++        if existing and not replace:
++            raise TemplateError(
++                f"Esiste gia' un template chiamato «{existing.name}».",
++                status=409,
++            )
++        if existing:
++            existing.slots.all().delete()
++            template = existing
++            template.name = name
++            template.save(update_fields=["name"])
++        else:
++            if not plans.can_add_template(company):
++                raise TemplateError(
++                    "Hai raggiunto il numero massimo di template del tuo "
++                    "piano. Elimina un template o passa a un piano superiore."
++                )
++            template = DayTemplate.objects.create(company=company, name=name)
++        for slot in slots:
++            slot.template = template
++        TemplateSlot.objects.bulk_create(slots)
++    return template_list(company)
++
++
++def delete(company, template_id):
++    deleted, _ = company.day_templates.filter(pk=template_id).delete()
++    if not deleted:
++        raise TemplateError("Template non trovato.", status=404)
++    return template_list(company)
+diff --git a/app/scheduling/migrations/0003_daytemplates.py b/app/scheduling/migrations/0003_daytemplates.py
+new file mode 100644
+index 0000000..1d65e08
+--- /dev/null
++++ b/app/scheduling/migrations/0003_daytemplates.py
+@@ -0,0 +1,97 @@
++# Generated by Django 5.2.20 on 2026-12-08 21:56
++
++import django.db.models.deletion
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ("scheduling", "0002_dayoff"),
++    ]
++
++    operations = [
++        migrations.CreateModel(
++            name="DayTemplate",
++            fields=[
++                (
++                    "id",
++                    models.BigAutoField(
++                        auto_created=True,
++                        primary_key=True,
++                        serialize=False,
++                        verbose_name="ID",
++                    ),
++                ),
++                ("name", models.CharField(max_length=60, verbose_name="nome")),
++                ("created_at", models.DateTimeField(auto_now_add=True)),
++                (
++                    "company",
++                    models.ForeignKey(
++                        on_delete=django.db.models.deletion.CASCADE,
++                        related_name="day_templates",
++                        to="scheduling.company",
++                    ),
++                ),
++            ],
++            options={
++                "verbose_name": "template di giorno",
++                "verbose_name_plural": "template di giorno",
++                "ordering": ["name", "id"],
++            },
++        ),
++        migrations.CreateModel(
++            name="TemplateSlot",
++            fields=[
++                (
++                    "id",
++                    models.BigAutoField(
++                        auto_created=True,
++                        primary_key=True,
++                        serialize=False,
++                        verbose_name="ID",
++                    ),
++                ),
++                ("start_minute", models.PositiveSmallIntegerField()),
++                ("duration_minutes", models.PositiveSmallIntegerField()),
++                ("break_minutes", models.PositiveSmallIntegerField(default=0)),
++                (
++                    "job_title",
++                    models.CharField(
++                        blank=True, max_length=100, verbose_name="mansione"
++                    ),
++                ),
++                (
++                    "template",
++                    models.ForeignKey(
++                        on_delete=django.db.models.deletion.CASCADE,
++                        related_name="slots",
++                        to="scheduling.daytemplate",
++                    ),
++                ),
++            ],
++            options={
++                "ordering": ["start_minute", "id"],
++            },
++        ),
++        migrations.AddConstraint(
++            model_name="daytemplate",
++            constraint=models.UniqueConstraint(
++                fields=("company", "name"), name="daytemplate_unique_name"
++            ),
++        ),
++        migrations.AddConstraint(
++            model_name="templateslot",
++            constraint=models.CheckConstraint(
++                condition=models.Q(("duration_minutes__gt", 0)),
++                name="templateslot_positive_duration",
++            ),
++        ),
++        migrations.AddConstraint(
++            model_name="templateslot",
++            constraint=models.CheckConstraint(
++                condition=models.Q(("break_minutes__lt", models.F("duration_minutes"))),
++                name="templateslot_break_shorter_than_duration",
++            ),
++        ),
++    ]
+diff --git a/app/scheduling/models.py b/app/scheduling/models.py
+index 66fb887..dd229d1 100644
+--- a/app/scheduling/models.py
++++ b/app/scheduling/models.py
+@@ -240,3 +240,54 @@ class DayOff(models.Model):
+ 
+     def __str__(self):
+         return f"{self.staff} off {self.date:%d/%m/%Y}"
++
++
++class DayTemplate(models.Model):
++    """Schema di un giorno: turni senza persona, da caricare e assegnare."""
++
++    company = models.ForeignKey(
++        Company, on_delete=models.CASCADE, related_name="day_templates"
++    )
++    name = models.CharField("nome", max_length=60)
++    created_at = models.DateTimeField(auto_now_add=True)
++
++    class Meta:
++        ordering = ["name", "id"]
++        verbose_name = "template di giorno"
++        verbose_name_plural = "template di giorno"
++        constraints = [
++            models.UniqueConstraint(
++                fields=["company", "name"], name="daytemplate_unique_name"
++            ),
++        ]
++
++    def __str__(self):
++        return self.name
++
++
++class TemplateSlot(models.Model):
++    """Un turno del template. Gli orari sono minuti dalla mezzanotte del
++    giorno (06:00 = 360; 02:00 del giorno dopo = 1560)."""
++
++    template = models.ForeignKey(
++        DayTemplate, on_delete=models.CASCADE, related_name="slots"
++    )
++    start_minute = models.PositiveSmallIntegerField()
++    duration_minutes = models.PositiveSmallIntegerField()
++    break_minutes = models.PositiveSmallIntegerField(default=0)
++    job_title = models.CharField("mansione", max_length=100, blank=True)
++
++    class Meta:
++        ordering = ["start_minute", "id"]
++        constraints = [
++            models.CheckConstraint(
++                condition=models.Q(duration_minutes__gt=0),
++                name="templateslot_positive_duration",
++            ),
++            models.CheckConstraint(
++                condition=models.Q(
++                    break_minutes__lt=models.F("duration_minutes")
++                ),
++                name="templateslot_break_shorter_than_duration",
++            ),
++        ]
+diff --git a/app/scheduling/plans.py b/app/scheduling/plans.py
+index e2d3c88..85b6c03 100644
+--- a/app/scheduling/plans.py
++++ b/app/scheduling/plans.py
+@@ -13,18 +13,21 @@ PLANS = {
+         "label": "Gratuito",
+         "max_locations": 1,
+         "max_staff": 10,
++        "max_templates": 3,
+         "org_units": False,
+     },
+     "pro": {
+         "label": "Pro",
+         "max_locations": 10,
+         "max_staff": 100,
++        "max_templates": 20,
+         "org_units": False,
+     },
+     "business": {
+         "label": "Business",
+         "max_locations": None,  # nessun limite
+         "max_staff": None,
++        "max_templates": None,
+         "org_units": True,
+     },
+ }
+@@ -50,3 +53,11 @@ def can_add_staff(company):
+         max_staff is None
+         or company.staff.filter(is_active=True).count() < max_staff
+     )
++
++
++def can_add_template(company):
++    max_templates = limit(company, "max_templates")
++    return (
++        max_templates is None
++        or company.day_templates.count() < max_templates
++    )
+diff --git a/app/scheduling/static/scheduling/js/day.js b/app/scheduling/static/scheduling/js/day.js
+index f65546f..daab6ce 100644
+--- a/app/scheduling/static/scheduling/js/day.js
++++ b/app/scheduling/static/scheduling/js/day.js
+@@ -9,6 +9,12 @@
+ 
+   let saved = initial; // ultima versione salvata, per "Annulla modifiche"
+   let dirty = false;
++  let templates = initial.templates || [];
++
++  const templateSelect = document.getElementById('template-select');
++  const loadButton = document.getElementById('template-load');
++  const deleteTemplateButton = document.getElementById('template-delete');
++  const saveTemplateButton = document.getElementById('template-save');
+ 
+   function showMessages(messages, kind) {
+     messageBox.textContent = '';
+@@ -47,6 +53,12 @@
+   setDirty(false);
+ 
+   saveButton.addEventListener('click', async () => {
++    const open = master.openRows.length;
++    if (open && !window.confirm(
++      `Ci sono ${open} posti liberi senza dipendente: non verranno salvati. Salvare lo stesso?`
++    )) {
++      return;
++    }
+     saveButton.disabled = true;
+     statusBox.textContent = 'Salvataggio…';
+     try {
+@@ -61,9 +73,14 @@
+       const body = await response.json().catch(() => ({}));
+       if (response.ok) {
+         saved = body;
+-        master.loadData(body);
+-        setDirty(false);
+-        showMessages(['Pianificazione salvata.'], 'success');
++        master.loadData(body, { keepOpen: true });
++        setDirty(master.openRows.length > 0);
++        showMessages(
++          master.openRows.length
++            ? [`Pianificazione salvata. Restano ${master.openRows.length} posti liberi da assegnare.`]
++            : ['Pianificazione salvata.'],
++          'success'
++        );
+       } else {
+         setDirty(true);
+         showMessages(
+@@ -83,6 +100,91 @@
+     showMessages([], 'info');
+   });
+ 
++  /* ---- Template ---- */
++  function renderTemplates(selectedId) {
++    templateSelect.textContent = '';
++    if (!templates.length) {
++      const none = document.createElement('option');
++      none.textContent = 'Nessun template';
++      none.value = '';
++      templateSelect.appendChild(none);
++    }
++    templates.forEach((tpl) => {
++      const option = document.createElement('option');
++      option.value = tpl.id;
++      option.textContent = `${tpl.name} (${tpl.slots.length} turni)`;
++      templateSelect.appendChild(option);
++    });
++    if (selectedId) templateSelect.value = selectedId;
++    loadButton.disabled = !templates.length;
++    deleteTemplateButton.disabled = !templates.length;
++  }
++  renderTemplates();
++
++  async function postJson(url, body) {
++    const response = await fetch(url, {
++      method: 'POST',
++      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': config.dataset.csrf },
++      body: JSON.stringify(body),
++    });
++    const data = await response.json().catch(() => ({}));
++    return { ok: response.ok, status: response.status, data };
++  }
++
++  const errorsOf = (data) => (data.errors && data.errors.length ? data.errors : ['Operazione non riuscita.']);
++
++  loadButton.addEventListener('click', () => {
++    const tpl = templates.find((item) => String(item.id) === templateSelect.value);
++    if (!tpl) return;
++    const clipped = master.loadTemplate(tpl);
++    const text = [`Template «${tpl.name}» caricato: scegli il dipendente per ogni posto libero.`];
++    if (clipped) text.push(`${clipped} turni escono dalla giornata e sono stati accorciati.`);
++    showMessages(text, clipped ? 'warning' : 'info');
++  });
++
++  saveTemplateButton.addEventListener('click', async () => {
++    if (dirty) {
++      showMessages(['Salva prima la pianificazione: il template si crea dai turni salvati.'], 'warning');
++      return;
++    }
++    const name = window.prompt('Nome del template:');
++    if (name === null) return;
++    const body = { name, date: initial.date, location: initial.location };
++    try {
++      let result = await postJson(config.dataset.templateSaveUrl, body);
++      if (result.status === 409 && window.confirm(`${errorsOf(result.data)[0]} Sostituirlo?`)) {
++        result = await postJson(config.dataset.templateSaveUrl, { ...body, replace: true });
++      }
++      if (result.ok) {
++        templates = result.data.templates;
++        const created = templates.find((item) => item.name.toLowerCase() === name.trim().toLowerCase());
++        renderTemplates(created && created.id);
++        showMessages(['Template salvato.'], 'success');
++      } else if (result.status !== 409) {
++        showMessages(errorsOf(result.data), 'danger');
++      }
++    } catch (error) {
++      showMessages(['Connessione assente: riprova tra poco.'], 'danger');
++    }
++  });
++
++  deleteTemplateButton.addEventListener('click', async () => {
++    const tpl = templates.find((item) => String(item.id) === templateSelect.value);
++    if (!tpl || !window.confirm(`Eliminare il template «${tpl.name}»?`)) return;
++    try {
++      const result = await postJson(config.dataset.templateDeleteUrl, { id: tpl.id });
++      if (result.ok) {
++        templates = result.data.templates;
++        renderTemplates();
++        showMessages(['Template eliminato.'], 'success');
++      } else {
++        showMessages(errorsOf(result.data), 'danger');
++      }
++    } catch (error) {
++      showMessages(['Connessione assente: riprova tra poco.'], 'danger');
++    }
++  });
++
+   // Cambio giorno dal calendario: stessa sede.
+   const picker = document.getElementById('day-picker');
+   if (picker) {
+diff --git a/app/scheduling/static/scheduling/js/timeline.js b/app/scheduling/static/scheduling/js/timeline.js
+index 6d1affe..b392683 100644
+--- a/app/scheduling/static/scheduling/js/timeline.js
++++ b/app/scheduling/static/scheduling/js/timeline.js
+@@ -21,6 +21,8 @@ const DEFAULT_DURATION = 4; // ore
+ const TURNO_COLOR = 'rgba(0,128,255,0.5)';
+ const CONFLICT_COLOR = 'rgba(220,53,69,0.6)';
+ const LOCKED_COLOR = 'rgba(108,117,125,0.45)';
++const OPEN_COLOR = 'rgba(255,159,64,0.65)';
++const OPEN_BG = '#fff8e1';
+ 
+ const pad2 = (n) => String(n).padStart(2, '0');
+ const formatTime = (hour, minute) => `${pad2(hour)}:${pad2(minute)}`;
+@@ -121,10 +123,11 @@ class Timeline {
+   }
+ 
+   /* start: ora di inizio (dalla mezzanotte del giorno), duration: ore. */
+-  addTurno({ start, duration, id = null, breakMinutes = 0, locked = false }) {
++  addTurno({ start, duration, id = null, breakMinutes = 0, locked = false, jobTitle = '' }) {
+     const turno = this.createTurnoDiv(locked);
+     if (id !== null && id !== undefined) turno.dataset.shiftId = id;
+     turno.dataset.breakMinutes = breakMinutes;
++    if (jobTitle) turno.dataset.jobTitle = jobTitle;
+ 
+     const totalQuarters = this.hours * 4;
+     const startQuarter = Math.min(
+@@ -338,9 +341,10 @@ class Timeline {
+ }
+ 
+ class EmployeeRow {
+-  constructor({ id, name, startHour = 6, hours = 24, quarterWidth = 20, quarterHeight = 30 }) {
++  constructor({ id, name, jobTitle = '', startHour = 6, hours = 24, quarterWidth = 20, quarterHeight = 30 }) {
+     this.id = id;
+     this.name = name;
++    this.jobTitle = jobTitle;
+     this.turni = [];
+     this.deletedIds = [];
+     this.master = null;
+@@ -434,12 +438,12 @@ class EmployeeRow {
+   }
+ 
+   /* fromServer: i turni gia' salvati si mostrano sempre, senza controlli. */
+-  addTurno({ start, duration, id = null, breakMinutes = 0, locked = false, fromServer = false }) {
++  addTurno({ start, duration, id = null, breakMinutes = 0, locked = false, jobTitle = '', fromServer = false }) {
+     if (!fromServer && this.turni.length >= MAX_TURNI) {
+       this.notify(`massimo ${MAX_TURNI} turni al giorno.`);
+       return null;
+     }
+-    const turno = this.timeline.addTurno({ start, duration, id, breakMinutes, locked });
++    const turno = this.timeline.addTurno({ start, duration, id, breakMinutes, locked, jobTitle });
+     turno._ownerRow = this;
+     if (!fromServer && this.hasConflict(turno)) {
+       this.notify('il turno si sovrappone a un altro.');
+@@ -540,6 +544,162 @@ class EmployeeRow {
+   }
+ }
+ 
++/*
++ * Posto libero: un turno preso da un template, ancora senza persona.
++ * Si puo' spostare e ridimensionare; scegliendo un dipendente il turno passa
++ * nella sua riga (se non si sovrappone ad altri) e questa riga sparisce.
++ * I posti non assegnati non vengono salvati.
++ */
++class OpenSlotRow {
++  constructor({ slot, master }) {
++    this.master = master;
++    this.jobTitle = slot.job_title || '';
++    this.breakMinutes = slot.break_minutes || 0;
++
++    this.root = document.createElement('div');
++    this.root.className = 'open-row';
++    Object.assign(this.root.style, {
++      display: 'flex',
++      flexDirection: 'row',
++      alignItems: 'center',
++      marginBottom: '10px',
++    });
++
++    const leftBox = document.createElement('div');
++    Object.assign(leftBox.style, {
++      display: 'flex',
++      alignItems: 'center',
++      flex: '0 0 auto',
++      position: 'sticky',
++      left: '0',
++      zIndex: '30',
++      background: OPEN_BG,
++    });
++
++    this.select = document.createElement('select');
++    this.select.className = 'open-select';
++    this.select.setAttribute('aria-label', 'Dipendente per questo turno');
++    this.select.style.width = (NAME_COL - 8) + 'px';
++    this.select.style.marginRight = '8px';
++    this.fillOptions();
++    this.select.addEventListener('change', () => this.assign());
++
++    this.infoBox = document.createElement('div');
++    this.infoBox.style.width = INFO_COL + 'px';
++    this.infoBox.style.fontSize = '12px';
++    this.infoBox.style.userSelect = 'none';
++
++    const remove = document.createElement('button');
++    remove.type = 'button';
++    remove.className = 'open-remove';
++    remove.textContent = 'rimuovi';
++    remove.style.width = (BTN_COL - 10) + 'px';
++    remove.style.marginRight = '10px';
++    remove.style.padding = '5px 8px';
++    remove.style.boxSizing = 'border-box';
++    remove.addEventListener('click', () => this.remove());
++
++    leftBox.append(this.select, this.infoBox, remove);
++
++    this.timeline = new Timeline({
++      startHour: master.startHour,
++      hours: master.hours,
++      quarterWidth: master.quarterWidth,
++      quarterHeight: master.quarterHeight,
++    });
++    this.timeline.root.classList.add('timeline-grid');
++    this.root.append(leftBox, this.timeline.root);
++
++    this.turno = this.timeline.addTurno({
++      start: slot.start, duration: slot.duration, breakMinutes: this.breakMinutes,
++    });
++    this.turno._ownerRow = this;
++    this.turno.style.backgroundColor = OPEN_COLOR;
++    this.turni = [this.turno];
++    this.updateInfo();
++  }
++
++  /* Prima chi ha la stessa mansione, poi tutti gli altri. */
++  fillOptions() {
++    const select = this.select;
++    select.textContent = '';
++    const first = document.createElement('option');
++    first.value = '';
++    first.textContent = '— scegli dipendente —';
++    select.appendChild(first);
++
++    const people = this.master.employeeRows;
++    const wanted = this.jobTitle.trim().toLowerCase();
++    const same = wanted
++      ? people.filter((p) => p.jobTitle.trim().toLowerCase() === wanted)
++      : [];
++    const others = people.filter((p) => !same.includes(p));
++    const label = (p) => (p.jobTitle ? `${p.name} — ${p.jobTitle}` : p.name);
++    const group = (title, list) => {
++      if (!list.length) return;
++      const wrap = same.length && others.length ? document.createElement('optgroup') : select;
++      if (wrap !== select) {
++        wrap.label = title;
++        select.appendChild(wrap);
++      }
++      list.forEach((p) => {
++        const option = document.createElement('option');
++        option.value = p.id;
++        option.textContent = label(p);
++        wrap.appendChild(option);
++      });
++    };
++    group(`Mansione: ${this.jobTitle}`, same);
++    group('Tutti gli altri', others);
++  }
++
++  // Interfaccia usata dal Timeline per i turni (qui non ci sono conflitti).
++  hasConflict() { return false; }
++  markConflict() {}
++  rangeOf(turno) {
++    const info = this.timeline.getTurnoTimeInfo(turno);
++    return [info.startQuarter, info.endQuarter];
++  }
++  changed() { this.updateInfo(); this.master.changed(); }
++  deleteTurno() { this.remove(); }
++
++  updateInfo() {
++    const info = this.timeline.getTurnoTimeInfo(this.turno);
++    const text =
++      `${formatTime(info.start.hour, info.start.minute)} → ` +
++      `${formatTime(info.end.hour, info.end.minute)} ` +
++      `(${info.duration.hour}h ${info.duration.minute}m)`;
++    this.infoBox.textContent = this.jobTitle ? `${text} · ${this.jobTitle}` : text;
++    const label = this.turno.querySelector('.turno-label');
++    label.textContent =
++      `${formatTime(info.start.hour, info.start.minute)}–` +
++      `${formatTime(info.end.hour, info.end.minute)}`;
++  }
++
++  assign() {
++    if (!this.select.value) return;
++    const target = this.master.employeeRows.find((r) => String(r.id) === this.select.value);
++    const info = this.timeline.getTurnoTimeInfo(this.turno);
++    const created = target && target.addTurno({
++      start: info.startAbs,
++      duration: info.endAbs - info.startAbs,
++      breakMinutes: this.breakMinutes,
++      jobTitle: this.jobTitle,
++    });
++    if (!created) {
++      // Conflitto o troppi turni: la riga resta e il motivo e' gia' stato mostrato.
++      this.select.value = '';
++      return;
++    }
++    this.master.removeOpenRow(this);
++  }
++
++  remove() {
++    this.master.removeOpenRow(this);
++    this.master.changed();
++  }
++}
++
+ class MasterTimeline {
+   constructor({
+     startHour = 6, hours = 24, quarterWidth = 20, quarterHeight = 30,
+@@ -552,6 +712,7 @@ class MasterTimeline {
+     this.onChange = onChange;
+     this.onMessage = onMessage;
+     this.employeeRows = [];
++    this.openRows = [];
+ 
+     this.root = document.createElement('div');
+     this.root.style.display = 'flex';
+@@ -561,6 +722,12 @@ class MasterTimeline {
+     this.headerRow = this.createHeaderRow();
+     this.root.appendChild(this.headerRow);
+ 
++    // Posti liberi da template: sopra le righe delle persone.
++    this.openContainer = document.createElement('div');
++    this.openContainer.style.display = 'flex';
++    this.openContainer.style.flexDirection = 'column';
++    this.root.appendChild(this.openContainer);
++
+     this.rowsContainer = document.createElement('div');
+     this.rowsContainer.style.display = 'flex';
+     this.rowsContainer.style.flexDirection = 'column';
+@@ -620,6 +787,7 @@ class MasterTimeline {
+     const row = new EmployeeRow({
+       id: dipendente.id,
+       name: dipendente.nome,
++      jobTitle: dipendente.jobTitle || '',
+       startHour: this.startHour,
+       hours: this.hours,
+       quarterWidth: this.quarterWidth,
+@@ -638,11 +806,58 @@ class MasterTimeline {
+     this.calculateTotalHours();
+   }
+ 
++  clearOpenRows() {
++    this.openRows = [];
++    this.openContainer.textContent = '';
++  }
++
++  /* Dati dei posti liberi attuali (per rimetterli dopo un ricaricamento). */
++  openSlots() {
++    return this.openRows.map((row) => {
++      const info = row.timeline.getTurnoTimeInfo(row.turno);
++      return {
++        start: info.startAbs,
++        duration: info.endAbs - info.startAbs,
++        break_minutes: row.breakMinutes,
++        job_title: row.jobTitle,
++      };
++    });
++  }
++
++  addOpenSlot(slot) {
++    const row = new OpenSlotRow({ slot, master: this });
++    this.openRows.push(row);
++    this.openContainer.appendChild(row.root);
++    return row;
++  }
++
++  removeOpenRow(row) {
++    this.openRows = this.openRows.filter((r) => r !== row);
++    row.root.remove();
++  }
++
++  /* Carica un template come posti liberi. Restituisce quanti turni sono
++     stati accorciati perche' uscivano dalla giornata. */
++  loadTemplate(template) {
++    let clipped = 0;
++    const limit = this.startHour + this.hours;
++    for (const slot of template.slots) {
++      if (slot.start < this.startHour || slot.start + slot.duration > limit) clipped += 1;
++      this.addOpenSlot(slot);
++    }
++    if (template.slots.length) this.changed();
++    return clipped;
++  }
++
+   /* data: { employees: [{ id, name, shifts: [{ id, start, duration, break_minutes, locked }] }] } */
+-  loadData(data) {
++  loadData(data, { keepOpen = false } = {}) {
++    const open = keepOpen ? this.openSlots() : [];
+     this.clear();
++    this.clearOpenRows();
+     for (const person of data.employees) {
+-      const row = this.addEmployee({ id: person.id, nome: person.name });
++      const row = this.addEmployee({
++        id: person.id, nome: person.name, jobTitle: person.job_title || '',
++      });
+       for (const shift of person.shifts) {
+         row.addTurno({
+           start: shift.start,
+@@ -654,6 +869,7 @@ class MasterTimeline {
+         });
+       }
+     }
++    open.forEach((slot) => this.addOpenSlot(slot));
+   }
+ 
+   /* Formato atteso dal server. */
+@@ -668,7 +884,13 @@ class MasterTimeline {
+           const id = turno.dataset.shiftId ? Number(turno.dataset.shiftId) : null;
+           if (turno.dataset.locked) return { id, locked: true };
+           const info = row.timeline.getTurnoTimeInfo(turno);
+-          return { id, start: info.startAbs, end: info.endAbs };
++          const shift = { id, start: info.startAbs, end: info.endAbs };
++          if (id === null) {
++            // Turno nuovo (ad esempio da un template): porta mansione e pausa.
++            shift.job_title = turno.dataset.jobTitle || '';
++            shift.break_minutes = Number(turno.dataset.breakMinutes || 0);
++          }
++          return shift;
+         }),
+       })),
+     };
+diff --git a/app/scheduling/templates/scheduling/day.html b/app/scheduling/templates/scheduling/day.html
+index 2d4d533..6961d32 100644
+--- a/app/scheduling/templates/scheduling/day.html
++++ b/app/scheduling/templates/scheduling/day.html
+@@ -51,10 +51,21 @@
+     </div>
+     <div id="day-messages"></div>
+ 
++    <div class="d-flex flex-wrap align-items-center gap-2 mb-2" id="template-bar">
++        <label for="template-select" class="mb-0 text-muted">Template:</label>
++        <select id="template-select" class="form-select" style="width: auto; min-width: 12rem;"></select>
++        <button type="button" id="template-load" class="btn btn-outline-primary">Carica</button>
++        <button type="button" id="template-delete" class="btn btn-outline-danger">Elimina</button>
++        <button type="button" id="template-save" class="btn btn-outline-secondary"
++                title="Crea un template dai turni salvati di questo giorno">Salva giorno come template</button>
++    </div>
++
+     <p class="small text-muted mb-2">
+         Doppio clic su una riga o &laquo;+ turno&raquo; per aggiungere &middot; trascina per spostare
+         &middot; trascina i bordi per cambiare inizio e fine &middot; &times; per eliminare.
+         Tutto si salva con &laquo;Salva&raquo;.
++        Con un template i turni compaiono come &laquo;posti liberi&raquo; (in arancione): scegli il dipendente
++        da ogni menu. I posti non assegnati non vengono salvati.
+     </p>
+ 
+     <div id="timeline-root" style="overflow-x: auto; padding-bottom: 12px;"></div>
+@@ -64,6 +75,8 @@
+      data-save-url="{{ save_url }}"
+      data-csrf="{{ csrf_token }}"
+      data-day-url="{% url 'scheduling:day' %}"
++     data-template-save-url="{{ template_save_url }}"
++     data-template-delete-url="{{ template_delete_url }}"
+      {% if show_locations %}data-show-locations="1"{% endif %}></div>
+ {{ plan|json_script:"day-data" }}
+ {% endblock content %}
+diff --git a/app/scheduling/tests/test_templates.py b/app/scheduling/tests/test_templates.py
+new file mode 100644
+index 0000000..95bf35e
+--- /dev/null
++++ b/app/scheduling/tests/test_templates.py
+@@ -0,0 +1,254 @@
++import json
++from datetime import date
++
++from django.test import Client, TestCase
++from django.urls import reverse
++
++from scheduling import dayplan, daytemplates, plans
++from scheduling.models import DayTemplate, TemplateSlot, WorkShift
++
++from .helpers import (
++    ROME, add_location, dt, make_company, make_shift, make_staff,
++)
++
++DAY = date(2026, 12, 7)  # lunedi'
++
++
++class TemplateServiceTests(TestCase):
++    def setUp(self):
++        self.user, self.company = make_company()
++        self.location = self.company.owner.locations.get()
++        self.anna = make_staff(self.company, "Anna")
++        self.luca = make_staff(self.company, "Luca")
++        make_shift(self.company, self.anna, dt(2026, 12, 7, 7),
++                   dt(2026, 12, 7, 15), break_minutes=30, job_title="Cassa")
++        make_shift(self.company, self.luca, dt(2026, 12, 7, 22),
++                   dt(2026, 12, 8, 2), job_title="Cucina")
++
++    def save(self, name="Feriale", **kwargs):
++        return daytemplates.save_from_day(
++            self.company, name, DAY, self.location, **kwargs)
++
++    def test_slots_come_from_the_saved_day_without_people(self):
++        templates = self.save()
++        self.assertEqual(len(templates), 1)
++        self.assertEqual(templates[0]["name"], "Feriale")
++        self.assertEqual(templates[0]["slots"], [
++            {"start": 7.0, "duration": 8.0, "break_minutes": 30,
++             "job_title": "Cassa"},
++            {"start": 22.0, "duration": 4.0, "break_minutes": 0,
++             "job_title": "Cucina"},
++        ])
++
++    def test_only_that_location_and_day_count(self):
++        other = add_location(self.company)
++        make_shift(self.company, self.anna, dt(2026, 12, 7, 18),
++                   dt(2026, 12, 7, 20), location=other)
++        make_shift(self.company, self.anna, dt(2026, 12, 8, 9),
++                   dt(2026, 12, 8, 12))
++        self.assertEqual(len(self.save()[0]["slots"]), 2)
++
++    def test_inactive_staff_shifts_are_left_out(self):
++        self.luca.is_active = False
++        self.luca.save()
++        self.assertEqual(len(self.save()[0]["slots"]), 1)
++
++    def test_night_shift_keeps_wall_clock_across_dst(self):
++        # 28 marzo 2026: la notte dopo c'e' il cambio d'ora (02:00 -> 03:00).
++        make_shift(self.company, self.anna, dt(2026, 3, 28, 22),
++                   dt(2026, 3, 29, 6))
++        templates = daytemplates.save_from_day(
++            self.company, "Notte", date(2026, 3, 28), self.location)
++        slot = [t for t in templates if t["name"] == "Notte"][0]["slots"][0]
++        self.assertEqual((slot["start"], slot["duration"]), (22.0, 8.0))
++
++    def test_needs_a_name_and_some_shifts(self):
++        for bad in ("", "   ", None, 5):
++            with self.assertRaises(daytemplates.TemplateError):
++                self.save(name=bad)
++        with self.assertRaises(daytemplates.TemplateError) as ctx:
++            daytemplates.save_from_day(
++                self.company, "Vuoto", date(2026, 12, 20), self.location)
++        self.assertIn("Non ci sono turni", ctx.exception.message)
++        with self.assertRaises(daytemplates.TemplateError):
++            self.save(name="x" * 61)
++        self.assertFalse(DayTemplate.objects.exists())
++
++    def test_same_name_needs_replace(self):
++        self.save()
++        with self.assertRaises(daytemplates.TemplateError) as ctx:
++            self.save(name="feriale")  # maiuscole/minuscole non contano
++        self.assertEqual(ctx.exception.status, 409)
++        WorkShift.objects.filter(staff=self.luca).delete()
++        templates = self.save(name="feriale", replace=True)
++        self.assertEqual(len(templates), 1)
++        self.assertEqual(len(templates[0]["slots"]), 1)
++        self.assertEqual(TemplateSlot.objects.count(), 1)
++
++    def test_plan_limit(self):
++        for number in range(3):
++            self.save(name=f"T{number}")
++        with self.assertRaises(daytemplates.TemplateError) as ctx:
++            self.save(name="T3")
++        self.assertIn("numero massimo", ctx.exception.message)
++        # Sostituire uno esistente e' sempre possibile.
++        self.save(name="T1", replace=True)
++        self.assertEqual(DayTemplate.objects.count(), 3)
++        self.company.plan = "pro"
++        self.company.save()
++        self.save(name="T3")
++        self.assertTrue(plans.can_add_template(self.company))
++
++    def test_delete_and_isolation(self):
++        self.save()
++        _, other = make_company("b@example.com", "Azienda B")
++        with self.assertRaises(daytemplates.TemplateError) as ctx:
++            daytemplates.delete(other, DayTemplate.objects.get().pk)
++        self.assertEqual(ctx.exception.status, 404)
++        self.assertEqual(daytemplates.template_list(other), [])
++        self.assertEqual(daytemplates.delete(self.company,
++                                             DayTemplate.objects.get().pk), [])
++        self.assertFalse(TemplateSlot.objects.exists())
++
++    def test_day_data_carries_templates_and_job_titles(self):
++        self.save()
++        data = dayplan.day_data(self.company, DAY, self.location)
++        self.assertEqual(data["templates"][0]["name"], "Feriale")
++        self.assertEqual(data["employees"][0]["job_title"], "")
++
++
++class NewShiftDetailsTests(TestCase):
++    def setUp(self):
++        _, self.company = make_company()
++        self.location = self.company.owner.locations.get()
++        self.anna = make_staff(self.company, "Anna")
++
++    def save(self, shifts):
++        return dayplan.save_day(self.company, DAY, self.location, {
++            "date": DAY.isoformat(), "location": self.location.pk,
++            "employees": [{"id": self.anna.pk, "deleted": [],
++                           "shifts": shifts}],
++        })
++
++    def test_new_shift_keeps_job_title_and_break(self):
++        self.save([{"id": None, "start": 9, "end": 17,
++                    "job_title": " Cassa ", "break_minutes": 30}])
++        shift = WorkShift.objects.get()
++        self.assertEqual((shift.job_title, shift.break_minutes), ("Cassa", 30))
++
++    def test_break_not_shorter_than_the_shift_is_dropped(self):
++        self.save([{"id": None, "start": 9, "end": 10, "break_minutes": 90}])
++        self.assertEqual(WorkShift.objects.get().break_minutes, 0)
++
++    def test_existing_shifts_ignore_the_details(self):
++        shift = make_shift(self.company, self.anna, dt(2026, 12, 7, 9),
++                           dt(2026, 12, 7, 17), break_minutes=45,
++                           job_title="Sala")
++        self.save([{"id": shift.pk, "start": 9, "end": 17,
++                    "job_title": "Altro", "break_minutes": 5}])
++        shift.refresh_from_db()
++        self.assertEqual((shift.job_title, shift.break_minutes), ("Sala", 45))
++
++    def test_invalid_details_are_rejected(self):
++        for bad in ({"job_title": 5}, {"job_title": "x" * 101},
++                    {"break_minutes": -1}, {"break_minutes": 601},
++                    {"break_minutes": "30"}, {"break_minutes": True}):
++            item = {"id": None, "start": 9, "end": 17}
++            item.update(bad)
++            with self.assertRaises(dayplan.PlanError):
++                self.save([item])
++        self.assertFalse(WorkShift.objects.exists())
++
++    def test_template_slot_can_be_assigned_over_midnight(self):
++        self.save([{"id": None, "start": 22, "end": 26, "job_title": "Notte"}])
++        shift = WorkShift.objects.get()
++        self.assertEqual(shift.end_at.astimezone(ROME), dt(2026, 12, 8, 2))
++
++
++class TemplateViewTests(TestCase):
++    def setUp(self):
++        self.user, self.company = make_company()
++        self.location = self.company.owner.locations.get()
++        self.anna = make_staff(self.company, "Anna")
++        make_shift(self.company, self.anna, dt(2026, 12, 7, 9),
++                   dt(2026, 12, 7, 17))
++        self.client.force_login(self.user)
++
++    def post(self, name, body, client=None):
++        return (client or self.client).post(
++            reverse(f"scheduling:{name}"), json.dumps(body),
++            content_type="application/json")
++
++    def body(self, **overrides):
++        data = {"name": "Feriale", "date": DAY.isoformat(),
++                "location": self.location.pk}
++        data.update(overrides)
++        return data
++
++    def test_save_and_delete(self):
++        response = self.post("template-save", self.body())
++        self.assertEqual(response.status_code, 200)
++        templates = response.json()["templates"]
++        self.assertEqual(templates[0]["slots"][0]["start"], 9.0)
++        response = self.post("template-delete", {"id": templates[0]["id"]})
++        self.assertEqual(response.json()["templates"], [])
++
++    def test_conflict_then_replace(self):
++        self.post("template-save", self.body())
++        response = self.post("template-save", self.body())
++        self.assertEqual(response.status_code, 409)
++        response = self.post("template-save", self.body(replace=True))
++        self.assertEqual(response.status_code, 200)
++
++    def test_bad_requests(self):
++        cases = [
++            ("template-save", self.body(date="boh"), 400),
++            ("template-save", self.body(location=99999), 404),
++            ("template-save", self.body(location="1"), 404),
++            ("template-save", self.body(name=""), 400),
++            ("template-save", [], 400),
++            ("template-delete", {"id": "x"}, 400),
++            ("template-delete", {"id": True}, 400),
++            ("template-delete", {"id": 99999}, 404),
++        ]
++        for name, body, status in cases:
++            self.assertEqual(self.post(name, body).status_code, status,
++                             (name, body))
++        response = self.client.post(
++            reverse("scheduling:template-save"), "non json",
++            content_type="application/json")
++        self.assertEqual(response.status_code, 400)
++
++    def test_cannot_use_another_companys_location_or_template(self):
++        _, other = make_company("b@example.com", "Azienda B")
++        foreign = other.owner.locations.get()
++        self.assertEqual(
++            self.post("template-save",
++                      self.body(location=foreign.pk)).status_code, 404)
++        self.post("template-save", self.body())
++        other_user = other.owner.user
++        client = Client()
++        client.force_login(other_user)
++        template_id = DayTemplate.objects.get().pk
++        response = self.post("template-delete", {"id": template_id}, client)
++        self.assertEqual(response.status_code, 404)
++        self.assertEqual(DayTemplate.objects.count(), 1)
++
++    def test_login_post_and_csrf(self):
++        url = reverse("scheduling:template-save")
++        self.assertEqual(self.client.get(url).status_code, 405)
++        client = Client(enforce_csrf_checks=True)
++        client.force_login(self.user)
++        self.assertEqual(self.post("template-save", self.body(),
++                                   client).status_code, 403)
++        self.client.logout()
++        self.assertEqual(self.post("template-save", self.body()).status_code,
++                         302)
++
++    def test_page_offers_the_templates(self):
++        self.post("template-save", self.body())
++        response = self.client.get(
++            reverse("scheduling:day"), {"date": "2026-12-07"})
++        self.assertContains(response, 'id="template-select"')
++        self.assertEqual(
++            response.context["plan"]["templates"][0]["name"], "Feriale")
+diff --git a/app/scheduling/urls.py b/app/scheduling/urls.py
+index ed30922..a44ea32 100644
+--- a/app/scheduling/urls.py
++++ b/app/scheduling/urls.py
+@@ -8,6 +8,11 @@ urlpatterns = [
+     path("", views.week, name="week"),
+     path("day/", views.day, name="day"),
+     path("day/save/", views.day_save, name="day-save"),
++    path("day/template/save/", views.template_save, name="template-save"),
++    path(
++        "day/template/delete/", views.template_delete,
++        name="template-delete",
++    ),
+     path("shift/add/", views.shift_create, name="shift-add"),
+     path("shift/<int:pk>/edit/", views.shift_edit, name="shift-edit"),
+     path("shift/<int:pk>/delete/", views.shift_delete, name="shift-delete"),
+diff --git a/app/scheduling/views.py b/app/scheduling/views.py
+index 2a6eb2c..337d083 100644
+--- a/app/scheduling/views.py
++++ b/app/scheduling/views.py
+@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
+ from django.urls import reverse
+ from django.views.decorators.http import require_POST
+ 
+-from . import dayplan, plans, services
++from . import dayplan, daytemplates, plans, services
+ from .forms import ShiftForm, StaffForm
+ from .models import StaffMember, WorkShift
+ 
+@@ -204,6 +204,8 @@ def day(request):
+         "today_url": reverse("scheduling:day"),
+         "week_url": _week_url(chosen),
+         "save_url": reverse("scheduling:day-save"),
++        "template_save_url": reverse("scheduling:template-save"),
++        "template_delete_url": reverse("scheduling:template-delete"),
+         "has_staff": company.staff.filter(is_active=True).exists(),
+     })
+ 
+@@ -243,6 +245,57 @@ def day_save(request):
+     return JsonResponse(data)
+ 
+ 
++def _template_request(request):
++    """Legge il JSON di una richiesta sui template e la sede scelta."""
++    try:
++        payload = json.loads(request.body)
++    except ValueError:
++        payload = None
++    if not isinstance(payload, dict):
++        raise daytemplates.TemplateError("Richiesta non valida.")
++    return payload
++
++
++@company_required
++@require_POST
++def template_save(request):
++    """Crea un template dai turni salvati di un giorno (JSON)."""
++    company = request.company
++    try:
++        payload = _template_request(request)
++        try:
++            chosen = date.fromisoformat(payload.get("date"))
++        except (TypeError, ValueError):
++            raise daytemplates.TemplateError("Data non valida.")
++        location_id = payload.get("location")
++        location = None
++        if isinstance(location_id, int) and not isinstance(location_id, bool):
++            location = company.owner.locations.filter(pk=location_id).first()
++        if location is None:
++            raise daytemplates.TemplateError("Sede non valida.", status=404)
++        templates = daytemplates.save_from_day(
++            company, payload.get("name"), chosen, location,
++            replace=payload.get("replace") is True,
++        )
++    except daytemplates.TemplateError as error:
++        return JsonResponse({"errors": [error.message]}, status=error.status)
++    return JsonResponse({"templates": templates})
++
++
++@company_required
++@require_POST
++def template_delete(request):
++    try:
++        payload = _template_request(request)
++        template_id = payload.get("id")
++        if not isinstance(template_id, int) or isinstance(template_id, bool):
++            raise daytemplates.TemplateError("Template non valido.")
++        templates = daytemplates.delete(request.company, template_id)
++    except daytemplates.TemplateError as error:
++        return JsonResponse({"errors": [error.message]}, status=error.status)
++    return JsonResponse({"templates": templates})
++
++
+ @company_required
+ def staff_list(request):
+     company = request.company
+-- 
+2.43.0
+

@@ -43,6 +43,9 @@ ALLOWED_HOSTS.extend(
 )
 
 
+if DEBUG:
+    # Solo in sviluppo: le chiavi di test di Google sono ammesse.
+    SILENCED_SYSTEM_CHECKS = ['django_recaptcha.recaptcha_test_key_error']
 # Application definition
 
 INSTALLED_APPS = [
