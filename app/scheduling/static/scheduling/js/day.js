@@ -28,6 +28,7 @@
       box.appendChild(line);
     });
     messageBox.appendChild(box);
+    if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
   }
 
   function setDirty(value) {
@@ -52,12 +53,13 @@
   master.loadData(initial);
   setDirty(false);
 
-  saveButton.addEventListener('click', async () => {
+  /* Salva il giorno. Restituisce true se e' andato a buon fine. */
+  async function saveDay() {
     const open = master.openRows.length;
     if (open && !window.confirm(
       `Ci sono ${open} posti liberi senza dipendente: non verranno salvati. Salvare lo stesso?`
     )) {
-      return;
+      return false;
     }
     saveButton.disabled = true;
     statusBox.textContent = 'Salvataggio…';
@@ -81,18 +83,23 @@
             : ['Pianificazione salvata.'],
           'success'
         );
-      } else {
-        setDirty(true);
-        showMessages(
-          body.errors && body.errors.length ? body.errors : ['Salvataggio non riuscito.'],
-          'danger'
-        );
+        return true;
       }
+      setDirty(true);
+      showMessages(
+        body.errors && body.errors.length
+          ? body.errors
+          : [`Salvataggio non riuscito (errore ${response.status}).`],
+        'danger'
+      );
     } catch (error) {
       setDirty(true);
       showMessages(['Connessione assente: riprova tra poco.'], 'danger');
     }
-  });
+    return false;
+  }
+
+  saveButton.addEventListener('click', saveDay);
 
   discardButton.addEventListener('click', () => {
     master.loadData(saved);
@@ -131,7 +138,11 @@
     return { ok: response.ok, status: response.status, data };
   }
 
-  const errorsOf = (data) => (data.errors && data.errors.length ? data.errors : ['Operazione non riuscita.']);
+  const errorsOf = (data, status) => (
+    data.errors && data.errors.length
+      ? data.errors
+      : [`Operazione non riuscita (errore ${status || 'di rete'}).`]
+  );
 
   loadButton.addEventListener('click', () => {
     const tpl = templates.find((item) => String(item.id) === templateSelect.value);
@@ -143,16 +154,14 @@
   });
 
   saveTemplateButton.addEventListener('click', async () => {
-    if (dirty) {
-      showMessages(['Salva prima la pianificazione: il template si crea dai turni salvati.'], 'warning');
-      return;
-    }
+    // Il template si crea dai turni salvati: se ci sono modifiche, salva prima il giorno.
+    if (dirty && !(await saveDay())) return;
     const name = window.prompt('Nome del template:');
     if (name === null) return;
     const body = { name, date: initial.date, location: initial.location };
     try {
       let result = await postJson(config.dataset.templateSaveUrl, body);
-      if (result.status === 409 && window.confirm(`${errorsOf(result.data)[0]} Sostituirlo?`)) {
+      if (result.status === 409 && window.confirm(`${errorsOf(result.data, result.status)[0]} Sostituirlo?`)) {
         result = await postJson(config.dataset.templateSaveUrl, { ...body, replace: true });
       }
       if (result.ok) {
@@ -161,7 +170,7 @@
         renderTemplates(created && created.id);
         showMessages(['Template salvato.'], 'success');
       } else if (result.status !== 409) {
-        showMessages(errorsOf(result.data), 'danger');
+        showMessages(errorsOf(result.data, result.status), 'danger');
       }
     } catch (error) {
       showMessages(['Connessione assente: riprova tra poco.'], 'danger');
@@ -178,7 +187,7 @@
         renderTemplates();
         showMessages(['Template eliminato.'], 'success');
       } else {
-        showMessages(errorsOf(result.data), 'danger');
+        showMessages(errorsOf(result.data, result.status), 'danger');
       }
     } catch (error) {
       showMessages(['Connessione assente: riprova tra poco.'], 'danger');
