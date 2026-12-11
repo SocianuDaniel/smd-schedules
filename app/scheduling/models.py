@@ -291,3 +291,67 @@ class TemplateSlot(models.Model):
                 name="templateslot_break_shorter_than_duration",
             ),
         ]
+
+
+class ContractChange(models.Model):
+    """Variazione temporanea delle ore settimanali di una persona.
+
+    Vale dal giorno `start_date` al giorno `end_date` (inclusi); finita la
+    variazione tornano le ore di base della scheda del dipendente. Per una
+    stessa persona i periodi non si possono sovrapporre.
+    """
+
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name="contract_changes"
+    )
+    staff = models.ForeignKey(
+        StaffMember, on_delete=models.CASCADE, related_name="contract_changes"
+    )
+    start_date = models.DateField("dal")
+    end_date = models.DateField("al")
+    weekly_hours = models.DecimalField(
+        "ore settimanali",
+        max_digits=4,
+        decimal_places=1,
+        validators=[MinValueValidator(0), MaxValueValidator(80)],
+    )
+    note = models.CharField("nota", max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["start_date", "id"]
+        verbose_name = "variazione contrattuale"
+        verbose_name_plural = "variazioni contrattuali"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end_date__gte=models.F("start_date")),
+                name="contractchange_end_not_before_start",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.staff}: {self.weekly_hours} h "
+            f"dal {self.start_date:%d/%m/%Y} al {self.end_date:%d/%m/%Y}"
+        )
+
+    def clean(self):
+        super().clean()
+        if self.staff_id and self.staff.company_id != self.company_id:
+            raise ValidationError("Il dipendente e' di un'altra azienda.")
+        if self.start_date and self.end_date:
+            if self.end_date < self.start_date:
+                raise ValidationError(
+                    "La data di fine non puo' essere prima di quella "
+                    "di inizio."
+                )
+            overlapping = ContractChange.objects.filter(
+                staff_id=self.staff_id,
+                start_date__lte=self.end_date,
+                end_date__gte=self.start_date,
+            ).exclude(pk=self.pk).first()
+            if overlapping:
+                raise ValidationError(
+                    "Si sovrappone a un'altra variazione: dal "
+                    f"{overlapping.start_date:%d/%m/%Y} al "
+                    f"{overlapping.end_date:%d/%m/%Y}."
+                )

@@ -22,12 +22,31 @@
             <tr>
                 <td>{{ person }}</td>
                 <td>{{ person.job_title }}</td>
-                <td>{% if person.weekly_hours %}{{ person.weekly_hours|floatformat:1 }}{% endif %}</td>
+                <td>
+                    {% if person.current_change %}
+                        <strong>{{ person.current_change.weekly_hours|floatformat:1 }}</strong>
+                        <small class="text-muted">
+                            (base {% if person.weekly_hours %}{{ person.weekly_hours|floatformat:1 }}{% else %}&mdash;{% endif %},
+                            variazione fino al {{ person.current_change.end_date|date:"d/m/Y" }})
+                        </small>
+                    {% elif person.weekly_hours %}
+                        {{ person.weekly_hours|floatformat:1 }}
+                    {% endif %}
+                    {% if person.next_change %}
+                        <div class="small text-muted">
+                            dal {{ person.next_change.start_date|date:"d/m/Y" }} al {{ person.next_change.end_date|date:"d/m/Y" }}:
+                            {{ person.next_change.weekly_hours|floatformat:1 }}
+                        </div>
+                    {% endif %}
+                </td>
                 <td>
                     {% if person.is_active %}<span class="badge bg-success">attivo</span>
                     {% else %}<span class="badge bg-secondary">non attivo</span>{% endif %}
                 </td>
-                <td class="text-end"><a href="{% url 'scheduling:staff-edit' person.pk %}">Modifica</a></td>
+                <td class="text-end">
+                    <a href="{% url 'scheduling:staff-contracts' person.pk %}" class="me-3">Variazioni ore</a>
+                    <a href="{% url 'scheduling:staff-edit' person.pk %}">Modifica</a>
+                </td>
             </tr>
             {% empty %}
             <tr><td colspan="5" class="text-center text-muted py-4">Ancora nessun dipendente.</td></tr>

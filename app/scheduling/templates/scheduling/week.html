@@ -116,7 +116,8 @@
                     {% endfor %}
                     <td class="{% if row.over %}text-danger fw-bold{% endif %}">
                         {{ row.hours|floatformat:1 }}
-                        {% if row.contract %}/ {{ row.contract|floatformat:1 }}{% endif %}
+                        {% if row.contract is not None %}/ {{ row.contract|floatformat:1 }}{% endif %}
+                        {% if row.change %}<span title="Variazione dal {{ row.change.start_date|date:'d/m/Y' }} al {{ row.change.end_date|date:'d/m/Y' }}{% if row.change.note %}: {{ row.change.note }}{% endif %}">*</span>{% endif %}
                     </td>
                 </tr>
                 {% empty %}

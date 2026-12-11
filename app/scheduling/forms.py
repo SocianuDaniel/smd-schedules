@@ -7,7 +7,7 @@ from django.db.models import Q
 from core.forms import AddCSSClassToFormFields
 
 from . import services
-from .models import StaffMember, WorkShift
+from .models import ContractChange, StaffMember, WorkShift
 
 
 class StaffForm(AddCSSClassToFormFields, forms.ModelForm):
@@ -24,6 +24,26 @@ class StaffForm(AddCSSClassToFormFields, forms.ModelForm):
         # L'azienda si imposta qui, cosi' i controlli del modello
         # (limite del piano) la trovano durante la validazione.
         self.instance.company = company
+
+
+class ContractChangeForm(AddCSSClassToFormFields, forms.ModelForm):
+    class Meta:
+        model = ContractChange
+        fields = ["start_date", "end_date", "weekly_hours", "note"]
+        widgets = {
+            "start_date": forms.DateInput(
+                attrs={"type": "date"}, format="%Y-%m-%d"),
+            "end_date": forms.DateInput(
+                attrs={"type": "date"}, format="%Y-%m-%d"),
+        }
+
+    def __init__(self, *args, staff, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["weekly_hours"].required = True
+        # Azienda e persona si impostano qui, cosi' i controlli del modello
+        # (azienda, sovrapposizioni) le trovano durante la validazione.
+        self.instance.staff = staff
+        self.instance.company = staff.company
 
 
 class ShiftForm(AddCSSClassToFormFields, forms.Form):

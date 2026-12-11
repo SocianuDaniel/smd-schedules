@@ -9,11 +9,12 @@ from django.contrib.staticfiles import finders
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import dayplan, daytemplates, plans, services
-from .forms import ShiftForm, StaffForm
-from .models import StaffMember, WorkShift
+from .forms import ContractChangeForm, ShiftForm, StaffForm
+from .models import ContractChange, StaffMember, WorkShift
 
 
 def company_required(view):
@@ -313,6 +314,12 @@ def template_delete(request):
 def staff_list(request):
     company = request.company
     staff = list(company.staff.all())
+    today = timezone.now().astimezone(company.tz).date()
+    for person, current, upcoming in services.staff_changes(
+        company, staff, today
+    ):
+        person.current_change = current
+        person.next_change = upcoming
     return render(request, "scheduling/staff_list.html", {
         "staff": staff,
         "active_count": sum(1 for person in staff if person.is_active),
@@ -333,6 +340,34 @@ def staff_create(request):
         "title": "Nuovo dipendente",
         "back_url": reverse("scheduling:staff-list"),
     })
+
+
+@company_required
+def staff_contracts(request, pk):
+    """Variazioni temporanee delle ore settimanali di una persona."""
+    person = get_object_or_404(StaffMember, pk=pk, company=request.company)
+    form = ContractChangeForm(request.POST or None, staff=person)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Variazione aggiunta.")
+        return redirect("scheduling:staff-contracts", pk=person.pk)
+    return render(request, "scheduling/contracts.html", {
+        "person": person,
+        "changes": person.contract_changes.all(),
+        "form": form,
+        "back_url": reverse("scheduling:staff-list"),
+    })
+
+
+@company_required
+@require_POST
+def contract_delete(request, pk, change_pk):
+    change = get_object_or_404(
+        ContractChange, pk=change_pk, staff_id=pk, company=request.company
+    )
+    change.delete()
+    messages.success(request, "Variazione eliminata.")
+    return redirect("scheduling:staff-contracts", pk=pk)
 
 
 @company_required

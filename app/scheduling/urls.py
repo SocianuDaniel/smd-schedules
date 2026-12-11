@@ -21,4 +21,12 @@ urlpatterns = [
     path("staff/", views.staff_list, name="staff-list"),
     path("staff/add/", views.staff_create, name="staff-add"),
     path("staff/<int:pk>/edit/", views.staff_edit, name="staff-edit"),
+    path(
+        "staff/<int:pk>/contracts/", views.staff_contracts,
+        name="staff-contracts",
+    ),
+    path(
+        "staff/<int:pk>/contracts/<int:change_pk>/delete/",
+        views.contract_delete, name="contract-delete",
+    ),
 ]

@@ -7,7 +7,9 @@ from django.db.models import Q
 
 from core.models import Location, Owner
 
-from .models import DAY_START_HOUR, Company, DayOff, WorkShift
+from .models import (
+    DAY_START_HOUR, Company, ContractChange, DayOff, WorkShift,
+)
 
 DAY_NAMES = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"]
 DEFAULT_LOCATION_NAME = "Sede principale"
@@ -123,6 +125,38 @@ def set_day_off(company, person, day, off):
     return None
 
 
+def changes_on(company, day):
+    """Variazioni contrattuali valide nel giorno `day`.
+
+    Restituisce {id persona: variazione}.
+    """
+    return {
+        change.staff_id: change
+        for change in ContractChange.objects.filter(
+            company=company, start_date__lte=day, end_date__gte=day
+        )
+    }
+
+
+def staff_changes(company, staff, today):
+    """Per ogni persona: (persona, variazione in corso, prossima)."""
+    by_staff = {}
+    for change in ContractChange.objects.filter(
+        company=company, end_date__gte=today
+    ):
+        by_staff.setdefault(change.staff_id, []).append(change)
+    result = []
+    for person in staff:
+        current = upcoming = None
+        for change in by_staff.get(person.pk, []):  # in ordine di data
+            if change.start_date <= today:
+                current = change
+            elif upcoming is None:
+                upcoming = change
+        result.append((person, current, upcoming))
+    return result
+
+
 def week_grid(company, monday):
     """Dati per il calendario: una riga per persona, una cella per giorno."""
     tz = company.tz
@@ -136,6 +170,8 @@ def week_grid(company, monday):
     )
     show_location = company.owner.locations.count() > 1
     off = days_off(company, monday, monday + timedelta(days=6))
+    # Le ore del contratto di una settimana sono quelle in vigore il lunedi'.
+    changes = changes_on(company, monday)
 
     cells = defaultdict(lambda: defaultdict(list))
     hours = defaultdict(Decimal)
@@ -161,6 +197,8 @@ def week_grid(company, monday):
     rows = []
     for person in people:
         total = hours[person.pk]
+        change = changes.get(person.pk)
+        contract = change.weekly_hours if change else person.weekly_hours
         rows.append({
             "staff": person,
             "cells": [
@@ -172,11 +210,9 @@ def week_grid(company, monday):
                 for day in days
             ],
             "hours": total,
-            "contract": person.weekly_hours,
-            "over": bool(
-                person.weekly_hours is not None
-                and total > person.weekly_hours
-            ),
+            "contract": contract,
+            "change": change,
+            "over": bool(contract is not None and total > contract),
         })
 
     return {
