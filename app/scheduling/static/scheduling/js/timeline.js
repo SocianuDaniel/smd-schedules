@@ -836,9 +836,34 @@ class MasterTimeline {
     row.root.remove();
   }
 
-  /* Carica un template come posti liberi. Restituisce quanti turni sono
-     stati accorciati perche' uscivano dalla giornata. */
+  /* Toglie tutti i turni dalle righe e i posti liberi. I turni "bloccati"
+     (che escono dalla giornata) non si possono modificare e restano.
+     I turni gia' salvati vengono cancellati davvero solo con "Salva". */
+  clearAll() {
+    let removed = 0;
+    let kept = 0;
+    for (const row of this.employeeRows) {
+      for (const turno of [...row.turni]) {
+        if (turno.dataset.locked) {
+          kept += 1;
+        } else {
+          row.deleteTurno(turno);
+          removed += 1;
+        }
+      }
+    }
+    const open = this.openRows.length;
+    this.clearOpenRows();
+    if (removed || open) this.changed();
+    return { removed, kept, open };
+  }
+
+  /* Carica un template come posti liberi, al posto di quello che c'e' nel
+     giorno. Restituisce quanti turni sono stati tolti, quanti bloccati sono
+     rimasti e quanti del template sono stati accorciati perche' uscivano
+     dalla giornata. */
   loadTemplate(template) {
+    const { removed, kept } = this.clearAll();
     let clipped = 0;
     const limit = this.startHour + this.hours;
     for (const slot of template.slots) {
@@ -846,7 +871,7 @@ class MasterTimeline {
       this.addOpenSlot(slot);
     }
     if (template.slots.length) this.changed();
-    return clipped;
+    return { removed, kept, clipped };
   }
 
   /* data: { employees: [{ id, name, shifts: [{ id, start, duration, break_minutes, locked }] }] } */

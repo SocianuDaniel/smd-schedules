@@ -252,3 +252,9 @@ class TemplateViewTests(TestCase):
         self.assertContains(response, 'id="template-select"')
         self.assertEqual(
             response.context["plan"]["templates"][0]["name"], "Feriale")
+
+    def test_scripts_are_versioned_so_browsers_do_not_use_old_copies(self):
+        response = self.client.get(
+            reverse("scheduling:day"), {"date": "2026-12-07"})
+        self.assertRegex(response.content.decode(), r"day\.js\?v=\d+")
+        self.assertRegex(response.content.decode(), r"timeline\.js\?v=\d+")

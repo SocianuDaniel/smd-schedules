@@ -4,6 +4,7 @@
   const initial = JSON.parse(document.getElementById('day-data').textContent);
   const saveButton = document.getElementById('day-save');
   const discardButton = document.getElementById('day-discard');
+  const clearButton = document.getElementById('day-clear');
   const statusBox = document.getElementById('day-status');
   const messageBox = document.getElementById('day-messages');
 
@@ -101,6 +102,28 @@
 
   saveButton.addEventListener('click', saveDay);
 
+  clearButton.addEventListener('click', () => {
+    const count = master.employeeRows.reduce(
+      (sum, row) => sum + row.turni.filter((turno) => !turno.dataset.locked).length, 0
+    ) + master.openRows.length;
+    if (!count) {
+      showMessages(['Non ci sono turni da togliere.'], 'info');
+      return;
+    }
+    if (!window.confirm(
+      `Togliere tutti i ${count} turni di questo giorno? Restano cancellati solo se poi salvi, ` +
+      '"Annulla modifiche" li ripristina.'
+    )) {
+      return;
+    }
+    const { kept } = master.clearAll();
+    showMessages(
+      [(count === 1 ? 'Tolto 1 turno.' : `Tolti ${count} turni.`) + (kept ? ` ${kept} turni bloccati sono rimasti.` : '') +
+        ' Premi "Salva" per confermare.'],
+      kept ? 'warning' : 'info'
+    );
+  });
+
   discardButton.addEventListener('click', () => {
     master.loadData(saved);
     setDirty(false);
@@ -147,10 +170,17 @@
   loadButton.addEventListener('click', () => {
     const tpl = templates.find((item) => String(item.id) === templateSelect.value);
     if (!tpl) return;
-    const clipped = master.loadTemplate(tpl);
+    const { removed, kept, clipped } = master.loadTemplate(tpl);
     const text = [`Template «${tpl.name}» caricato: scegli il dipendente per ogni posto libero.`];
+    if (removed) {
+      text.push(
+        (removed === 1 ? "Ho tolto il turno che c'era" : `Ho tolto i ${removed} turni che c'erano`) +
+        ': restano cancellati solo se salvi, "Annulla modifiche" li ripristina.'
+      );
+    }
+    if (kept) text.push(`${kept} turni bloccati (oltre le 24 ore) non si possono togliere e restano.`);
     if (clipped) text.push(`${clipped} turni escono dalla giornata e sono stati accorciati.`);
-    showMessages(text, clipped ? 'warning' : 'info');
+    showMessages(text, clipped || kept ? 'warning' : 'info');
   });
 
   saveTemplateButton.addEventListener('click', async () => {

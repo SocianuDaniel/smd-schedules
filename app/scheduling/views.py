@@ -1,9 +1,11 @@
 import json
+import os
 from datetime import date, timedelta
 from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.staticfiles import finders
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -195,6 +197,7 @@ def day(request):
         "day": chosen,
         "day_name": services.DAY_NAMES[chosen.weekday()],
         "plan": dayplan.day_data(company, chosen, location),
+        "asset_version": _asset_version(),
         "locations": locations,
         "location": location,
         "show_locations": len(locations) > 1,
@@ -243,6 +246,16 @@ def day_save(request):
     except dayplan.PlanError as error:
         return JsonResponse({"errors": error.errors}, status=400)
     return JsonResponse(data)
+
+
+def _asset_version():
+    """Cambia quando cambiano i file JS: il browser li ricarica sempre."""
+    newest = 0
+    for name in ("timeline.js", "day.js"):
+        path = finders.find(f"scheduling/js/{name}")
+        if path:
+            newest = max(newest, int(os.path.getmtime(path)))
+    return newest
 
 
 def _template_request(request):
