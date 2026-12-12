@@ -15,6 +15,14 @@ MAX_SHIFT_DURATION = timedelta(hours=16)
 # un turno di chiusura alle 02:00 resta nel giorno in cui si e' aperto.
 DAY_START_HOUR = 6
 
+WEEKDAYS = [
+    (0, "Lunedì"), (1, "Martedì"), (2, "Mercoledì"), (3, "Giovedì"),
+    (4, "Venerdì"), (5, "Sabato"), (6, "Domenica"),
+]
+WEEKDAY_SHORT = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"]
+# Senza giorni di riposo indicati si ragiona su una settimana di 5 giorni.
+DEFAULT_WORKING_DAYS = 5
+
 
 class Company(models.Model):
     """Azienda che usa il servizio. Per ora coincide con un Owner."""
@@ -66,6 +74,16 @@ class StaffMember(models.Model):
         blank=True,
         validators=[MinValueValidator(0), MaxValueValidator(80)],
     )
+    rest_days = models.CharField(
+        "giorni di riposo",
+        max_length=13,
+        blank=True,
+        help_text=(
+            "Le ore giornaliere sono le ore settimanali divise per i giorni "
+            "lavorativi (7 meno i giorni di riposo; se non ne indichi, 5). "
+            "Le ore lavorate in un giorno di riposo sono straordinari."
+        ),
+    )
     is_active = models.BooleanField("attivo", default=True)
 
     class Meta:
@@ -80,7 +98,35 @@ class StaffMember(models.Model):
     def full_name(self):
         return f"{self.first_name} {self.last_name}".strip()
 
+    @property
+    def rest_day_set(self):
+        """Giorni di riposo come numeri (0 = lunedi')."""
+        return {int(day) for day in self.rest_days.split(",") if day != ""}
+
+    @property
+    def rest_days_label(self):
+        return ", ".join(WEEKDAY_SHORT[d] for d in sorted(self.rest_day_set))
+
+    @property
+    def working_days(self):
+        rest = len(self.rest_day_set)
+        return 7 - rest if rest else DEFAULT_WORKING_DAYS
+
+    def daily_minutes(self, weekly_hours):
+        """Minuti di contratto di un giorno lavorativo (None senza ore)."""
+        if weekly_hours is None:
+            return None
+        return round(float(weekly_hours) * 60 / self.working_days)
+
+    def daily_hours(self, weekly_hours):
+        """Ore giornaliere per la visualizzazione (una cifra decimale)."""
+        minutes = self.daily_minutes(weekly_hours)
+        if minutes is None:
+            return None
+        return (Decimal(minutes) / 60).quantize(Decimal("0.1"))
+
     def clean(self):
+        self._validate_rest_days()
         # Il limite del piano conta solo quando si crea o si riattiva.
         if not (self.is_active and self.company_id):
             return
@@ -99,6 +145,16 @@ class StaffMember(models.Model):
                 "Hai raggiunto il limite di %(max)s dipendenti attivi "
                 "del tuo piano.",
                 params={"max": max_staff},
+            )
+
+    def _validate_rest_days(self):
+        days = [d for d in self.rest_days.split(",") if d != ""]
+        valid = all(d in {"0", "1", "2", "3", "4", "5", "6"} for d in days)
+        if not valid or len(set(days)) != len(days):
+            raise ValidationError("Giorni di riposo non validi.")
+        if len(days) > 6:
+            raise ValidationError(
+                "Serve almeno un giorno lavorativo alla settimana."
             )
 
 
@@ -149,6 +205,11 @@ class WorkShift(models.Model):
     @property
     def duration(self):
         return self.end_at - self.start_at
+
+    @property
+    def net_minutes(self):
+        """Minuti lavorati, tolta la pausa."""
+        return int(self.duration.total_seconds() // 60) - self.break_minutes
 
     @property
     def net_hours(self):

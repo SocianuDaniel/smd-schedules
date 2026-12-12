@@ -7,15 +7,23 @@ from django.db.models import Q
 from core.forms import AddCSSClassToFormFields
 
 from . import services
-from .models import ContractChange, StaffMember, WorkShift
+from .models import ContractChange, StaffMember, WEEKDAYS, WorkShift
 
 
 class StaffForm(AddCSSClassToFormFields, forms.ModelForm):
+    rest_days = forms.MultipleChoiceField(
+        label="Giorni di riposo",
+        choices=[(str(number), name) for number, name in WEEKDAYS],
+        widget=forms.CheckboxSelectMultiple,
+        required=False,
+        help_text=StaffMember._meta.get_field("rest_days").help_text,
+    )
+
     class Meta:
         model = StaffMember
         fields = [
             "first_name", "last_name", "email", "job_title",
-            "weekly_hours", "is_active",
+            "weekly_hours", "rest_days", "is_active",
         ]
 
     def __init__(self, *args, company, **kwargs):
@@ -24,6 +32,15 @@ class StaffForm(AddCSSClassToFormFields, forms.ModelForm):
         # L'azienda si imposta qui, cosi' i controlli del modello
         # (limite del piano) la trovano durante la validazione.
         self.instance.company = company
+        self.initial["rest_days"] = [
+            str(day) for day in sorted(self.instance.rest_day_set)
+        ]
+        # Caselle da spuntare, non campi di testo.
+        self.fields["rest_days"].widget.attrs["class"] = "form-check-input"
+
+    def clean_rest_days(self):
+        days = sorted(int(day) for day in self.cleaned_data["rest_days"])
+        return ",".join(str(day) for day in days)
 
 
 class ContractChangeForm(AddCSSClassToFormFields, forms.ModelForm):

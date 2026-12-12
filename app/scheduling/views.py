@@ -353,7 +353,11 @@ def staff_contracts(request, pk):
         return redirect("scheduling:staff-contracts", pk=person.pk)
     return render(request, "scheduling/contracts.html", {
         "person": person,
-        "changes": person.contract_changes.all(),
+        "changes": [
+            (change, person.daily_hours(change.weekly_hours))
+            for change in person.contract_changes.all()
+        ],
+        "base_daily": person.daily_hours(person.weekly_hours),
         "form": form,
         "back_url": reverse("scheduling:staff-list"),
     })

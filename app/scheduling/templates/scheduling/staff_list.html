@@ -15,7 +15,7 @@
 
     <table class="table align-middle">
         <thead class="table-light">
-            <tr><th>Nome</th><th>Mansione</th><th>Ore contratto</th><th>Stato</th><th></th></tr>
+            <tr><th>Nome</th><th>Mansione</th><th>Ore contratto</th><th>Riposo</th><th>Stato</th><th></th></tr>
         </thead>
         <tbody>
             {% for person in staff %}
@@ -39,6 +39,7 @@
                         </div>
                     {% endif %}
                 </td>
+                <td>{{ person.rest_days_label }}</td>
                 <td>
                     {% if person.is_active %}<span class="badge bg-success">attivo</span>
                     {% else %}<span class="badge bg-secondary">non attivo</span>{% endif %}
@@ -49,7 +50,7 @@
                 </td>
             </tr>
             {% empty %}
-            <tr><td colspan="5" class="text-center text-muted py-4">Ancora nessun dipendente.</td></tr>
+            <tr><td colspan="6" class="text-center text-muted py-4">Ancora nessun dipendente.</td></tr>
             {% endfor %}
         </tbody>
     </table>

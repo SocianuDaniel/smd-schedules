@@ -6,11 +6,9 @@ from django.test import Client, TestCase
 from django.urls import reverse
 
 from scheduling import services
-from scheduling.models import ContractChange
+from scheduling.models import ContractChange, StaffMember
 
 from .helpers import dt, make_company, make_shift, make_staff
-
-MONDAY = date(2026, 12, 28)
 
 
 def change(company, person, start, end, hours="24", note=""):
@@ -92,53 +90,132 @@ class WeekContractTests(TestCase):
         self.user, self.company = make_company()
         self.anna = make_staff(self.company, "Anna", weekly_hours=40)
         self.luca = make_staff(self.company, "Luca")
-        change(self.company, self.anna, date(2026, 12, 7), date(2026, 12, 31),
-               hours="24", note="part-time temporaneo")
-        # 30 ore nella settimana di lunedi' 7/12
-        for day in (7, 8, 9):
-            make_shift(self.company, self.anna, dt(2026, 12, day, 9),
-                       dt(2026, 12, day, 19))
 
-    def row(self, monday, person):
+    def work(self, person, day, hours, start=9, month=12, year=2026):
+        make_shift(self.company, person, dt(year, month, day, start),
+                   dt(year, month, day, start + hours))
+
+    def grid_row(self, monday, person):
         grid = services.week_grid(self.company, monday)
         return [r for r in grid["rows"] if r["staff"] == person][0]
 
-    def test_variation_replaces_the_base_hours_in_its_weeks(self):
-        row = self.row(date(2026, 12, 7), self.anna)
-        self.assertEqual(row["contract"], Decimal("24"))
-        self.assertEqual(row["change"].note, "part-time temporaneo")
-        self.assertTrue(row["over"])  # 30 > 24
+    def overtime(self, row):
+        return [c["overtime"] for c in row["cells"]]
 
-    def test_after_the_end_the_base_contract_returns(self):
-        row = self.row(date(2027, 1, 4), self.anna)
-        self.assertEqual(row["contract"], Decimal("40"))
-        self.assertIsNone(row["change"])
-        self.assertFalse(row["over"])
-
-    def test_week_uses_the_contract_in_force_on_monday(self):
-        # La variazione finisce il 31/12 (giovedi'): la settimana che inizia
-        # lunedi' 28/12 usa ancora le 24 ore; quella del 4/1 torna a 40.
-        self.assertEqual(self.row(MONDAY, self.anna)["contract"], 24)
-        self.assertEqual(self.row(date(2027, 1, 4), self.anna)["contract"], 40)
-        # E la settimana prima dell'inizio usa le ore di base.
-        self.assertEqual(self.row(date(2026, 11, 30), self.anna)["contract"],
-                         40)
-
-    def test_person_without_contract_hours_stays_without(self):
-        row = self.row(date(2026, 12, 7), self.luca)
-        self.assertIsNone(row["contract"])
-        self.assertFalse(row["over"])
-
-    def test_zero_hours_variation_counts(self):
-        change(self.company, self.luca, date(2026, 12, 7),
-               date(2026, 12, 13), hours="0")
-        make_shift(self.company, self.luca, dt(2026, 12, 7, 9),
-                   dt(2026, 12, 7, 12))
-        row = self.row(date(2026, 12, 7), self.luca)
-        self.assertEqual(row["contract"], 0)
+    def test_variation_sets_the_daily_threshold_of_its_days(self):
+        # 24 ore settimanali su 5 giorni: 4,8 ore al giorno.
+        change(self.company, self.anna, date(2026, 12, 7),
+               date(2026, 12, 31), hours="24", note="temporaneo")
+        for day in (7, 8, 9):
+            self.work(self.anna, day, 10)
+        row = self.grid_row(date(2026, 12, 7), self.anna)
+        self.assertEqual(self.overtime(row)[:3], [Decimal("5.2")] * 3)
+        self.assertEqual(row["overtime"], Decimal("15.6"))
+        self.assertEqual(row["contract"], Decimal("24.0"))
+        self.assertEqual(row["change"].note, "temporaneo")
         self.assertTrue(row["over"])
 
+    def test_after_the_end_the_base_contract_returns(self):
+        change(self.company, self.anna, date(2026, 12, 7),
+               date(2026, 12, 31), hours="24")
+        self.work(self.anna, 4, 8, month=1, year=2027)
+        row = self.grid_row(date(2027, 1, 4), self.anna)
+        self.assertEqual(row["contract"], Decimal("40.0"))
+        self.assertIsNone(row["change"])
+        self.assertEqual(row["overtime"], Decimal("0.0"))  # 8 h = 40/5
+        self.assertFalse(row["over"])
+
+    def test_variation_ending_on_friday_stops_exactly_that_day(self):
+        # Base 20 ore (4 al giorno); fino a venerdi' 30 ore (6 al giorno).
+        person = make_staff(self.company, "Sara", weekly_hours=20)
+        change(self.company, person, date(2026, 12, 14),
+               date(2026, 12, 18), hours="30")
+        self.work(person, 18, 6)  # venerdi': 6 ore, nella soglia
+        self.work(person, 19, 6)  # sabato: soglia 4 -> 2 di straordinario
+        row = self.grid_row(date(2026, 12, 14), person)
+        self.assertEqual(self.overtime(row)[4], Decimal("0.0"))
+        self.assertEqual(self.overtime(row)[5], Decimal("2.0"))
+        self.assertEqual(row["overtime"], Decimal("2.0"))
+
+    def test_an_underworked_day_does_not_compensate_another(self):
+        person = make_staff(self.company, "Sara", weekly_hours=20)
+        self.work(person, 7, 2)  # lunedi': 2 < 4
+        self.work(person, 8, 6)  # martedi': 2 di straordinario
+        row = self.grid_row(date(2026, 12, 7), person)
+        self.assertEqual(self.overtime(row)[:2],
+                         [Decimal("0.0"), Decimal("2.0")])
+        self.assertEqual(row["overtime"], Decimal("2.0"))
+
+    def test_rest_day_hours_are_all_overtime(self):
+        # Riposo la domenica: 6 giorni lavorativi, 20/6 = 3h20 al giorno.
+        person = make_staff(self.company, "Sara", weekly_hours=20,
+                            rest_days="6")
+        self.work(person, 13, 3)  # domenica: tutto straordinario
+        self.work(person, 7, 4)   # lunedi': 4h - 3h20 = 40 minuti
+        row = self.grid_row(date(2026, 12, 7), person)
+        self.assertEqual(self.overtime(row)[6], Decimal("3.0"))
+        self.assertEqual(self.overtime(row)[0], Decimal("0.7"))
+        self.assertEqual(row["contract"], Decimal("20.0"))
+
+    def test_two_rest_days_make_five_working_days(self):
+        person = make_staff(self.company, "Sara", weekly_hours=20,
+                            rest_days="5,6")
+        self.assertEqual(person.working_days, 5)
+        self.assertEqual(person.daily_hours(person.weekly_hours),
+                         Decimal("4.0"))
+        self.work(person, 7, 5)
+        self.assertEqual(
+            self.grid_row(date(2026, 12, 7), person)["overtime"],
+            Decimal("1.0"))
+
+    def test_no_rest_days_means_five_working_days(self):
+        self.assertEqual(self.anna.working_days, 5)
+        self.assertEqual(self.anna.daily_hours(self.anna.weekly_hours),
+                         Decimal("8.0"))
+
+    def test_breaks_are_not_worked_time(self):
+        person = make_staff(self.company, "Sara", weekly_hours=20)
+        make_shift(self.company, person, dt(2026, 12, 7, 9),
+                   dt(2026, 12, 7, 14), break_minutes=60)  # 4 ore nette
+        row = self.grid_row(date(2026, 12, 7), person)
+        self.assertEqual(row["overtime"], Decimal("0.0"))
+
+    def test_night_shift_counts_on_the_day_it_starts(self):
+        person = make_staff(self.company, "Sara", weekly_hours=20)
+        make_shift(self.company, person, dt(2026, 12, 12, 22),
+                   dt(2026, 12, 13, 3))  # sabato notte, 5 ore
+        row = self.grid_row(date(2026, 12, 7), person)
+        self.assertEqual(self.overtime(row)[5], Decimal("1.0"))
+        self.assertEqual(self.overtime(row)[6], Decimal("0.0"))
+
+    def test_person_without_contract_hours_has_no_overtime(self):
+        self.work(self.luca, 7, 12)
+        row = self.grid_row(date(2026, 12, 7), self.luca)
+        self.assertIsNone(row["contract"])
+        self.assertEqual(row["overtime"], Decimal("0.0"))
+        self.assertFalse(row["over"])
+
+    def test_zero_hours_variation_makes_everything_overtime(self):
+        change(self.company, self.luca, date(2026, 12, 7),
+               date(2026, 12, 13), hours="0")
+        self.work(self.luca, 7, 3)
+        row = self.grid_row(date(2026, 12, 7), self.luca)
+        self.assertEqual(row["contract"], Decimal("0.0"))
+        self.assertEqual(row["overtime"], Decimal("3.0"))
+        self.assertTrue(row["over"])
+
+    def test_rounding_thirds_does_not_invent_overtime(self):
+        # 20 ore su 3 giorni lavorativi: 6h40 al giorno, esatte al minuto.
+        person = make_staff(self.company, "Sara", weekly_hours=20,
+                            rest_days="3,4,5,6")
+        make_shift(self.company, person, dt(2026, 12, 7, 9),
+                   dt(2026, 12, 7, 15, 40))
+        row = self.grid_row(date(2026, 12, 7), person)
+        self.assertEqual(row["overtime"], Decimal("0.0"))
+
     def test_staff_changes_current_and_upcoming(self):
+        change(self.company, self.anna, date(2026, 12, 7),
+               date(2026, 12, 31), hours="24")
         later = change(self.company, self.anna, date(2027, 3, 1),
                        date(2027, 3, 31), hours="30")
         past = change(self.company, self.luca, date(2026, 1, 1),
@@ -149,6 +226,42 @@ class WeekContractTests(TestCase):
         self.assertEqual(result[self.anna.pk][1], later)
         self.assertEqual(result[self.luca.pk], (None, None))
         self.assertIsNotNone(past)
+
+
+class RestDaysFormTests(TestCase):
+    def setUp(self):
+        self.user, self.company = make_company()
+        self.client.force_login(self.user)
+
+    def post(self, url, **overrides):
+        data = {"first_name": "Anna", "last_name": "Rossi",
+                "weekly_hours": "20", "is_active": "on"}
+        data.update(overrides)
+        return self.client.post(url, data, follow=True)
+
+    def test_rest_days_are_saved_and_shown_again(self):
+        self.post(reverse("scheduling:staff-add"), rest_days=["6", "5"])
+        person = StaffMember.objects.get()
+        self.assertEqual(person.rest_days, "5,6")
+        self.assertEqual(person.rest_days_label, "Sab, Dom")
+        page = self.client.get(
+            reverse("scheduling:staff-edit", args=[person.pk]))
+        self.assertContains(page, 'id="id_rest_days_5" checked')
+        self.assertNotContains(page, 'id="id_rest_days_0" checked')
+        self.assertContains(self.client.get(reverse("scheduling:staff-list")),
+                            "Sab, Dom")
+
+    def test_no_rest_days_and_invalid_values(self):
+        self.post(reverse("scheduling:staff-add"))
+        self.assertEqual(StaffMember.objects.get().rest_days, "")
+        self.post(reverse("scheduling:staff-add"), first_name="Luca",
+                  rest_days=["9"])
+        self.assertEqual(StaffMember.objects.count(), 1)
+
+    def test_all_seven_days_off_is_rejected(self):
+        self.post(reverse("scheduling:staff-add"),
+                  rest_days=[str(d) for d in range(7)])
+        self.assertFalse(StaffMember.objects.exists())
 
 
 class ContractViewTests(TestCase):
@@ -210,6 +323,21 @@ class ContractViewTests(TestCase):
             reverse("scheduling:week"), {"week": "2026-12-07"})
         self.assertContains(response, "/ 24.0")
         self.assertContains(response, "Variazione dal 07/12/2026")
+
+    def test_week_shows_the_daily_overtime(self):
+        make_shift(self.company, self.anna, dt(2026, 12, 7, 9),
+                   dt(2026, 12, 7, 19))  # 10 h su una soglia di 8
+        response = self.client.get(
+            reverse("scheduling:week"), {"week": "2026-12-07"})
+        self.assertContains(response, "+2.0h")
+        self.assertContains(response, "straord. 2.0")
+
+    def test_contracts_page_shows_the_daily_hours(self):
+        change(self.company, self.anna, date(2027, 1, 1),
+               date(2027, 1, 31), hours="30")
+        response = self.client.get(self.url)
+        self.assertContains(response, "6.0")  # 30 / 5
+        self.assertContains(response, "8.0 al giorno")  # base 40 / 5
 
     def test_isolation_between_companies(self):
         _, other = make_company("b@example.com", "Azienda B")

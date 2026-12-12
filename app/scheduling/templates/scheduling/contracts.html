@@ -5,22 +5,27 @@
     <a href="{{ back_url }}" class="text-decoration-none">&larr; Dipendenti</a>
     <h2 class="my-3">Variazioni ore: {{ person }}</h2>
     <p class="text-muted">
-        Ore di base: <strong>{% if person.weekly_hours is not None %}{{ person.weekly_hours|floatformat:1 }}{% else %}non indicate{% endif %}</strong>
-        (si cambiano da <a href="{% url 'scheduling:staff-edit' person.pk %}">Modifica</a>).
-        Una variazione vale per un periodo; finito il periodo tornano le ore di base.
-        In una settimana contano le ore in vigore il lunedì.
+        Ore di base:
+        <strong>{% if person.weekly_hours is not None %}{{ person.weekly_hours|floatformat:1 }} a settimana
+        ({{ base_daily|floatformat:1 }} al giorno){% else %}non indicate{% endif %}</strong>
+        &middot; riposo: {% if person.rest_days_label %}{{ person.rest_days_label }}{% else %}nessun giorno indicato (5 giorni lavorativi){% endif %}
+        (si cambiano da <a href="{% url 'scheduling:staff-edit' person.pk %}">Modifica</a>).<br>
+        Una variazione vale per un periodo, estremi inclusi: il giorno dopo la fine tornano le ore di base.
+        Le ore al giorno sono le ore settimanali divise per i giorni lavorativi; oltre quella soglia,
+        in ogni giorno, le ore lavorate sono straordinari.
     </p>
 
     <table class="table align-middle">
         <thead class="table-light">
-            <tr><th>Dal</th><th>Al</th><th>Ore</th><th>Nota</th><th></th></tr>
+            <tr><th>Dal</th><th>Al</th><th>Ore sett.</th><th>Ore al giorno</th><th>Nota</th><th></th></tr>
         </thead>
         <tbody>
-            {% for change in changes %}
+            {% for change, daily in changes %}
             <tr>
                 <td>{{ change.start_date|date:"d/m/Y" }}</td>
                 <td>{{ change.end_date|date:"d/m/Y" }}</td>
                 <td>{{ change.weekly_hours|floatformat:1 }}</td>
+                <td>{{ daily|floatformat:1 }}</td>
                 <td>{{ change.note }}</td>
                 <td class="text-end">
                     <form method="post" action="{% url 'scheduling:contract-delete' person.pk change.pk %}"
@@ -31,7 +36,7 @@
                 </td>
             </tr>
             {% empty %}
-            <tr><td colspan="5" class="text-center text-muted py-3">Nessuna variazione.</td></tr>
+            <tr><td colspan="6" class="text-center text-muted py-3">Nessuna variazione.</td></tr>
             {% endfor %}
         </tbody>
     </table>
