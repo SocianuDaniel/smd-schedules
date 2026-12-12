@@ -20,8 +20,6 @@ WEEKDAYS = [
     (4, "Venerdì"), (5, "Sabato"), (6, "Domenica"),
 ]
 WEEKDAY_SHORT = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"]
-# Senza giorni di riposo indicati si ragiona su una settimana di 5 giorni.
-DEFAULT_WORKING_DAYS = 5
 
 
 class Company(models.Model):
@@ -66,24 +64,6 @@ class StaffMember(models.Model):
     last_name = models.CharField("cognome", max_length=100, blank=True)
     email = models.EmailField("email", blank=True)
     job_title = models.CharField("mansione", max_length=100, blank=True)
-    weekly_hours = models.DecimalField(
-        "ore settimanali da contratto",
-        max_digits=4,
-        decimal_places=1,
-        null=True,
-        blank=True,
-        validators=[MinValueValidator(0), MaxValueValidator(80)],
-    )
-    rest_days = models.CharField(
-        "giorni di riposo",
-        max_length=13,
-        blank=True,
-        help_text=(
-            "Le ore giornaliere sono le ore settimanali divise per i giorni "
-            "lavorativi (7 meno i giorni di riposo; se non ne indichi, 5). "
-            "Le ore lavorate in un giorno di riposo sono straordinari."
-        ),
-    )
     is_active = models.BooleanField("attivo", default=True)
 
     class Meta:
@@ -98,35 +78,7 @@ class StaffMember(models.Model):
     def full_name(self):
         return f"{self.first_name} {self.last_name}".strip()
 
-    @property
-    def rest_day_set(self):
-        """Giorni di riposo come numeri (0 = lunedi')."""
-        return {int(day) for day in self.rest_days.split(",") if day != ""}
-
-    @property
-    def rest_days_label(self):
-        return ", ".join(WEEKDAY_SHORT[d] for d in sorted(self.rest_day_set))
-
-    @property
-    def working_days(self):
-        rest = len(self.rest_day_set)
-        return 7 - rest if rest else DEFAULT_WORKING_DAYS
-
-    def daily_minutes(self, weekly_hours):
-        """Minuti di contratto di un giorno lavorativo (None senza ore)."""
-        if weekly_hours is None:
-            return None
-        return round(float(weekly_hours) * 60 / self.working_days)
-
-    def daily_hours(self, weekly_hours):
-        """Ore giornaliere per la visualizzazione (una cifra decimale)."""
-        minutes = self.daily_minutes(weekly_hours)
-        if minutes is None:
-            return None
-        return (Decimal(minutes) / 60).quantize(Decimal("0.1"))
-
     def clean(self):
-        self._validate_rest_days()
         # Il limite del piano conta solo quando si crea o si riattiva.
         if not (self.is_active and self.company_id):
             return
@@ -145,16 +97,6 @@ class StaffMember(models.Model):
                 "Hai raggiunto il limite di %(max)s dipendenti attivi "
                 "del tuo piano.",
                 params={"max": max_staff},
-            )
-
-    def _validate_rest_days(self):
-        days = [d for d in self.rest_days.split(",") if d != ""]
-        valid = all(d in {"0", "1", "2", "3", "4", "5", "6"} for d in days)
-        if not valid or len(set(days)) != len(days):
-            raise ValidationError("Giorni di riposo non validi.")
-        if len(days) > 6:
-            raise ValidationError(
-                "Serve almeno un giorno lavorativo alla settimana."
             )
 
 
@@ -354,65 +296,134 @@ class TemplateSlot(models.Model):
         ]
 
 
-class ContractChange(models.Model):
-    """Variazione temporanea delle ore settimanali di una persona.
+def parse_rest_days(value):
+    """Giorni di riposo da testo ("5,6") a insieme di numeri (0 = lunedi')."""
+    return {int(day) for day in value.split(",") if day != ""}
 
-    Vale dal giorno `start_date` al giorno `end_date` (inclusi); finita la
-    variazione tornano le ore di base della scheda del dipendente. Per una
-    stessa persona i periodi non si possono sovrapporre.
+
+class Contract(models.Model):
+    """Contratto di una persona, oppure variazione temporanea delle sue ore.
+
+    Un contratto ha un inizio e, se a tempo, una fine. Una variazione
+    sostituisce le ore settimanali del contratto per un periodo (inizio e
+    fine obbligatori); finito il periodo tornano quelle del contratto.
+    Per la stessa persona i contratti non si sovrappongono tra loro, e
+    nemmeno le variazioni.
     """
 
+    CONTRACT = "contract"
+    VARIATION = "variation"
+    KINDS = [(CONTRACT, "Contratto"), (VARIATION, "Variazione")]
+
     company = models.ForeignKey(
-        Company, on_delete=models.CASCADE, related_name="contract_changes"
+        Company, on_delete=models.CASCADE, related_name="contracts"
     )
     staff = models.ForeignKey(
-        StaffMember, on_delete=models.CASCADE, related_name="contract_changes"
+        StaffMember, on_delete=models.CASCADE, related_name="contracts"
+    )
+    kind = models.CharField(
+        "tipo", max_length=9, choices=KINDS, default=CONTRACT
     )
     start_date = models.DateField("dal")
-    end_date = models.DateField("al")
+    end_date = models.DateField("al", null=True, blank=True)
     weekly_hours = models.DecimalField(
         "ore settimanali",
         max_digits=4,
         decimal_places=1,
         validators=[MinValueValidator(0), MaxValueValidator(80)],
     )
+    rest_days = models.CharField(
+        "giorni di riposo",
+        max_length=13,
+        blank=True,
+        help_text=(
+            "Le ore lavorate in un giorno di riposo sono straordinari. In "
+            "una variazione, se non indichi giorni valgono quelli del "
+            "contratto."
+        ),
+    )
     note = models.CharField("nota", max_length=200, blank=True)
 
     class Meta:
         ordering = ["start_date", "id"]
-        verbose_name = "variazione contrattuale"
-        verbose_name_plural = "variazioni contrattuali"
+        verbose_name = "contratto"
+        verbose_name_plural = "contratti"
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(end_date__gte=models.F("start_date")),
-                name="contractchange_end_not_before_start",
+                condition=(
+                    models.Q(end_date__isnull=True)
+                    | models.Q(end_date__gte=models.F("start_date"))
+                ),
+                name="contract_end_not_before_start",
             ),
         ]
 
     def __str__(self):
+        end = f"{self.end_date:%d/%m/%Y}" if self.end_date else "senza fine"
         return (
             f"{self.staff}: {self.weekly_hours} h "
-            f"dal {self.start_date:%d/%m/%Y} al {self.end_date:%d/%m/%Y}"
+            f"dal {self.start_date:%d/%m/%Y} al {end}"
+        )
+
+    @property
+    def is_variation(self):
+        return self.kind == self.VARIATION
+
+    @property
+    def rest_day_set(self):
+        return parse_rest_days(self.rest_days)
+
+    @property
+    def rest_days_label(self):
+        return ", ".join(WEEKDAY_SHORT[d] for d in sorted(self.rest_day_set))
+
+    def covers(self, day):
+        return self.start_date <= day and (
+            self.end_date is None or day <= self.end_date
         )
 
     def clean(self):
         super().clean()
         if self.staff_id and self.staff.company_id != self.company_id:
             raise ValidationError("Il dipendente e' di un'altra azienda.")
-        if self.start_date and self.end_date:
-            if self.end_date < self.start_date:
-                raise ValidationError(
-                    "La data di fine non puo' essere prima di quella "
-                    "di inizio."
-                )
-            overlapping = ContractChange.objects.filter(
-                staff_id=self.staff_id,
-                start_date__lte=self.end_date,
-                end_date__gte=self.start_date,
-            ).exclude(pk=self.pk).first()
-            if overlapping:
-                raise ValidationError(
-                    "Si sovrappone a un'altra variazione: dal "
-                    f"{overlapping.start_date:%d/%m/%Y} al "
-                    f"{overlapping.end_date:%d/%m/%Y}."
-                )
+        days = [d for d in self.rest_days.split(",") if d != ""]
+        if (
+            any(d not in {"0", "1", "2", "3", "4", "5", "6"} for d in days)
+            or len(set(days)) != len(days)
+        ):
+            raise ValidationError("Giorni di riposo non validi.")
+        if len(days) > 6:
+            raise ValidationError(
+                "Serve almeno un giorno lavorativo alla settimana."
+            )
+        if not self.start_date:
+            return
+        if self.is_variation and not self.end_date:
+            raise ValidationError(
+                "Una variazione ha bisogno della data di fine."
+            )
+        if self.end_date and self.end_date < self.start_date:
+            raise ValidationError(
+                "La data di fine non puo' essere prima di quella di inizio."
+            )
+        others = Contract.objects.filter(
+            staff_id=self.staff_id, kind=self.kind
+        ).exclude(pk=self.pk)
+        # Un contratto senza fine copre tutti i giorni dopo l'inizio.
+        others = others.filter(
+            models.Q(end_date__isnull=True)
+            | models.Q(end_date__gte=self.start_date)
+        )
+        if self.end_date:
+            others = others.filter(start_date__lte=self.end_date)
+        overlapping = others.first()
+        if overlapping:
+            what = "variazione" if self.is_variation else "contratto"
+            until = (
+                f"al {overlapping.end_date:%d/%m/%Y}"
+                if overlapping.end_date else "senza fine"
+            )
+            raise ValidationError(
+                f"Si sovrappone a un altro {what}: dal "
+                f"{overlapping.start_date:%d/%m/%Y} {until}."
+            )

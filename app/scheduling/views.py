@@ -13,8 +13,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import dayplan, daytemplates, plans, services
-from .forms import ContractChangeForm, ShiftForm, StaffForm
-from .models import ContractChange, StaffMember, WorkShift
+from .forms import ContractForm, ShiftForm, StaffForm
+from .models import Contract, StaffMember, WorkShift
 
 
 def company_required(view):
@@ -315,11 +315,7 @@ def staff_list(request):
     company = request.company
     staff = list(company.staff.all())
     today = timezone.now().astimezone(company.tz).date()
-    for person, current, upcoming in services.staff_changes(
-        company, staff, today
-    ):
-        person.current_change = current
-        person.next_change = upcoming
+    services.staff_contracts(company, staff, today)
     return render(request, "scheduling/staff_list.html", {
         "staff": staff,
         "active_count": sum(1 for person in staff if person.is_active),
@@ -343,34 +339,40 @@ def staff_create(request):
 
 
 @company_required
-def staff_contracts(request, pk):
-    """Variazioni temporanee delle ore settimanali di una persona."""
+def staff_contracts(request, pk, contract_pk=None):
+    """Contratti e variazioni di una persona: elenco, aggiunta e modifica."""
     person = get_object_or_404(StaffMember, pk=pk, company=request.company)
-    form = ContractChangeForm(request.POST or None, staff=person)
+    editing = None
+    if contract_pk is not None:
+        editing = get_object_or_404(
+            Contract, pk=contract_pk, staff=person, company=request.company
+        )
+    form = ContractForm(request.POST or None, instance=editing, staff=person)
     if request.method == "POST" and form.is_valid():
         form.save()
-        messages.success(request, "Variazione aggiunta.")
+        messages.success(
+            request, "Modifiche salvate." if editing else "Aggiunto."
+        )
         return redirect("scheduling:staff-contracts", pk=person.pk)
+    contracts = list(person.contracts.all())
     return render(request, "scheduling/contracts.html", {
         "person": person,
-        "changes": [
-            (change, person.daily_hours(change.weekly_hours))
-            for change in person.contract_changes.all()
-        ],
-        "base_daily": person.daily_hours(person.weekly_hours),
+        "contracts": [c for c in contracts if not c.is_variation],
+        "variations": [c for c in contracts if c.is_variation],
         "form": form,
+        "editing": editing,
         "back_url": reverse("scheduling:staff-list"),
     })
 
 
 @company_required
 @require_POST
-def contract_delete(request, pk, change_pk):
-    change = get_object_or_404(
-        ContractChange, pk=change_pk, staff_id=pk, company=request.company
+def contract_delete(request, pk, contract_pk):
+    contract = get_object_or_404(
+        Contract, pk=contract_pk, staff_id=pk, company=request.company
     )
-    change.delete()
-    messages.success(request, "Variazione eliminata.")
+    contract.delete()
+    messages.success(request, "Eliminato.")
     return redirect("scheduling:staff-contracts", pk=pk)
 
 

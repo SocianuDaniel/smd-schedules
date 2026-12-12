@@ -7,9 +7,7 @@ from django.db.models import Q
 
 from core.models import Location, Owner
 
-from .models import (
-    DAY_START_HOUR, Company, ContractChange, DayOff, WorkShift,
-)
+from .models import DAY_START_HOUR, Company, Contract, DayOff, WorkShift
 
 DAY_NAMES = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"]
 DEFAULT_LOCATION_NAME = "Sede principale"
@@ -125,67 +123,71 @@ def set_day_off(company, person, day, off):
     return None
 
 
-def changes_between(company, first_day, last_day):
-    """Variazioni che toccano il periodo: {id persona: [variazioni]}."""
+def contracts_between(company, first_day, last_day):
+    """Contratti e variazioni che toccano il periodo: {id persona: [..]}."""
     found = {}
-    for change in ContractChange.objects.filter(
-        company=company, start_date__lte=last_day, end_date__gte=first_day
-    ):
-        found.setdefault(change.staff_id, []).append(change)
+    touching = Contract.objects.filter(
+        company=company, start_date__lte=last_day
+    ).filter(Q(end_date__isnull=True) | Q(end_date__gte=first_day))
+    for contract in touching:
+        found.setdefault(contract.staff_id, []).append(contract)
     return found
 
 
-def contract_for_day(person, day, changes):
-    """Ore settimanali di contratto valide nel giorno `day` (o None)."""
-    for change in changes:
-        if change.start_date <= day <= change.end_date:
-            return change.weekly_hours
-    return person.weekly_hours
+def terms_for_day(contracts, day):
+    """Condizioni valide nel giorno: (ore settimanali, riposo, variazione).
 
-
-def day_overtime(person, day, changes, worked_minutes):
-    """(quota di contratto del giorno, minuti di straordinario).
-
-    La soglia del giorno e' quella del contratto in vigore quel giorno:
-    le ore settimanali divise per i giorni lavorativi. In un giorno di
-    riposo la soglia e' zero, quindi tutto cio' che si lavora e'
-    straordinario. Un giorno sotto la soglia non compensa gli altri.
-    Senza ore di contratto non ci sono straordinari.
-
-    La quota serve a mostrare le ore di contratto della settimana: la
-    soglia nei giorni lavorativi e zero nei giorni di riposo; se non ci
-    sono giorni di riposo indicati, un settimo delle ore settimanali.
+    La variazione, se c'e', sostituisce le ore del contratto; i giorni di
+    riposo sono i suoi se li indica, altrimenti quelli del contratto. Senza
+    contratto ne' variazione in vigore: (None, insieme vuoto, None).
     """
-    weekly = contract_for_day(person, day, changes)
-    if weekly is None:
-        return None, 0
-    if day.weekday() in person.rest_day_set:
-        return 0, worked_minutes
-    threshold = person.daily_minutes(weekly)
-    if person.rest_day_set:
-        share = threshold
-    else:
-        share = round(float(weekly) * 60 / 7)
-    return share, max(0, worked_minutes - threshold)
+    base = variation = None
+    for contract in contracts:
+        if contract.covers(day):
+            if contract.is_variation:
+                variation = contract
+            else:
+                base = contract
+    if base is None and variation is None:
+        return None, set(), None
+    if variation is None:
+        return base.weekly_hours, base.rest_day_set, None
+    rest = variation.rest_day_set or (base.rest_day_set if base else set())
+    return variation.weekly_hours, rest, variation
 
 
-def staff_changes(company, staff, today):
-    """Per ogni persona: (persona, variazione in corso, prossima)."""
+def staff_contracts(company, staff, today):
+    """Contratto e variazioni di ogni persona, per la lista dipendenti.
+
+    Per ogni persona imposta: current_contract, next_contract (se non ce
+    n'e' uno in corso), expires_in (giorni alla scadenza, se entro 30),
+    current_variation e next_variation.
+    """
     by_staff = {}
-    for change in ContractChange.objects.filter(
-        company=company, end_date__gte=today
+    for contract in Contract.objects.filter(company=company).filter(
+        Q(end_date__isnull=True) | Q(end_date__gte=today)
     ):
-        by_staff.setdefault(change.staff_id, []).append(change)
-    result = []
+        by_staff.setdefault(contract.staff_id, []).append(contract)
     for person in staff:
-        current = upcoming = None
-        for change in by_staff.get(person.pk, []):  # in ordine di data
-            if change.start_date <= today:
-                current = change
-            elif upcoming is None:
-                upcoming = change
-        result.append((person, current, upcoming))
-    return result
+        person.current_contract = person.next_contract = None
+        person.current_variation = person.next_variation = None
+        person.expires_in = None
+        for contract in by_staff.get(person.pk, []):  # in ordine di data
+            if contract.is_variation:
+                if contract.covers(today):
+                    person.current_variation = contract
+                elif person.next_variation is None:
+                    person.next_variation = contract
+            elif contract.covers(today):
+                person.current_contract = contract
+            elif person.next_contract is None:
+                person.next_contract = contract
+        current = person.current_contract
+        if current and current.end_date:
+            days = (current.end_date - today).days
+            if days <= 30:
+                person.expires_in = days
+    return staff
 
 
 def _hours(minutes):
@@ -206,7 +208,9 @@ def week_grid(company, monday):
     )
     show_location = company.owner.locations.count() > 1
     off = days_off(company, monday, monday + timedelta(days=6))
-    changes = changes_between(company, monday, monday + timedelta(days=6))
+    contracts = contracts_between(
+        company, monday, monday + timedelta(days=6)
+    )
 
     cells = defaultdict(lambda: defaultdict(list))
     hours = defaultdict(Decimal)
@@ -236,34 +240,54 @@ def week_grid(company, monday):
     rows = []
     for person in people:
         total = hours[person.pk]
-        person_changes = changes.get(person.pk, [])
+        person_contracts = contracts.get(person.pk, [])
         grid_cells = []
-        contract_minutes = 0
-        overtime_minutes = 0
+        contract_minutes = 0.0
+        counted_minutes = 0
+        rest_minutes = 0
         has_contract = False
+        uncovered = False
         for day in days:
-            contract, extra = day_overtime(
-                person, day, person_changes, minutes[(person.pk, day)]
-            )
-            if contract is not None:
+            worked = minutes[(person.pk, day)]
+            weekly, rest, _ = terms_for_day(person_contracts, day)
+            is_rest = False
+            if weekly is None:
+                # Senza contratto quel giorno: nessun conteggio, solo avviso.
+                uncovered = uncovered or worked > 0
+            else:
                 has_contract = True
-                contract_minutes += contract
-            overtime_minutes += extra
+                contract_minutes += float(weekly) * 60 / 7
+                is_rest = day.weekday() in rest
+                if is_rest:
+                    rest_minutes += worked
+                else:
+                    counted_minutes += worked
             grid_cells.append({
                 "date": day,
                 "shifts": cells[person.pk][day],
                 "off": (person.pk, day) in off,
-                "overtime": _hours(extra),
+                "rest": is_rest,
+                "rest_worked": _hours(worked if is_rest else 0),
+                "no_contract": weekly is None and worked > 0,
             })
+        # Straordinario: il totale della settimana oltre le ore di contratto
+        # (un giorno lungo e uno corto si compensano) e, per intero, quello
+        # lavorato nei giorni di riposo.
+        overtime = rest_minutes + max(
+            0, counted_minutes - round(contract_minutes)
+        )
+        variation = next((c for c in person_contracts if c.is_variation), None)
         rows.append({
             "staff": person,
             "cells": grid_cells,
             "hours": total,
-            "contract": _hours(contract_minutes) if has_contract else None,
-            "overtime": _hours(overtime_minutes),
-            # Prima variazione che tocca la settimana (per l'asterisco).
-            "change": person_changes[0] if person_changes else None,
-            "over": overtime_minutes > 0,
+            "contract": (
+                _hours(round(contract_minutes)) if has_contract else None
+            ),
+            "overtime": _hours(overtime),
+            "change": variation,
+            "over": overtime > 0,
+            "no_contract": uncovered,
         })
 
     return {

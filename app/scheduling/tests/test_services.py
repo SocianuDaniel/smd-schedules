@@ -68,6 +68,7 @@ class WeekTests(TestCase):
         _, company = make_company()
         mario = make_staff(company, weekly_hours=Decimal("4"))
         make_shift(company, mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17))
+        # 8 ore su 4 di contratto: 4 ore di straordinario nella settimana.
         row = services.week_grid(company, date(2026, 12, 7))["rows"][0]
         self.assertTrue(row["over"])
 

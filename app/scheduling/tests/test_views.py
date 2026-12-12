@@ -213,7 +213,7 @@ class StaffViewTests(TestCase):
     def test_create_staff(self):
         response = self.client.post(reverse("scheduling:staff-add"), {
             "first_name": "Giulia", "last_name": "Verdi",
-            "weekly_hours": "30", "is_active": "on",
+            "is_active": "on",
         })
         self.assertRedirects(
             response, reverse("scheduling:staff-list"),

@@ -26,7 +26,11 @@ urlpatterns = [
         name="staff-contracts",
     ),
     path(
-        "staff/<int:pk>/contracts/<int:change_pk>/delete/",
+        "staff/<int:pk>/contracts/<int:contract_pk>/edit/",
+        views.staff_contracts, name="contract-edit",
+    ),
+    path(
+        "staff/<int:pk>/contracts/<int:contract_pk>/delete/",
         views.contract_delete, name="contract-delete",
     ),
 ]
