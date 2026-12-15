@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import dayplan, daytemplates, plans, services
+from . import access, dayplan, daytemplates, plans, services
 from .forms import ContractForm, ShiftForm, StaffForm
 from .models import Contract, StaffMember, WorkShift
 
@@ -31,6 +31,27 @@ def company_required(view):
             messages.error(request, "Questo account non gestisce un'azienda.")
             return redirect("home:home")
         request.company = company
+        return view(request, *args, **kwargs)
+    return wrapper
+
+
+def staff_required(view):
+    """Area del dipendente: serve un account collegato a una scheda attiva.
+
+    `request.staff` e' la sua scheda e `request.company` la sua azienda:
+    le viste mostrano solo i dati di quella persona.
+    """
+    @wraps(view)
+    @login_required
+    def wrapper(request, *args, **kwargs):
+        person = StaffMember.objects.filter(
+            user=request.user, is_active=True
+        ).select_related("company").first()
+        if person is None:
+            messages.error(request, "Questo account non e' un dipendente.")
+            return redirect("home:home")
+        request.staff = person
+        request.company = person.company
         return view(request, *args, **kwargs)
     return wrapper
 
@@ -313,7 +334,7 @@ def template_delete(request):
 @company_required
 def staff_list(request):
     company = request.company
-    staff = list(company.staff.all())
+    staff = list(company.staff.select_related("user"))
     today = timezone.now().astimezone(company.tz).date()
     services.staff_contracts(company, staff, today)
     return render(request, "scheduling/staff_list.html", {
@@ -390,4 +411,41 @@ def staff_edit(request, pk):
         "form": form,
         "title": f"Modifica {person}",
         "back_url": reverse("scheduling:staff-list"),
+    })
+
+
+@company_required
+@require_POST
+def staff_invite(request, pk):
+    person = get_object_or_404(StaffMember, pk=pk, company=request.company)
+    try:
+        access.invite(request, person)
+    except access.InviteError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"Invito inviato a {person.email}.")
+    return redirect("scheduling:staff-list")
+
+
+@staff_required
+def me(request):
+    """I miei orari: la settimana della persona che ha fatto l'accesso."""
+    today = timezone.localdate(timezone=request.company.tz)
+    monday = services.parse_week(request.GET.get("week"), today)
+    grid = services.week_grid(request.company, monday)
+    row = next(r for r in grid["rows"] if r["staff"].pk == request.staff.pk)
+    return render(request, "scheduling/me.html", {
+        "person": request.staff,
+        "company": request.company,
+        "monday": monday,
+        "today": today,
+        "row": row,
+        "cells": [
+            dict(cell, name=day["name"])
+            for cell, day in zip(row["cells"], grid["days"])
+        ],
+        "last_day": grid["days"][-1]["date"],
+        "prev_week": monday - timedelta(days=7),
+        "next_week": monday + timedelta(days=7),
+        "this_week": services.monday_of(today),
     })

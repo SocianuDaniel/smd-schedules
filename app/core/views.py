@@ -48,6 +48,8 @@ class MyBaseDashboard(MyBaseClass, TemplateView):
         owner = models.Owner.objects.filter(user=request.user).first()
         if owner:
             return super().dispatch(request, *args, **kwargs)
+        if hasattr(request.user, 'staff_profile'):
+            return redirect(reverse_lazy('scheduling:me'))
         logout(request)
         return redirect(reverse_lazy('home:home'))
 

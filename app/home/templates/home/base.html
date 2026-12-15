@@ -55,7 +55,7 @@
       <ul class="navbar-nav mr-auto">
           {% if user.is_authenticated %}
           <li class="nav-item">
-            {% include 'dash/menu/owner_menu.html' %}
+            {% if user.staff_profile %}{% include 'dash/menu/staff_menu.html' %}{% else %}{% include 'dash/menu/owner_menu.html' %}{% endif %}
         </li>
 
               {% else %}

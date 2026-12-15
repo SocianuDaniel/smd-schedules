@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="it">
+<body style="font-family: Arial, sans-serif; background:#f4f4f4; padding:20px;">
+  <div style="max-width:560px; margin:auto; background:#fff; border-radius:8px; padding:32px;">
+    <h2 style="margin-top:0; color:#333;">Ciao {{ person.first_name }},</h2>
+    <p style="color:#555; line-height:1.6;">
+      {{ company.name }} ti ha invitato a vedere i tuoi orari online:
+      turni, giorni di riposo e, a breve, richieste di permessi e ferie.
+    </p>
+    <p style="margin:28px 0;">
+      <a href="{{ link }}" style="background:#0d6efd; color:#fff; padding:12px 22px; border-radius:6px; text-decoration:none;">
+        Scegli la password e accedi
+      </a>
+    </p>
+    <p style="color:#777; font-size:14px;">
+      Il link vale per pochi giorni. Se scade, chiedi un nuovo invito al tuo responsabile.
+      Se non te lo aspettavi, ignora questa email.
+    </p>
+  </div>
+</body>
+</html>

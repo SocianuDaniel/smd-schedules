@@ -100,6 +100,15 @@ class MyLoginView(LoginView):
     template_name = 'registration/login.html'
     form_class = core.forms.MyLoginForm
 
+    def get_success_url(self):
+        # I dipendenti non hanno l'area del titolare: vanno ai propri orari.
+        url = self.get_redirect_url()
+        if url:
+            return url
+        if hasattr(self.request.user, 'staff_profile'):
+            return reverse_lazy('scheduling:me')
+        return super().get_success_url()
+
 
 class MyPasswordChangeView(PasswordChangeView):
     template_name = 'core/base/form.html'

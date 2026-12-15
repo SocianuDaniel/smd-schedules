@@ -2,6 +2,7 @@ from datetime import timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
@@ -55,7 +56,7 @@ class Company(models.Model):
 
 
 class StaffMember(models.Model):
-    """Persona che lavora per l'azienda. Non serve un account."""
+    """Persona che lavora per l'azienda. L'account e' facoltativo."""
 
     company = models.ForeignKey(
         Company, on_delete=models.CASCADE, related_name="staff"
@@ -65,6 +66,15 @@ class StaffMember(models.Model):
     email = models.EmailField("email", blank=True)
     job_title = models.CharField("mansione", max_length=100, blank=True)
     is_active = models.BooleanField("attivo", default=True)
+    # Accesso alla propria area: creato dal titolare con l'invito.
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="staff_profile",
+    )
+    invited_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["first_name", "last_name", "id"]

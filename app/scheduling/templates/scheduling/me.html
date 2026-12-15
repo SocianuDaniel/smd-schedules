@@ -1,0 +1,49 @@
+{% extends "home/base.html" %}
+{% block title %}I miei orari{% endblock title %}
+{% block content %}
+<div class="container py-4">
+    <h2 class="mb-0">Ciao {{ person.first_name }}</h2>
+    <div class="text-muted mb-3">{{ company.name }}</div>
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <a class="btn btn-outline-secondary btn-sm" href="?week={{ prev_week|date:'Y-m-d' }}">&larr; Settimana prima</a>
+        <strong>
+            {{ monday|date:"d/m" }} – {{ last_day|date:"d/m/Y" }}
+            {% if monday == this_week %}<span class="badge bg-primary">questa settimana</span>{% else %}
+            <a class="small ms-2" href="{% url 'scheduling:me' %}">oggi</a>{% endif %}
+        </strong>
+        <a class="btn btn-outline-secondary btn-sm" href="?week={{ next_week|date:'Y-m-d' }}">Settimana dopo &rarr;</a>
+    </div>
+
+    <ul class="list-group mb-3">
+        {% for cell in cells %}
+        <li class="list-group-item d-flex justify-content-between align-items-start{% if cell.date == today %} border-primary{% endif %}">
+            <div>
+                <strong>{{ cell.name }} {{ cell.date|date:"d/m" }}</strong>
+                {% if cell.date == today %}<span class="badge bg-primary ms-1">oggi</span>{% endif %}
+            </div>
+            <div class="text-end">
+                {% for shift in cell.shifts %}
+                    <div>
+                        {{ shift.label }}
+                        <small class="text-muted">
+                            {% if shift.job_title %}{{ shift.job_title }}{% endif %}
+                            {% if shift.location %} · {{ shift.location }}{% endif %}
+                        </small>
+                    </div>
+                {% empty %}
+                    {% if cell.off %}<span class="badge bg-secondary">off</span>
+                    {% elif cell.rest %}<span class="badge bg-light text-dark border">riposo</span>
+                    {% else %}<span class="text-muted">—</span>{% endif %}
+                {% endfor %}
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+
+    <div class="text-muted">
+        Ore in programma: <strong>{{ row.hours|floatformat:1 }}</strong>
+        {% if row.contract %} su {{ row.contract|floatformat:1 }} di contratto{% endif %}
+    </div>
+</div>
+{% endblock content %}

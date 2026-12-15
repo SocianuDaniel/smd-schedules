@@ -18,7 +18,9 @@ urlpatterns = [
     path("shift/<int:pk>/delete/", views.shift_delete, name="shift-delete"),
     path("off/", views.day_off, name="day-off"),
     path("copy-week/", views.copy_week, name="copy-week"),
+    path("me/", views.me, name="me"),
     path("staff/", views.staff_list, name="staff-list"),
+    path("staff/<int:pk>/invite/", views.staff_invite, name="staff-invite"),
     path("staff/add/", views.staff_create, name="staff-add"),
     path("staff/<int:pk>/edit/", views.staff_edit, name="staff-edit"),
     path(
