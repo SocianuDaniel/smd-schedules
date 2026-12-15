@@ -106,6 +106,13 @@ def staff_off_on(company, day):
 def set_day_off(company, person, day, off):
     """Mette o toglie l'off. Restituisce un messaggio d'errore o None."""
     if not off:
+        if DayOff.objects.filter(
+            staff=person, date=day, request__isnull=False
+        ).exists():
+            return (
+                f"Il {day:%d/%m/%Y} di {person} e' un'assenza approvata: "
+                "per toglierla annulla la richiesta dalle Richieste."
+            )
         DayOff.objects.filter(staff=person, date=day).delete()
         return None
     if not person.is_active:
@@ -274,6 +281,7 @@ def week_grid(company, monday):
                 "date": day,
                 "shifts": cells[person.pk][day],
                 "off": (person.pk, day) in off,
+                "off_locked": (person.pk, day) in off_kinds,
                 "off_label": OFF_LABELS.get(
                     off_kinds.get((person.pk, day)), "OFF"
                 ),

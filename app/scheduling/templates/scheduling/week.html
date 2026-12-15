@@ -107,6 +107,9 @@
                         {% endfor %}
                         {% if cell.off %}
                             <span class="off-badge">{{ cell.off_label }}</span>
+{% if cell.off_locked %}
+                                <a href="{% url 'scheduling:requests' %}?status=approved" class="off-btn no-print" title="Assenza approvata: si toglie annullando la richiesta">richiesta</a>
+                            {% else %}
                             <form method="post" action="{% url 'scheduling:day-off' %}" class="d-inline no-print">
                                 {% csrf_token %}
                                 <input type="hidden" name="staff" value="{{ row.staff.pk }}">
@@ -115,6 +118,7 @@
                                 <input type="hidden" name="action" value="clear">
                                 <button type="submit" class="btn btn-link btn-sm p-0 off-btn" title="Togli l'off">togli</button>
                             </form>
+                            {% endif %}
                         {% elif row.staff.is_active %}
                             <a class="add-link" href="{% url 'scheduling:shift-add' %}?staff={{ row.staff.pk }}&amp;date={{ cell.date|date:'Y-m-d' }}">+ turno</a>
                             {% if not cell.shifts %}

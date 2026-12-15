@@ -536,3 +536,51 @@ class ShiftsOnApprovalTests(TestCase):
             end_at=dt(2026, 12, 22, 12))
         dash = self.client.get(reverse("smd-dash:dash"))
         self.assertNotContains(dash, "Estraneo")
+
+
+class ApprovedOffIsLockedTests(TestCase):
+    def setUp(self):
+        self.owner, self.company = make_company()
+        self.anna = make_staff(self.company, "Anna", weekly_hours=20)
+        self.client.force_login(self.owner)
+
+    def approved_off(self):
+        item = make_request(self.company, self.anna, Req.OFF,
+                            start=D(2026, 12, 22))
+        leave.approve(item)
+        return item
+
+    def clear(self, day="2026-12-22"):
+        return self.client.post(reverse("scheduling:day-off"), {
+            "staff": self.anna.pk, "date": day, "week": "2026-12-21",
+            "action": "clear"}, follow=True)
+
+    def test_no_togli_button_for_approved_requests(self):
+        self.approved_off()
+        manual = DayOff.objects.create(
+            company=self.company, staff=self.anna, date=D(2026, 12, 23))
+        page = self.client.get(reverse("scheduling:week"),
+                               {"week": "2026-12-21"})
+        cells = page.context["grid"]["rows"][0]["cells"]
+        self.assertTrue(cells[1]["off_locked"])
+        self.assertFalse(cells[2]["off_locked"])
+        self.assertContains(page, "annullando la richiesta")
+        self.assertContains(page, 'title="Togli l\'off"', count=1)
+        self.assertIsNotNone(manual)
+
+    def test_server_refuses_to_clear_it(self):
+        self.approved_off()
+        response = self.clear()
+        self.assertContains(response, "assenza approvata")
+        self.assertEqual(DayOff.objects.count(), 1)
+
+    def test_manual_off_can_still_be_cleared(self):
+        DayOff.objects.create(
+            company=self.company, staff=self.anna, date=D(2026, 12, 23))
+        self.clear("2026-12-23")
+        self.assertFalse(DayOff.objects.exists())
+
+    def test_cancelling_the_request_frees_the_day(self):
+        item = self.approved_off()
+        leave.cancel(item)
+        self.assertFalse(DayOff.objects.exists())
