@@ -338,3 +338,81 @@ def copy_week(company, source_monday):
         else:
             copied += 1
     return copied, skipped
+
+
+def dashboard(company, monday, now):
+    """Numeri riassuntivi della settimana per la dashboard del titolare."""
+    tz = company.tz
+    today = business_day(now, tz)
+    grid = week_grid(company, monday)
+    rows = grid["rows"]
+
+    staff = list(company.staff.filter(is_active=True))
+    staff_contracts(company, staff, today)
+
+    start = day_bounds(monday, tz)[0]
+    end = day_bounds(monday + timedelta(days=7), tz)[0]
+    week_shifts = list(
+        company.shifts.filter(start_at__gte=start, start_at__lt=end)
+    )
+
+    places = {}
+    for location in company.owner.locations.order_by("name"):
+        places[location.pk] = {
+            "location": location, "shifts": 0, "hours": Decimal(0),
+            "people": set(),
+        }
+    for shift in week_shifts:
+        place = places.get(shift.location_id)
+        if place is None:
+            continue
+        place["shifts"] += 1
+        place["hours"] += shift.net_hours
+        place["people"].add(shift.staff_id)
+    locations = []
+    for place in places.values():
+        place["people"] = len(place["people"])
+        locations.append(place)
+
+    today_start, today_end = day_bounds(today, tz)
+    working_today = {
+        shift.staff_id for shift in week_shifts
+        if today_start <= shift.start_at < today_end
+    }
+    in_week = monday <= today <= monday + timedelta(days=6)
+
+    overtime_rows = sorted(
+        (row for row in rows if row["over"]),
+        key=lambda row: row["overtime"], reverse=True,
+    )
+    return {
+        "locations": locations,
+        "location_count": len(locations),
+        "staff_count": len(staff),
+        "total_hours": grid["total_hours"],
+        "contract_hours": sum(
+            (row["contract"] for row in rows if row["contract"]), Decimal(0)
+        ),
+        "overtime_hours": sum(
+            (row["overtime"] for row in rows), Decimal(0)
+        ),
+        "shift_count": len(week_shifts),
+        "scheduled_people": len({s.staff_id for s in week_shifts}),
+        "days_off": len(days_off(
+            company, monday, monday + timedelta(days=6)
+        )),
+        "overtime_rows": overtime_rows,
+        "no_contract": [p for p in staff if p.current_contract is None
+                        and p.current_variation is None],
+        "expiring": sorted(
+            (p for p in staff if p.expires_in is not None),
+            key=lambda p: p.expires_in,
+        ),
+        "uncovered": [r["staff"] for r in rows if r["no_contract"]],
+        "unscheduled": (
+            [p for p in staff if p.pk not in {
+                s.staff_id for s in week_shifts}]
+        ),
+        "working_today": len(working_today) if in_week else None,
+        "today": today,
+    }

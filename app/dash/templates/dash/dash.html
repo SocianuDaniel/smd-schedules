@@ -1,33 +1,132 @@
 {% extends "home/base.html" %}
- {% load static django_bootstrap5 %}
-{% block title %}{{title}}{% endblock title %}
+{% block title %}Dashboard{% endblock title %}
 {% block extra_style %}
-    <style>
-        .col-dash{
-            min-height: 400px;
-            background-color: rgb(78, 88, 117);
-            color: navajowhite;
-        }
-        @media screen and (max-width: 500px) {
-            .profile-image {
-                max-width: 100%;
-            }
-        }
-    </style>
+<style>
+    .stat { border-left: 4px solid #0d6efd; }
+    .stat .num { font-size: 1.9rem; font-weight: 600; line-height: 1.1; }
+    .stat.warn { border-left-color: #dc3545; }
+    .stat.ok { border-left-color: #198754; }
+</style>
 {% endblock %}
-
 {% block content %}
-<div class="row ">
-    <div class="col-md-4 col-lù-3 col-dash">
-        <h3 class="display-3 text-center py-3">Profilo</h3>
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+        <div>
+            <h2 class="mb-0">{{ company.name }}</h2>
+            <div class="text-muted">Piano {{ plan_label }}</div>
+        </div>
+        <div class="d-flex gap-2">
+            <a class="btn btn-primary" href="{% url 'scheduling:week' %}?week={{ monday|date:'Y-m-d' }}">Turni</a>
+            <a class="btn btn-outline-primary" href="{% url 'scheduling:staff-list' %}">Dipendenti</a>
+        </div>
+    </div>
 
-        {{owner.user.completion_percentage}}
+    <div class="d-flex justify-content-between align-items-center my-3">
+        <a class="btn btn-outline-secondary btn-sm" href="?week={{ prev_week|date:'Y-m-d' }}">&larr; Settimana prima</a>
+        <strong>
+            {{ monday|date:"d/m" }} – {{ sunday|date:"d/m/Y" }}
+            {% if monday == this_week %}<span class="badge bg-primary">questa settimana</span>
+            {% else %}<a class="small ms-2" href="{% url 'smd-dash:dash' %}">oggi</a>{% endif %}
+        </strong>
+        <a class="btn btn-outline-secondary btn-sm" href="?week={{ next_week|date:'Y-m-d' }}">Settimana dopo &rarr;</a>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="card stat h-100"><div class="card-body">
+                <div class="text-muted small">Dipendenti attivi</div>
+                <div class="num">{{ stats.staff_count }}{% if max_staff %}<small class="text-muted fs-6"> / {{ max_staff }}</small>{% endif %}</div>
+                <div class="small text-muted">{{ stats.scheduled_people }} con turni questa settimana</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card stat h-100"><div class="card-body">
+                <div class="text-muted small">Sedi</div>
+                <div class="num">{{ stats.location_count }}</div>
+                {% if stats.working_today is not None %}
+                <div class="small text-muted">{{ stats.working_today }} in turno oggi</div>
+                {% endif %}
+            </div></div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card stat h-100"><div class="card-body">
+                <div class="text-muted small">Ore in programma</div>
+                <div class="num">{{ stats.total_hours|floatformat:1 }}</div>
+                <div class="small text-muted">su {{ stats.contract_hours|floatformat:1 }} di contratto · {{ stats.shift_count }} turni</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card stat h-100 {% if stats.overtime_hours %}warn{% else %}ok{% endif %}"><div class="card-body">
+                <div class="text-muted small">Straordinario</div>
+                <div class="num">{{ stats.overtime_hours|floatformat:1 }}</div>
+                <div class="small text-muted">{{ stats.overtime_rows|length }} person{{ stats.overtime_rows|length|pluralize:"a,e" }} · {{ stats.days_off }} giorni di off</div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <h5>Sedi</h5>
+            <table class="table table-sm align-middle">
+                <thead class="table-light"><tr><th>Sede</th><th class="text-end">Persone</th><th class="text-end">Turni</th><th class="text-end">Ore</th></tr></thead>
+                <tbody>
+                {% for place in stats.locations %}
+                    <tr>
+                        <td>{{ place.location.name }}{% if place.location.city %} <small class="text-muted">{{ place.location.city }}</small>{% endif %}</td>
+                        <td class="text-end">{{ place.people }}</td>
+                        <td class="text-end">{{ place.shifts }}</td>
+                        <td class="text-end">{{ place.hours|floatformat:1 }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="4" class="text-muted text-center py-3">Nessuna sede.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+
+            <h5 class="mt-4">Straordinario della settimana</h5>
+            <table class="table table-sm align-middle">
+                <thead class="table-light"><tr><th>Dipendente</th><th class="text-end">Ore</th><th class="text-end">Contratto</th><th class="text-end">Straord.</th></tr></thead>
+                <tbody>
+                {% for row in stats.overtime_rows %}
+                    <tr>
+                        <td>{{ row.staff }}</td>
+                        <td class="text-end">{{ row.hours|floatformat:1 }}</td>
+                        <td class="text-end">{% if row.contract %}{{ row.contract|floatformat:1 }}{% else %}—{% endif %}</td>
+                        <td class="text-end text-danger fw-semibold">{{ row.overtime|floatformat:1 }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="4" class="text-muted text-center py-3">Nessuno straordinario.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="col-lg-5">
+            <h5>Da controllare</h5>
+            <ul class="list-group">
+                {% for person in stats.no_contract %}
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>{{ person }} <small class="text-muted">senza contratto in vigore</small></span>
+                    <a href="{% url 'scheduling:staff-contracts' person.pk %}">Contratti</a>
+                </li>
+                {% endfor %}
+                {% for person in stats.expiring %}
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>{{ person }} <small class="text-muted">contratto in scadenza tra {{ person.expires_in }} giorn{{ person.expires_in|pluralize:"o,i" }}</small></span>
+                    <a href="{% url 'scheduling:staff-contracts' person.pk %}">Contratti</a>
+                </li>
+                {% endfor %}
+                {% for person in stats.uncovered %}
+                <li class="list-group-item"><span>{{ person }} <small class="text-muted">ha turni in giorni senza contratto</small></span></li>
+                {% endfor %}
+                {% for person in stats.unscheduled %}
+                <li class="list-group-item"><span>{{ person }} <small class="text-muted">nessun turno questa settimana</small></span></li>
+                {% endfor %}
+                {% if not stats.no_contract and not stats.expiring and not stats.uncovered and not stats.unscheduled %}
+                <li class="list-group-item text-muted">Tutto in ordine.</li>
+                {% endif %}
+            </ul>
+        </div>
     </div>
 </div>
-
-
-
-
-
-
 {% endblock content %}

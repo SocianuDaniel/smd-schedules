@@ -17,6 +17,11 @@ from django.http import HttpResponseBadRequest, HttpResponseRedirect
 from django.utils.http import   urlsafe_base64_encode
 from core.views import MyUpdateClass, MyDetailView, MyBaseDashboard
 import core
+from datetime import timedelta
+
+from django.utils import timezone
+from scheduling import plans as scheduling_plans
+from scheduling import services as scheduling_services
 from .apps import DashConfig as app
 
 
@@ -30,6 +35,23 @@ class Dashboard(MyBaseDashboard):
         context = super().get_context_data(**kwargs)
         owner = get_object_or_404(core.models.Owner, user=self.request.user)
         context['owner'] = owner
+        company = scheduling_services.get_or_create_company(
+            self.request.user)
+        now = timezone.now()
+        today = scheduling_services.business_day(now, company.tz)
+        monday = scheduling_services.parse_week(
+            self.request.GET.get('week'), today)
+        context.update({
+            'company': company,
+            'monday': monday,
+            'sunday': monday + timedelta(days=6),
+            'prev_week': monday - timedelta(days=7),
+            'next_week': monday + timedelta(days=7),
+            'this_week': scheduling_services.monday_of(today),
+            'stats': scheduling_services.dashboard(company, monday, now),
+            'max_staff': scheduling_plans.limit(company, 'max_staff'),
+            'plan_label': scheduling_plans.PLANS[company.plan]['label'],
+        })
         return context
 # @login_required
 # def dashboard(request):
