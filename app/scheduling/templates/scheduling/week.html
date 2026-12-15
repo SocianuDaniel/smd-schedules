@@ -99,7 +99,7 @@
                             </a>
                         {% endfor %}
                         {% if cell.off %}
-                            <span class="off-badge">OFF</span>
+                            <span class="off-badge">{{ cell.off_label }}</span>
                             <form method="post" action="{% url 'scheduling:day-off' %}" class="d-inline no-print">
                                 {% csrf_token %}
                                 <input type="hidden" name="staff" value="{{ row.staff.pk }}">

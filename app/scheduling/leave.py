@@ -1,0 +1,171 @@
+"""Richieste di assenza: saldi, approvazione, giorni di off collegati."""
+from datetime import date, timedelta
+from decimal import Decimal
+
+from django.db import transaction
+from django.utils import timezone
+
+from . import services
+from .models import DayOff, LeaveBalance, TimeOffRequest, WorkShift
+
+OFF_KINDS = (
+    TimeOffRequest.OFF, TimeOffRequest.VACATION, TimeOffRequest.SICK,
+)
+
+
+def days_of(request):
+    day = request.start_date
+    while day <= request.end_date:
+        yield day
+        day += timedelta(days=1)
+
+
+def _working_days(person, first, last):
+    """Giorni tra due date (inclusi) che non sono giorni di riposo."""
+    contracts = services.contracts_between(
+        person.company, first, last
+    ).get(person.pk, [])
+    total = 0
+    day = first
+    while day <= last:
+        _, rest, _ = services.terms_for_day(contracts, day)
+        if day.weekday() not in rest:
+            total += 1
+        day += timedelta(days=1)
+    return total
+
+
+def usage(person, year, statuses=(TimeOffRequest.APPROVED,)):
+    """(giorni di ferie, ore di permesso) usati nell'anno."""
+    first, last = date(year, 1, 1), date(year, 12, 31)
+    requests = TimeOffRequest.objects.filter(
+        staff=person, status__in=statuses,
+        kind__in=(TimeOffRequest.VACATION, TimeOffRequest.PERMISSION),
+        start_date__lte=last, end_date__gte=first,
+    )
+    vacation = Decimal(0)
+    hours = Decimal(0)
+    for item in requests:
+        if item.kind == TimeOffRequest.PERMISSION:
+            hours += item.hours or 0
+        else:
+            vacation += _working_days(
+                person, max(item.start_date, first), min(item.end_date, last)
+            )
+    return vacation, hours
+
+
+def balance(person, year):
+    """Totali, usati (approvati), in attesa e rimasti per l'anno."""
+    saved = LeaveBalance.objects.filter(staff=person, year=year).first()
+    vacation_total = saved.vacation_days if saved else Decimal(0)
+    hours_total = saved.permission_hours if saved else Decimal(0)
+    vac_used, hours_used = usage(person, year)
+    vac_wait, hours_wait = usage(
+        person, year, statuses=(TimeOffRequest.PENDING,)
+    )
+    return {
+        "year": year,
+        "set": saved is not None,
+        "vacation_total": vacation_total,
+        "vacation_used": vac_used,
+        "vacation_pending": vac_wait,
+        "vacation_left": vacation_total - vac_used,
+        "hours_total": hours_total,
+        "hours_used": hours_used,
+        "hours_pending": hours_wait,
+        "hours_left": hours_total - hours_used,
+    }
+
+
+def shifts_in_conflict(request):
+    """Turni gia' pianificati nei giorni di un'assenza che toglie il lavoro."""
+    if request.kind not in OFF_KINDS:
+        return WorkShift.objects.none()
+    company = request.company
+    start = services.day_bounds(request.start_date, company.tz)[0]
+    end = services.day_bounds(
+        request.end_date + timedelta(days=1), company.tz
+    )[0]
+    return WorkShift.objects.filter(
+        staff=request.staff, start_at__gte=start, start_at__lt=end
+    )
+
+
+def warnings(request):
+    """Avvisi per il titolare prima o dopo l'approvazione."""
+    found = []
+    count = shifts_in_conflict(request).count()
+    if count:
+        found.append(
+            f"{request.staff} ha {count} turn{'o' if count == 1 else 'i'} "
+            "in questi giorni: va riassegnato."
+        )
+    if request.kind in (TimeOffRequest.VACATION, TimeOffRequest.PERMISSION):
+        year = request.start_date.year
+        info = balance(request.staff, year)
+        if request.kind == TimeOffRequest.VACATION:
+            need = Decimal(_working_days(
+                request.staff, request.start_date, request.end_date
+            ))
+            if need > info["vacation_left"]:
+                found.append(
+                    f"Ferie: richiesti {need:g} giorni, ne restano "
+                    f"{info['vacation_left']:g}."
+                )
+        elif (request.hours or 0) > info["hours_left"]:
+            found.append(
+                f"Permessi: richieste {request.hours:g} ore, ne restano "
+                f"{info['hours_left']:g}."
+            )
+    return found
+
+
+@transaction.atomic
+def approve(request, note=""):
+    """Approva e mette in off i giorni. Restituisce gli avvisi."""
+    if request.status != TimeOffRequest.PENDING:
+        return None
+    found = warnings(request)
+    request.status = TimeOffRequest.APPROVED
+    request.decision_note = note
+    request.decided_at = timezone.now()
+    request.save()
+    if request.kind in OFF_KINDS:
+        for day in days_of(request):
+            DayOff.objects.get_or_create(
+                company=request.company, staff=request.staff, date=day,
+                defaults={"request": request},
+            )
+    return found
+
+
+@transaction.atomic
+def reject(request, note=""):
+    if request.status != TimeOffRequest.PENDING:
+        return False
+    request.status = TimeOffRequest.REJECTED
+    request.decision_note = note
+    request.decided_at = timezone.now()
+    request.save()
+    return True
+
+
+@transaction.atomic
+def cancel(request, note=""):
+    """Annulla una richiesta in attesa o gia' approvata (toglie gli off)."""
+    if not request.is_open:
+        return False
+    request.days_off.all().delete()
+    request.status = TimeOffRequest.CANCELLED
+    if note:
+        request.decision_note = note
+    request.decided_at = timezone.now()
+    request.save()
+    return True
+
+
+def pending_count(company):
+    return company.time_off_requests.filter(
+        status=TimeOffRequest.PENDING
+    ).count()

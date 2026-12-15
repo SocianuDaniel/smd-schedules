@@ -11,6 +11,7 @@ from .models import DAY_START_HOUR, Company, Contract, DayOff, WorkShift
 
 DAY_NAMES = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"]
 DEFAULT_LOCATION_NAME = "Sede principale"
+OFF_LABELS = {"vacation": "FERIE", "sick": "MALATTIA", "off": "OFF"}
 
 
 def get_or_create_company(user):
@@ -208,6 +209,13 @@ def week_grid(company, monday):
     )
     show_location = company.owner.locations.count() > 1
     off = days_off(company, monday, monday + timedelta(days=6))
+    off_kinds = {
+        (staff_id, day): kind for staff_id, day, kind in
+        DayOff.objects.filter(
+            company=company, request__isnull=False,
+            date__gte=monday, date__lte=monday + timedelta(days=6),
+        ).values_list("staff_id", "date", "request__kind")
+    }
     contracts = contracts_between(
         company, monday, monday + timedelta(days=6)
     )
@@ -266,6 +274,9 @@ def week_grid(company, monday):
                 "date": day,
                 "shifts": cells[person.pk][day],
                 "off": (person.pk, day) in off,
+                "off_label": OFF_LABELS.get(
+                    off_kinds.get((person.pk, day)), "OFF"
+                ),
                 "rest": is_rest,
                 "rest_worked": _hours(worked if is_rest else 0),
                 "no_contract": weekly is None and worked > 0,
@@ -415,4 +426,6 @@ def dashboard(company, monday, now):
         ),
         "working_today": len(working_today) if in_week else None,
         "today": today,
+        "pending_requests": company.time_off_requests.filter(
+            status="pending").count(),
     }

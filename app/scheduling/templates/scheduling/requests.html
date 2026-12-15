@@ -1,0 +1,53 @@
+{% extends "home/base.html" %}
+{% block title %}Richieste{% endblock title %}
+{% block content %}
+<div class="container py-4">
+    <a href="{% url 'smd-dash:dash' %}" class="text-decoration-none">&larr; Dashboard</a>
+    <h2 class="mb-3">Richieste dei dipendenti</h2>
+
+    <ul class="nav nav-pills mb-3">
+        {% for code, label in statuses %}
+        <li class="nav-item"><a class="nav-link{% if status == code %} active{% endif %}" href="?status={{ code }}">{{ label }}{% if code == "pending" and pending %} <span class="badge bg-danger">{{ pending }}</span>{% endif %}</a></li>
+        {% endfor %}
+        <li class="nav-item"><a class="nav-link{% if status == 'all' %} active{% endif %}" href="?status=all">Tutte</a></li>
+    </ul>
+
+    <table class="table align-middle">
+        <thead class="table-light"><tr><th>Dipendente</th><th>Tipo</th><th>Periodo</th><th>Stato</th><th>Note</th><th></th></tr></thead>
+        <tbody>
+        {% for item in items %}
+            <tr>
+                <td>{{ item.staff }}</td>
+                <td>{{ item.kind_label }}{% if item.hours %} <small class="text-muted">{{ item.hours|floatformat:"-1" }} h</small>{% endif %}</td>
+                <td>{{ item.period }}</td>
+                <td>
+                    <span class="badge {% if item.status == 'approved' %}bg-success{% elif item.status == 'pending' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ item.get_status_display }}</span>
+                </td>
+                <td>
+                    {{ item.note }}
+                    {% if item.decision_note %}<div class="small text-muted">Risposta: {{ item.decision_note }}</div>{% endif %}
+                    {% for text in item.alerts %}<div class="small text-danger">{{ text }}</div>{% endfor %}
+                </td>
+                <td class="text-end">
+                    {% if item.status == "pending" or item.status == "approved" %}
+                    <form method="post" action="{% url 'scheduling:request-decide' item.pk %}" class="d-flex gap-1 justify-content-end">
+                        {% csrf_token %}
+                        <input type="hidden" name="status" value="{{ status }}">
+                        <input type="text" name="note" class="form-control form-control-sm" style="max-width: 160px;" placeholder="Risposta (facoltativa)" maxlength="255">
+                        {% if item.status == "pending" %}
+                            <button name="action" value="approve" class="btn btn-sm btn-success">Approva</button>
+                            <button name="action" value="reject" class="btn btn-sm btn-outline-danger">Rifiuta</button>
+                        {% else %}
+                            <button name="action" value="cancel" class="btn btn-sm btn-outline-secondary">Annulla</button>
+                        {% endif %}
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="6" class="text-center text-muted py-4">Nessuna richiesta.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock content %}

@@ -7,7 +7,9 @@ from django.db.models import Q
 from core.forms import AddCSSClassToFormFields
 
 from . import services
-from .models import Contract, StaffMember, WEEKDAYS, WorkShift
+from .models import (
+    Contract, LeaveBalance, StaffMember, TimeOffRequest, WEEKDAYS, WorkShift,
+)
 
 
 class StaffForm(AddCSSClassToFormFields, forms.ModelForm):
@@ -172,3 +174,46 @@ class ShiftForm(AddCSSClassToFormFields, forms.Form):
     def save(self):
         self.instance.save()
         return self.instance
+
+
+class TimeOffForm(AddCSSClassToFormFields, forms.ModelForm):
+    """Richiesta del dipendente: off, permesso, ferie o malattia."""
+
+    end_date = forms.DateField(
+        label="Al", required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
+        help_text="Se e' un solo giorno puo' restare vuoto.",
+    )
+
+    class Meta:
+        model = TimeOffRequest
+        fields = ["kind", "start_date", "end_date", "hours", "note"]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, staff, today, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.today = today
+        self.instance.staff = staff
+        self.instance.company = staff.company
+
+    def clean(self):
+        data = super().clean()
+        start = data.get("start_date")
+        if start and not data.get("end_date"):
+            data["end_date"] = start
+        if data.get("end_date"):
+            self.instance.end_date = data["end_date"]
+        if (start and start < self.today
+                and data.get("kind") != TimeOffRequest.SICK):
+            self.add_error(
+                "start_date", "La data e' gia' passata."
+            )
+        return data
+
+
+class LeaveBalanceForm(AddCSSClassToFormFields, forms.ModelForm):
+    class Meta:
+        model = LeaveBalance
+        fields = ["vacation_days", "permission_hours"]

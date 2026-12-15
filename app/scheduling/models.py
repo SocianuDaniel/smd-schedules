@@ -240,6 +240,14 @@ class DayOff(models.Model):
         StaffMember, on_delete=models.CASCADE, related_name="days_off"
     )
     date = models.DateField("giorno")
+    # Se nasce da una richiesta approvata: sparisce con lei.
+    request = models.ForeignKey(
+        "TimeOffRequest",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="days_off",
+    )
 
     class Meta:
         ordering = ["date", "staff_id"]
@@ -437,3 +445,158 @@ class Contract(models.Model):
                 f"Si sovrappone a un altro {what}: dal "
                 f"{overlapping.start_date:%d/%m/%Y} {until}."
             )
+
+
+class TimeOffRequest(models.Model):
+    """Richiesta di off, permesso, ferie o malattia di un dipendente."""
+
+    OFF = "off"
+    PERMISSION = "permission"
+    VACATION = "vacation"
+    SICK = "sick"
+    KINDS = [
+        (OFF, "Off"),
+        (PERMISSION, "Permesso (ore)"),
+        (VACATION, "Ferie"),
+        (SICK, "Malattia"),
+    ]
+    KIND_LABELS = dict(KINDS)
+
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    CANCELLED = "cancelled"
+    STATUSES = [
+        (PENDING, "In attesa"),
+        (APPROVED, "Approvata"),
+        (REJECTED, "Rifiutata"),
+        (CANCELLED, "Annullata"),
+    ]
+
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name="time_off_requests"
+    )
+    staff = models.ForeignKey(
+        StaffMember, on_delete=models.CASCADE, related_name="time_off_requests"
+    )
+    kind = models.CharField("tipo", max_length=12, choices=KINDS)
+    start_date = models.DateField("dal")
+    end_date = models.DateField("al")
+    hours = models.DecimalField(
+        "ore", max_digits=4, decimal_places=1, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.5")),
+                    MaxValueValidator(Decimal("24"))],
+        help_text="Solo per i permessi: quante ore in quel giorno.",
+    )
+    note = models.CharField("note", max_length=255, blank=True)
+    status = models.CharField(
+        "stato", max_length=10, choices=STATUSES, default=PENDING
+    )
+    decision_note = models.CharField(
+        "risposta", max_length=255, blank=True
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-start_date", "-id"]
+        verbose_name = "richiesta"
+        verbose_name_plural = "richieste"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(end_date__gte=F("start_date")),
+                name="timeoff_end_not_before_start",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.staff}: {self.kind_label} {self.period}"
+
+    @property
+    def kind_label(self):
+        return self.KIND_LABELS.get(self.kind, self.kind)
+
+    @property
+    def period(self):
+        if self.start_date == self.end_date:
+            return f"{self.start_date:%d/%m/%Y}"
+        return f"{self.start_date:%d/%m/%Y}–{self.end_date:%d/%m/%Y}"
+
+    @property
+    def is_open(self):
+        return self.status in (self.PENDING, self.APPROVED)
+
+    def clean(self):
+        if not (self.start_date and self.end_date):
+            return
+        if self.staff_id and self.company_id and (
+            self.staff.company_id != self.company_id
+        ):
+            raise ValidationError(
+                "La persona non appartiene a questa azienda."
+            )
+        if self.end_date < self.start_date:
+            raise ValidationError(
+                "La data di fine non puo' essere prima dell'inizio."
+            )
+        if (self.end_date - self.start_date).days > 365:
+            raise ValidationError("Il periodo non puo' superare un anno.")
+        if self.kind == self.PERMISSION:
+            if self.start_date != self.end_date:
+                raise ValidationError(
+                    "Un permesso riguarda un solo giorno."
+                )
+            if not self.hours:
+                raise ValidationError(
+                    "Indica quante ore di permesso servono."
+                )
+        elif self.hours:
+            raise ValidationError(
+                "Le ore si indicano solo per i permessi."
+            )
+        if self.staff_id and self.status in (self.PENDING, self.APPROVED):
+            clash = TimeOffRequest.objects.filter(
+                staff_id=self.staff_id,
+                status__in=(self.PENDING, self.APPROVED),
+                start_date__lte=self.end_date,
+                end_date__gte=self.start_date,
+            ).exclude(pk=self.pk)
+            if self.kind == self.PERMISSION:
+                clash = clash.exclude(kind=self.PERMISSION)
+            if clash.exists():
+                raise ValidationError(
+                    "Hai gia' una richiesta in questi giorni."
+                )
+
+
+class LeaveBalance(models.Model):
+    """Totale annuale di ferie (giorni) e permessi (ore), a mano."""
+
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name="leave_balances"
+    )
+    staff = models.ForeignKey(
+        StaffMember, on_delete=models.CASCADE, related_name="leave_balances"
+    )
+    year = models.PositiveSmallIntegerField("anno")
+    vacation_days = models.DecimalField(
+        "ferie (giorni)", max_digits=5, decimal_places=1, default=0,
+        validators=[MinValueValidator(0)],
+    )
+    permission_hours = models.DecimalField(
+        "permessi (ore)", max_digits=5, decimal_places=1, default=0,
+        validators=[MinValueValidator(0)],
+    )
+
+    class Meta:
+        ordering = ["-year", "staff_id"]
+        verbose_name = "saldo ferie e permessi"
+        verbose_name_plural = "saldi ferie e permessi"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["staff", "year"], name="leavebalance_unique_year"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.staff} {self.year}"

@@ -12,9 +12,13 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import access, dayplan, daytemplates, plans, services
-from .forms import ContractForm, ShiftForm, StaffForm
-from .models import Contract, StaffMember, WorkShift
+from . import access, dayplan, daytemplates, leave, plans, services
+from .forms import (
+    ContractForm, LeaveBalanceForm, ShiftForm, StaffForm, TimeOffForm,
+)
+from .models import (
+    Contract, LeaveBalance, StaffMember, TimeOffRequest, WorkShift,
+)
 
 
 def company_required(view):
@@ -448,4 +452,128 @@ def me(request):
         "prev_week": monday - timedelta(days=7),
         "next_week": monday + timedelta(days=7),
         "this_week": services.monday_of(today),
+        "balance": leave.balance(request.staff, today.year),
+        "requests": request.staff.time_off_requests.filter(
+            end_date__gte=today - timedelta(days=30)
+        )[:15],
+    })
+
+
+@staff_required
+def my_request_new(request):
+    today = timezone.localdate(timezone=request.company.tz)
+    initial = {}
+    if request.GET.get("kind") in TimeOffRequest.KIND_LABELS:
+        initial["kind"] = request.GET["kind"]
+    form = TimeOffForm(
+        request.POST or None, staff=request.staff, today=today,
+        initial=initial,
+    )
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(
+            request, "Richiesta inviata: il titolare la vedra' a breve."
+        )
+        return redirect("scheduling:me")
+    return render(request, "scheduling/request_form.html", {
+        "form": form,
+        "balance": leave.balance(request.staff, today.year),
+    })
+
+
+@staff_required
+@require_POST
+def my_request_cancel(request, pk):
+    item = get_object_or_404(
+        TimeOffRequest, pk=pk, staff=request.staff,
+        status=TimeOffRequest.PENDING,
+    )
+    leave.cancel(item)
+    messages.success(request, "Richiesta annullata.")
+    return redirect("scheduling:me")
+
+
+@company_required
+def requests_list(request):
+    status = request.GET.get("status", TimeOffRequest.PENDING)
+    items = request.company.time_off_requests.select_related("staff")
+    if status in dict(TimeOffRequest.STATUSES):
+        items = items.filter(status=status)
+    else:
+        status = "all"
+    items = list(items[:200])
+    for item in items:
+        item.alerts = (
+            leave.warnings(item)
+            if item.status == TimeOffRequest.PENDING else []
+        )
+    return render(request, "scheduling/requests.html", {
+        "items": items,
+        "status": status,
+        "statuses": TimeOffRequest.STATUSES,
+        "pending": leave.pending_count(request.company),
+    })
+
+
+@company_required
+@require_POST
+def request_decide(request, pk):
+    item = get_object_or_404(
+        TimeOffRequest, pk=pk, company=request.company
+    )
+    action = request.POST.get("action")
+    note = request.POST.get("note", "").strip()[:255]
+    back = redirect(
+        f"{reverse('scheduling:requests')}?status="
+        f"{request.POST.get('status', 'pending')}"
+    )
+    if action == "approve":
+        found = leave.approve(item, note)
+        if found is None:
+            messages.error(request, "La richiesta non e' piu' in attesa.")
+        else:
+            messages.success(request, f"Approvata: {item}.")
+            for text in found:
+                messages.warning(request, text)
+    elif action == "reject":
+        if leave.reject(item, note):
+            messages.success(request, f"Rifiutata: {item}.")
+        else:
+            messages.error(request, "La richiesta non e' piu' in attesa.")
+    elif action == "cancel":
+        if leave.cancel(item, note):
+            messages.success(request, f"Annullata: {item}.")
+        else:
+            messages.error(request, "La richiesta e' gia' chiusa.")
+    else:
+        messages.error(request, "Azione non valida.")
+    return back
+
+
+@company_required
+def staff_balance(request, pk):
+    person = get_object_or_404(StaffMember, pk=pk, company=request.company)
+    today = timezone.localdate(timezone=request.company.tz)
+    year = today.year
+    if request.GET.get("year", "").isdigit():
+        year = min(max(int(request.GET["year"]), 2000), 2100)
+    saved = LeaveBalance.objects.filter(staff=person, year=year).first()
+    form = LeaveBalanceForm(request.POST or None, instance=saved)
+    if request.method == "POST" and form.is_valid():
+        row = form.save(commit=False)
+        row.company, row.staff, row.year = request.company, person, year
+        row.save()
+        messages.success(request, "Saldi salvati.")
+        return redirect(
+            f"{reverse('scheduling:staff-balance', args=[person.pk])}"
+            f"?year={year}"
+        )
+    return render(request, "scheduling/balance.html", {
+        "person": person,
+        "form": form,
+        "year": year,
+        "balance": leave.balance(person, year),
+        "requests": person.time_off_requests.filter(
+            start_date__year=year
+        ),
     })

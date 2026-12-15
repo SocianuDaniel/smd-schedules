@@ -1,0 +1,56 @@
+{% extends "home/base.html" %}
+{% block title %}Ferie e permessi{% endblock title %}
+{% block content %}
+<div class="container py-4" style="max-width: 720px;">
+    <a href="{% url 'scheduling:staff-list' %}" class="text-decoration-none">&larr; Dipendenti</a>
+    <h2 class="my-3">Ferie e permessi: {{ person }}</h2>
+
+    <div class="d-flex gap-2 align-items-center mb-3">
+        <a class="btn btn-outline-secondary btn-sm" href="?year={{ year|add:'-1' }}">&larr; {{ year|add:"-1" }}</a>
+        <strong>{{ year }}</strong>
+        <a class="btn btn-outline-secondary btn-sm" href="?year={{ year|add:'1' }}">{{ year|add:"1" }} &rarr;</a>
+    </div>
+
+    <table class="table">
+        <thead class="table-light"><tr><th></th><th class="text-end">Totale</th><th class="text-end">Usati</th><th class="text-end">In attesa</th><th class="text-end">Rimasti</th></tr></thead>
+        <tbody>
+            <tr><td>Ferie (giorni)</td>
+                <td class="text-end">{{ balance.vacation_total|floatformat:"-1" }}</td>
+                <td class="text-end">{{ balance.vacation_used|floatformat:"-1" }}</td>
+                <td class="text-end">{{ balance.vacation_pending|floatformat:"-1" }}</td>
+                <td class="text-end fw-semibold">{{ balance.vacation_left|floatformat:"-1" }}</td></tr>
+            <tr><td>Permessi (ore)</td>
+                <td class="text-end">{{ balance.hours_total|floatformat:"-1" }}</td>
+                <td class="text-end">{{ balance.hours_used|floatformat:"-1" }}</td>
+                <td class="text-end">{{ balance.hours_pending|floatformat:"-1" }}</td>
+                <td class="text-end fw-semibold">{{ balance.hours_left|floatformat:"-1" }}</td></tr>
+        </tbody>
+    </table>
+    <p class="small text-muted">Le ferie contano i giorni dell'anno che non sono giorni di riposo del contratto.</p>
+
+    <h5>Imposta i totali {{ year }}</h5>
+    <form method="post" novalidate class="mb-4">
+        {% csrf_token %}
+        {% for field in form.visible_fields %}
+            <div class="mb-3">
+                <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            </div>
+        {% endfor %}
+        <button class="btn btn-primary">Salva</button>
+    </form>
+
+    <h5>Richieste {{ year }}</h5>
+    <ul class="list-group">
+        {% for item in requests %}
+        <li class="list-group-item d-flex justify-content-between">
+            <span>{{ item.kind_label }} · {{ item.period }}{% if item.hours %} · {{ item.hours|floatformat:"-1" }} h{% endif %}</span>
+            <span class="badge bg-secondary">{{ item.get_status_display }}</span>
+        </li>
+        {% empty %}
+        <li class="list-group-item text-muted">Nessuna richiesta.</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endblock content %}

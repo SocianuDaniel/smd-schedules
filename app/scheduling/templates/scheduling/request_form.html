@@ -1,0 +1,32 @@
+{% extends "home/base.html" %}
+{% block title %}Nuova richiesta{% endblock title %}
+{% block content %}
+<div class="container py-4" style="max-width: 640px;">
+    <a href="{% url 'scheduling:me' %}" class="text-decoration-none">&larr; I miei orari</a>
+    <h2 class="my-3">Nuova richiesta</h2>
+    <p class="text-muted">
+        Ferie rimaste {{ balance.year }}: <strong>{{ balance.vacation_left|floatformat:"-1" }}</strong> giorni ·
+        permessi rimasti: <strong>{{ balance.hours_left|floatformat:"-1" }}</strong> ore
+    </p>
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+            <div class="alert alert-danger">
+                {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+            </div>
+        {% endif %}
+        {% for field in form.visible_fields %}
+            <div class="mb-3">
+                <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            </div>
+        {% endfor %}
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Invia richiesta</button>
+            <a href="{% url 'scheduling:me' %}" class="btn btn-outline-secondary">Annulla</a>
+        </div>
+    </form>
+</div>
+{% endblock content %}

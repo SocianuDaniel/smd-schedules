@@ -18,6 +18,7 @@
         <div class="d-flex gap-2">
             <a class="btn btn-primary" href="{% url 'scheduling:week' %}?week={{ monday|date:'Y-m-d' }}">Turni</a>
             <a class="btn btn-outline-primary" href="{% url 'scheduling:staff-list' %}">Dipendenti</a>
+            <a class="btn btn-outline-primary" href="{% url 'scheduling:requests' %}">Richieste{% if stats.pending_requests %} <span class="badge bg-danger">{{ stats.pending_requests }}</span>{% endif %}</a>
         </div>
     </div>
 

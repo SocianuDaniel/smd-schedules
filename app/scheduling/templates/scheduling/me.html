@@ -32,7 +32,7 @@
                         </small>
                     </div>
                 {% empty %}
-                    {% if cell.off %}<span class="badge bg-secondary">off</span>
+                    {% if cell.off %}<span class="badge bg-secondary">{{ cell.off_label|lower }}</span>
                     {% elif cell.rest %}<span class="badge bg-light text-dark border">riposo</span>
                     {% else %}<span class="text-muted">—</span>{% endif %}
                 {% endfor %}
@@ -41,9 +41,39 @@
         {% endfor %}
     </ul>
 
-    <div class="text-muted">
+    <div class="text-muted mb-4">
         Ore in programma: <strong>{{ row.hours|floatformat:1 }}</strong>
         {% if row.contract %} su {{ row.contract|floatformat:1 }} di contratto{% endif %}
     </div>
+
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="mb-0">Le mie richieste</h5>
+        <a class="btn btn-primary btn-sm" href="{% url 'scheduling:my-request-new' %}">Nuova richiesta</a>
+    </div>
+    <p class="text-muted small">
+        Ferie {{ balance.year }} rimaste: <strong>{{ balance.vacation_left|floatformat:"-1" }}</strong> giorni ·
+        permessi rimasti: <strong>{{ balance.hours_left|floatformat:"-1" }}</strong> ore
+    </p>
+    <ul class="list-group">
+        {% for item in requests %}
+        <li class="list-group-item d-flex justify-content-between align-items-center">
+            <div>
+                {{ item.kind_label }} · {{ item.period }}{% if item.hours %} · {{ item.hours|floatformat:"-1" }} h{% endif %}
+                {% if item.decision_note %}<div class="small text-muted">Risposta: {{ item.decision_note }}</div>{% endif %}
+            </div>
+            <div class="d-flex gap-2 align-items-center">
+                <span class="badge {% if item.status == 'approved' %}bg-success{% elif item.status == 'pending' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ item.get_status_display }}</span>
+                {% if item.status == "pending" %}
+                <form method="post" action="{% url 'scheduling:my-request-cancel' item.pk %}">
+                    {% csrf_token %}
+                    <button class="btn btn-sm btn-outline-secondary">Annulla</button>
+                </form>
+                {% endif %}
+            </div>
+        </li>
+        {% empty %}
+        <li class="list-group-item text-muted">Nessuna richiesta.</li>
+        {% endfor %}
+    </ul>
 </div>
 {% endblock content %}
