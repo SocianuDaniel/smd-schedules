@@ -600,3 +600,37 @@ class LeaveBalance(models.Model):
 
     def __str__(self):
         return f"{self.staff} {self.year}"
+
+
+class ShiftToReassign(models.Model):
+    """Turno cancellato perche' la persona e' in assenza: da riassegnare."""
+
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name="shifts_to_reassign"
+    )
+    staff = models.ForeignKey(
+        StaffMember, on_delete=models.CASCADE,
+        related_name="shifts_to_reassign",
+    )
+    location = models.ForeignKey(
+        "core.Location", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    request = models.ForeignKey(
+        TimeOffRequest, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="cancelled_shifts",
+    )
+    start_at = models.DateTimeField("inizio")
+    end_at = models.DateTimeField("fine")
+    break_minutes = models.PositiveSmallIntegerField(default=0)
+    job_title = models.CharField(max_length=100, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["start_at", "id"]
+        verbose_name = "turno da riassegnare"
+        verbose_name_plural = "turni da riassegnare"
+
+    def __str__(self):
+        return f"{self.staff}: {self.start_at:%d/%m/%Y %H:%M}"

@@ -8,7 +8,7 @@ from django.urls import reverse
 
 from scheduling import leave, services
 from scheduling.models import (
-    DayOff, LeaveBalance, TimeOffRequest as Req,
+    DayOff, LeaveBalance, ShiftToReassign, TimeOffRequest as Req, WorkShift,
 )
 
 from .helpers import dt, make_company, make_shift, make_staff
@@ -384,7 +384,9 @@ class OwnerRequestViewTests(TestCase):
     def test_approval_shows_warnings(self):
         make_shift(self.company, self.anna, dt(2026, 12, 21, 9),
                    dt(2026, 12, 21, 12))
-        self.assertContains(self.decide("approve"), "va riassegnato")
+        response = self.decide("approve")
+        self.assertContains(response, "URGENTE: cancellati 1 turno")
+        self.assertFalse(WorkShift.objects.exists())
 
     def test_week_grid_labels_vacation(self):
         self.decide("approve")
@@ -434,3 +436,103 @@ class OwnerRequestViewTests(TestCase):
         page = self.client.get(reverse("smd-dash:dash"))
         self.assertEqual(page.context["stats"]["pending_requests"], 1)
         self.assertContains(page, "Richieste")
+
+
+class ShiftsOnApprovalTests(TestCase):
+    """Se c'e' gia' un turno: rifiuto = resta, approvazione = cancellato."""
+
+    def setUp(self):
+        self.owner, self.company = make_company()
+        self.anna = make_staff(self.company, "Anna", weekly_hours=20)
+        self.luca = make_staff(self.company, "Luca", weekly_hours=20)
+        self.shift = make_shift(
+            self.company, self.anna, dt(2026, 12, 22, 9),
+            dt(2026, 12, 22, 17), break_minutes=30, job_title="Cassa")
+        self.other_day = make_shift(
+            self.company, self.anna, dt(2026, 12, 24, 9),
+            dt(2026, 12, 24, 17))
+        self.luca_shift = make_shift(
+            self.company, self.luca, dt(2026, 12, 22, 9),
+            dt(2026, 12, 22, 17))
+        self.item = make_request(
+            self.company, self.anna, start=D(2026, 12, 21),
+            end=D(2026, 12, 23))
+        self.client.force_login(self.owner)
+
+    def decide(self, action, item=None):
+        return self.client.post(
+            reverse("scheduling:request-decide", args=[(item or self.item).pk]),
+            {"action": action}, follow=True)
+
+    def test_preview_warns_before_approving(self):
+        page = self.client.get(reverse("scheduling:requests"))
+        self.assertContains(page, "verranno cancellati")
+        self.assertEqual(WorkShift.objects.count(), 3)
+
+    def test_reject_keeps_the_shift(self):
+        self.decide("reject")
+        self.assertEqual(WorkShift.objects.count(), 3)
+        self.assertFalse(ShiftToReassign.objects.exists())
+
+    def test_approve_cancels_only_that_persons_shifts_in_the_days(self):
+        response = self.decide("approve")
+        self.assertContains(response, "URGENTE")
+        self.assertEqual(
+            set(WorkShift.objects.values_list("pk", flat=True)),
+            {self.other_day.pk, self.luca_shift.pk})
+        todo = ShiftToReassign.objects.get()
+        self.assertEqual((todo.staff, todo.job_title, todo.break_minutes),
+                         (self.anna, "Cassa", 30))
+        self.assertEqual(todo.start_at, self.shift.start_at)
+        self.assertEqual(todo.location, self.shift.location)
+        self.assertEqual(todo.request, self.item)
+        self.assertIsNone(todo.resolved_at)
+
+    def test_permission_does_not_cancel_shifts(self):
+        perm = make_request(self.company, self.anna, Req.PERMISSION,
+                            start=D(2026, 12, 24), hours=2)
+        self.decide("approve", perm)
+        self.assertEqual(WorkShift.objects.count(), 3)
+        self.assertFalse(ShiftToReassign.objects.exists())
+
+    def test_dashboard_and_week_show_the_alert_until_done(self):
+        self.decide("approve")
+        dash = self.client.get(reverse("smd-dash:dash"))
+        self.assertContains(dash, "turni cancellati da riassegnare")
+        self.assertContains(dash, "Anna")
+        week = self.client.get(reverse("scheduling:week"),
+                               {"week": "2026-12-21"})
+        self.assertContains(week, "1 turno cancellato")
+        todo = ShiftToReassign.objects.get()
+        url = reverse("scheduling:reassign-done", args=[todo.pk])
+        self.assertEqual(self.client.post(url).status_code, 302)
+        todo.refresh_from_db()
+        self.assertIsNotNone(todo.resolved_at)
+        dash = self.client.get(reverse("smd-dash:dash"))
+        self.assertNotContains(dash, "turni cancellati da riassegnare")
+
+    def test_cancelling_the_request_keeps_the_alert(self):
+        self.decide("approve")
+        self.decide("cancel")
+        self.assertEqual(ShiftToReassign.objects.count(), 1)
+        self.assertEqual(WorkShift.objects.count(), 2)
+
+    def test_done_is_post_only_and_company_scoped(self):
+        self.decide("approve")
+        todo = ShiftToReassign.objects.get()
+        url = reverse("scheduling:reassign-done", args=[todo.pk])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        other_owner, _ = make_company("b@example.com", "Azienda B")
+        self.client.force_login(other_owner)
+        self.assertEqual(self.client.post(url).status_code, 404)
+        todo.refresh_from_db()
+        self.assertIsNone(todo.resolved_at)
+
+    def test_other_company_alerts_are_not_shown(self):
+        other_owner, other = make_company("b@example.com", "Azienda B")
+        stranger = make_staff(other, "Estraneo")
+        ShiftToReassign.objects.create(
+            company=other, staff=stranger, start_at=dt(2026, 12, 22, 9),
+            end_at=dt(2026, 12, 22, 12))
+        dash = self.client.get(reverse("smd-dash:dash"))
+        self.assertNotContains(dash, "Estraneo")

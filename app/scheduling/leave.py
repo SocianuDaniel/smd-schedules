@@ -6,7 +6,9 @@ from django.db import transaction
 from django.utils import timezone
 
 from . import services
-from .models import DayOff, LeaveBalance, TimeOffRequest, WorkShift
+from .models import (
+    DayOff, LeaveBalance, ShiftToReassign, TimeOffRequest, WorkShift,
+)
 
 OFF_KINDS = (
     TimeOffRequest.OFF, TimeOffRequest.VACATION, TimeOffRequest.SICK,
@@ -92,14 +94,19 @@ def shifts_in_conflict(request):
     )
 
 
-def warnings(request):
-    """Avvisi per il titolare prima o dopo l'approvazione."""
+def _turni(count):
+    return f"{count} turno" if count == 1 else f"{count} turni"
+
+
+def warnings(request, with_shifts=True):
+    """Avvisi per il titolare prima dell'approvazione."""
     found = []
-    count = shifts_in_conflict(request).count()
+    count = shifts_in_conflict(request).count() if with_shifts else 0
     if count:
         found.append(
-            f"{request.staff} ha {count} turn{'o' if count == 1 else 'i'} "
-            "in questi giorni: va riassegnato."
+            f"{request.staff} ha {_turni(count)} in questi giorni: "
+            "con l'approvazione verranno cancellati e segnati da "
+            "riassegnare."
         )
     if request.kind in (TimeOffRequest.VACATION, TimeOffRequest.PERMISSION):
         year = request.start_date.year
@@ -121,12 +128,38 @@ def warnings(request):
     return found
 
 
+def _cancel_shifts(request):
+    """Cancella i turni nei giorni di assenza e li segna da riassegnare."""
+    shifts = list(shifts_in_conflict(request))
+    for shift in shifts:
+        ShiftToReassign.objects.create(
+            company=request.company, staff=request.staff,
+            location=shift.location, request=request,
+            start_at=shift.start_at, end_at=shift.end_at,
+            break_minutes=shift.break_minutes, job_title=shift.job_title,
+        )
+        shift.delete()
+    return len(shifts)
+
+
+def to_reassign(company):
+    return ShiftToReassign.objects.filter(
+        company=company, resolved_at__isnull=True
+    ).select_related("staff", "location", "request")
+
+
 @transaction.atomic
 def approve(request, note=""):
     """Approva e mette in off i giorni. Restituisce gli avvisi."""
     if request.status != TimeOffRequest.PENDING:
         return None
-    found = warnings(request)
+    found = warnings(request, with_shifts=False)
+    cancelled = _cancel_shifts(request)
+    if cancelled:
+        found.insert(0, (
+            f"URGENTE: cancellati {_turni(cancelled)} di {request.staff}, "
+            "da riassegnare."
+        ))
     request.status = TimeOffRequest.APPROVED
     request.decision_note = note
     request.decided_at = timezone.now()

@@ -17,7 +17,8 @@ from .forms import (
     ContractForm, LeaveBalanceForm, ShiftForm, StaffForm, TimeOffForm,
 )
 from .models import (
-    Contract, LeaveBalance, StaffMember, TimeOffRequest, WorkShift,
+    Contract, LeaveBalance, ShiftToReassign, StaffMember, TimeOffRequest,
+    WorkShift,
 )
 
 
@@ -90,6 +91,7 @@ def week(request):
         "next_url": _week_url(monday + timedelta(days=7)),
         "today_url": _week_url(date.today()),
         "has_staff": request.company.staff.filter(is_active=True).exists(),
+        "to_reassign": leave.to_reassign(request.company).count(),
     }
     return render(request, "scheduling/week.html", context)
 
@@ -577,3 +579,15 @@ def staff_balance(request, pk):
             start_date__year=year
         ),
     })
+
+
+@company_required
+@require_POST
+def reassign_done(request, pk):
+    item = get_object_or_404(
+        ShiftToReassign, pk=pk, company=request.company
+    )
+    if item.resolved_at is None:
+        item.resolved_at = timezone.now()
+        item.save(update_fields=["resolved_at"])
+    return redirect(request.POST.get("next") or "smd-dash:dash")

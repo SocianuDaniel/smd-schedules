@@ -426,6 +426,10 @@ def dashboard(company, monday, now):
         ),
         "working_today": len(working_today) if in_week else None,
         "today": today,
+        "to_reassign": list(
+            company.shifts_to_reassign.filter(resolved_at__isnull=True)
+            .select_related("staff", "location")
+        ),
         "pending_requests": company.time_off_requests.filter(
             status="pending").count(),
     }

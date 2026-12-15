@@ -57,6 +57,13 @@
         </div>
     </div>
 
+    {% if to_reassign %}
+        <div class="alert alert-danger">
+            <strong>Urgente:</strong> {{ to_reassign }} turn{{ to_reassign|pluralize:"o,i" }} cancellat{{ to_reassign|pluralize:"o,i" }} per assenze approvate, da riassegnare.
+            <a href="{% url 'smd-dash:dash' %}#da-riassegnare" class="alert-link">Vedi l'elenco</a>
+        </div>
+    {% endif %}
+
     {% if not has_staff %}
         <div class="alert alert-info">
             Per iniziare, <a href="{% url 'scheduling:staff-add' %}">aggiungi i tuoi dipendenti</a>.

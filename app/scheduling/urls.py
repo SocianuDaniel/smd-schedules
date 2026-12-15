@@ -24,6 +24,9 @@ urlpatterns = [
         "me/requests/<int:pk>/cancel/", views.my_request_cancel,
         name="my-request-cancel",
     ),
+    path(
+        "reassign/<int:pk>/done/", views.reassign_done, name="reassign-done"
+    ),
     path("requests/", views.requests_list, name="requests"),
     path(
         "requests/<int:pk>/decide/", views.request_decide,
