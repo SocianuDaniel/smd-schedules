@@ -70,6 +70,13 @@
         </div>
     {% endif %}
 
+    {% if grid.hidden %}
+        <div class="small text-muted mb-2 no-print">
+            Non mostrati, senza contratto in questa settimana:
+            {% for person in grid.hidden %}<a href="{% url 'scheduling:staff-contracts' person.pk %}">{{ person }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.
+        </div>
+    {% endif %}
+
     <div class="table-responsive">
         <table class="table table-bordered week-table">
             <thead class="table-light">

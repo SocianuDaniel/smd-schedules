@@ -248,9 +248,19 @@ def week_grid(company, monday):
             shift.net_minutes
         )
 
-    people = company.staff.filter(
+    # Chi non ha nessun contratto in questa settimana non si mostra, a meno
+    # che abbia dei turni (ad esempio a fine contratto).
+    everyone = list(company.staff.filter(
         Q(is_active=True) | Q(pk__in=list(cells.keys()))
-    )
+    ))
+    people = [
+        person for person in everyone
+        if person.pk in cells or contracts.get(person.pk)
+    ]
+    hidden = [
+        person for person in everyone
+        if person.is_active and person not in people
+    ]
     days = [monday + timedelta(days=i) for i in range(7)]
     rows = []
     for person in people:
@@ -314,6 +324,7 @@ def week_grid(company, monday):
             {"date": day, "name": DAY_NAMES[i]} for i, day in enumerate(days)
         ],
         "rows": rows,
+        "hidden": hidden,
         "total_hours": sum(hours.values(), Decimal(0)),
     }
 

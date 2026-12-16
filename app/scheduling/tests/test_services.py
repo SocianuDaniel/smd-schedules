@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.urls import reverse
 
 from core.models import Location
 from scheduling import services
@@ -74,7 +75,7 @@ class WeekTests(TestCase):
 
     def test_shifts_of_other_weeks_are_not_in_the_grid(self):
         _, company = make_company()
-        mario = make_staff(company)
+        mario = make_staff(company, weekly_hours=20)
         make_shift(company, mario, dt(2026, 12, 14, 9), dt(2026, 12, 14, 17))
         row = services.week_grid(company, date(2026, 12, 7))["rows"][0]
         self.assertEqual(row["hours"], Decimal("0"))
@@ -144,3 +145,55 @@ class CopyWeekTests(TestCase):
         clone = WorkShift.objects.order_by("start_at").last()
         self.assertEqual(clone.start_at.astimezone(ROME), dt(2026, 4, 3, 20))
         self.assertEqual(clone.end_at.astimezone(ROME), dt(2026, 4, 4, 2))
+
+
+class WeekGridContractFilterTests(TestCase):
+    """Nella griglia settimanale: solo chi ha un contratto nella settimana."""
+
+    def setUp(self):
+        _, self.company = make_company()
+        self.monday = date(2026, 12, 7)
+
+    def names(self):
+        grid = services.week_grid(self.company, self.monday)
+        return ([r["staff"].first_name for r in grid["rows"]],
+                [p.first_name for p in grid["hidden"]])
+
+    def test_expired_and_missing_contracts_are_hidden(self):
+        make_staff(self.company, "Attivo", weekly_hours=20)
+        old = make_staff(self.company, "Scaduto", weekly_hours=20)
+        old.contracts.update(end_date=date(2026, 12, 6))
+        make_staff(self.company, "Mai")
+        future = make_staff(self.company, "Futuro", weekly_hours=20)
+        future.contracts.update(start_date=date(2026, 12, 14))
+        rows, hidden = self.names()
+        self.assertEqual(rows, ["Attivo"])
+        self.assertEqual(sorted(hidden), ["Futuro", "Mai", "Scaduto"])
+
+    def test_contract_touching_the_week_is_shown(self):
+        ends = make_staff(self.company, "Finisce", weekly_hours=20)
+        ends.contracts.update(end_date=date(2026, 12, 7))
+        starts = make_staff(self.company, "Inizia", weekly_hours=20)
+        starts.contracts.update(start_date=date(2026, 12, 13))
+        rows, hidden = self.names()
+        self.assertEqual(sorted(rows), ["Finisce", "Inizia"])
+        self.assertEqual(hidden, [])
+
+    def test_expired_with_shifts_in_the_week_stays_visible(self):
+        old = make_staff(self.company, "Scaduto", weekly_hours=20)
+        old.contracts.update(end_date=date(2026, 12, 6))
+        make_shift(self.company, old, dt(2026, 12, 8, 9), dt(2026, 12, 8, 13))
+        rows, hidden = self.names()
+        self.assertEqual((rows, hidden), (["Scaduto"], []))
+        grid = services.week_grid(self.company, self.monday)
+        self.assertTrue(grid["rows"][0]["no_contract"])
+
+    def test_week_page_lists_hidden_people(self):
+        user = self.company.owner.user
+        self.client.force_login(user)
+        make_staff(self.company, "Mai")
+        page = self.client.get(reverse("scheduling:week"),
+                               {"week": "2026-12-07"})
+        self.assertContains(page, "senza contratto in questa settimana")
+        self.assertContains(page, "Mai")
+        self.assertNotContains(page, 'class="staff-col">Mai')
