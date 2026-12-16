@@ -463,6 +463,8 @@ class DayPrintTests(TestCase):
         self.assertContains(page, "Totale ore")
         self.assertContains(page, "Assenti / in off:</strong> Sara")
         self.assertContains(page, "window.print()")
+        self.assertContains(page, "mezz'ore")
+        self.assertContains(page, "calc(100% / 96)")  # quarti d'ora
 
     def test_empty_day(self):
         page = self.client.get(self.url, {"date": "2026-12-09"})
