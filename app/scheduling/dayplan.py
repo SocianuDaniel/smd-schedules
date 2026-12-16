@@ -179,7 +179,10 @@ def print_data(company, day, location):
         "total_hours": round(total, 2),
         "off": data["off"],
         "hours_scale": [
-            {"label": f"{(first + i) % 24:02d}", "left": round(i / 24 * 100, 3)}
+            {
+                "label": f"{(first + i) % 24:02d}",
+                "left": round(i / 24 * 100, 3),
+            }
             for i in range(WINDOW_HOURS)
         ],
     }
