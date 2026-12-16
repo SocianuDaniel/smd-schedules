@@ -390,11 +390,26 @@ class EmployeeRow {
     this.addButton.className = 'add-turno';
     this.addButton.textContent = '+ turno';
     this.addButton.style.cursor = 'pointer';
-    this.addButton.style.width = (BTN_COL - 10) + 'px';
-    this.addButton.style.marginRight = '10px';
+    this.addButton.style.width = (BTN_COL - 10 - 34) + 'px';
+    this.addButton.style.marginRight = '4px';
     this.addButton.style.padding = '5px 8px';
     this.addButton.style.boxSizing = 'border-box';
     this.addButton.addEventListener('click', () => this.addAtFirstFreeSlot());
+
+    this.removeButton = document.createElement('button');
+    this.removeButton.type = 'button';
+    this.removeButton.className = 'remove-row';
+    this.removeButton.textContent = '\u2715';
+    this.removeButton.title = 'Togli la riga';
+    this.removeButton.setAttribute('aria-label', 'Togli la riga di ' + name);
+    this.removeButton.style.cursor = 'pointer';
+    this.removeButton.style.width = '30px';
+    this.removeButton.style.marginRight = '10px';
+    this.removeButton.style.padding = '5px 0';
+    this.removeButton.style.boxSizing = 'border-box';
+    this.removeButton.addEventListener('click', () => {
+      if (this.master) this.master.removeEmployeeRow(this);
+    });
 
     this.timeline = new Timeline({ startHour, hours, quarterWidth, quarterHeight });
     this.timeline.root.classList.add('timeline-grid');
@@ -402,6 +417,7 @@ class EmployeeRow {
     this.leftBox.appendChild(this.nameBox);
     this.leftBox.appendChild(this.infoBox);
     this.leftBox.appendChild(this.addButton);
+    this.leftBox.appendChild(this.removeButton);
     this.root.appendChild(this.leftBox);
     this.root.appendChild(this.timeline.root);
 
@@ -712,6 +728,7 @@ class MasterTimeline {
     this.onChange = onChange;
     this.onMessage = onMessage;
     this.employeeRows = [];
+    this.removedRows = [];
     this.openRows = [];
 
     this.root = document.createElement('div');
@@ -800,8 +817,34 @@ class MasterTimeline {
     return row;
   }
 
+  /* Toglie la riga di una persona dal giorno: i suoi turni sono cancellati
+     (quelli gia' salvati davvero solo con "Salva"). I turni bloccati non si
+     possono cancellare da qui, quindi in quel caso la riga resta. */
+  removeEmployeeRow(row) {
+    if (row.turni.some((turno) => turno.dataset.locked)) {
+      this.notify(`${row.name}: ha turni bloccati che escono dalla giornata, la riga non si puo' togliere.`);
+      return false;
+    }
+    const count = row.turni.length;
+    if (count && this.confirmRemove
+        && !this.confirmRemove(row.name, count)) {
+      return false;
+    }
+    const saved = [...row.deletedIds];
+    for (const turno of row.turni) {
+      if (turno.dataset.shiftId) saved.push(Number(turno.dataset.shiftId));
+    }
+    if (saved.length) this.removedRows.push({ id: row.id, deleted: saved });
+    this.employeeRows = this.employeeRows.filter((r) => r !== row);
+    row.root.remove();
+    this.calculateTotalHours();
+    this.changed();
+    return true;
+  }
+
   clear() {
     this.employeeRows = [];
+    this.removedRows = [];
     this.rowsContainer.textContent = '';
     this.calculateTotalHours();
   }
@@ -902,7 +945,9 @@ class MasterTimeline {
     return {
       date,
       location,
-      employees: this.employeeRows.map((row) => ({
+      employees: this.removedRows.map((row) => ({
+        id: row.id, deleted: row.deleted, shifts: [],
+      })).concat(this.employeeRows.map((row) => ({
         id: row.id,
         deleted: row.deletedIds,
         shifts: row.turni.map((turno) => {
@@ -917,7 +962,7 @@ class MasterTimeline {
           }
           return shift;
         }),
-      })),
+      }))),
     };
   }
 

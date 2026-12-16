@@ -50,6 +50,10 @@
     },
     onMessage: (text, kind) => showMessages([text], kind),
   });
+  master.confirmRemove = (name, count) => window.confirm(
+    `Togliere la riga di ${name}? ${count === 1 ? 'Il suo turno' : `I suoi ${count} turni`} ` +
+    'sara cancellato solo se poi salvi ("Annulla modifiche" lo ripristina).'
+  );
   master.mount(document.getElementById('timeline-root'));
   master.loadData(initial);
   setDirty(false);
