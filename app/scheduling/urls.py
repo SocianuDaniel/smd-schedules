@@ -21,6 +21,7 @@ urlpatterns = [
     path("off/", views.day_off, name="day-off"),
     path("copy-week/", views.copy_week, name="copy-week"),
     path("me/", views.me, name="me"),
+    path("me/profile/", views.my_profile, name="my-profile"),
     path("me/requests/new/", views.my_request_new, name="my-request-new"),
     path(
         "me/requests/<int:pk>/cancel/", views.my_request_cancel,

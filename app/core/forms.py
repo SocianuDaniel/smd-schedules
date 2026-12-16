@@ -150,6 +150,15 @@ class UpdateUserForm(AddCSSClassToFormFields, forms.ModelForm):
         return cleaned_data
 
 
+class StaffProfileForm(UpdateUserForm):
+    """Profilo del dipendente: nome, recapiti e indirizzo (niente dati fiscali)."""
+
+    class Meta(UpdateUserForm.Meta):
+        fields = ('first_name', 'last_name', 'mobile_phone', 'phone',
+                  'street_name', 'street_number', 'regione', 'provincia',
+                  'comune', 'comune_cap')
+
+
 class CreateLocationForm(AddCSSClassToFormFields, forms.ModelForm):
     """Form to create a location for a owner"""
 

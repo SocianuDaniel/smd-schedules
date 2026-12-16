@@ -501,6 +501,29 @@ def staff_invite(request, pk):
 
 
 @staff_required
+def my_profile(request):
+    """Il dipendente modifica i propri recapiti e l'indirizzo."""
+    from core.forms import StaffProfileForm
+
+    form = StaffProfileForm(
+        request.POST or None, instance=request.user
+    )
+    if request.method == "POST" and form.is_valid():
+        user = form.save()
+        person = request.staff
+        # la scheda in planning segue il nome scelto dalla persona
+        if user.first_name:
+            person.first_name = user.first_name
+            person.last_name = user.last_name
+            person.save(update_fields=["first_name", "last_name"])
+        messages.success(request, "Profilo aggiornato.")
+        return redirect("scheduling:my-profile")
+    return render(request, "scheduling/profile.html", {
+        "form": form, "person": request.staff, "company": request.company,
+    })
+
+
+@staff_required
 def me(request):
     """I miei orari: la settimana della persona che ha fatto l'accesso."""
     today = timezone.localdate(timezone=request.company.tz)

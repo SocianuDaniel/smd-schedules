@@ -9,38 +9,38 @@
 
 {% block content %}
 
-hello {{object}}
+<h2 class="text-center">Il mio profilo</h2>
 <table class="table w-50 mx-auto">
     <tr>
         <th></th>
-        <th><a href="{% url 'smd-dash:profile-edit' object.id %}" class="btn btn-link">Edit</a></th>
+        <th><a href="{% url 'smd-dash:profile-edit' object.id %}" class="btn btn-link">Modifica</a></th>
     </tr>
     <tr>
         <td>Email</td>
         <td>{{object.user.email}}</td>
     </tr>
     <tr>
-        <td>Organisation</td>
+        <td>Azienda</td>
         <td>{{object.user.company_name}}</td>
     </tr>
     <tr>
-        <td>First Name</td>
+        <td>Nome</td>
         <td>{{object.user.first_name}}</td>
     </tr>
     <tr>
-        <td>Last Name</td>
+        <td>Cognome</td>
         <td>{{object.user.last_name}}</td>
     </tr>
     <tr>
-        <td>Street name</td>
+        <td>Via</td>
         <td>{{object.user.street_name}}</td>
     </tr>
     <tr>
-        <td>Street number</td>
+        <td>Civico</td>
         <td>{{object.user.street_number}}</td>
     </tr>
     <tr>
-        <td>City</td>
+        <td>Comune</td>
 
         <td>
             {% if object.user.comune %}
@@ -50,7 +50,7 @@ hello {{object}}
         </td>
     </tr>
     <tr>
-        <td>Zip Code</td>
+        <td>CAP</td>
         <td>
             {% if object.user.cap %}
                 {{object.user.cap}}
@@ -58,7 +58,7 @@ hello {{object}}
         </td>
     </tr>
     <tr>
-        <td>Province</td>
+        <td>Provincia</td>
         <td>
 
             {% if object.user.provincia %}
@@ -68,7 +68,7 @@ hello {{object}}
         </td>
     </tr>
     <tr>
-        <td>Region</td>
+        <td>Regione</td>
         <td>
             {% if object.user.regione %}
                 {{object.user.regione}}
@@ -76,7 +76,7 @@ hello {{object}}
         </td>
     </tr>
     <tr>
-        <td>Country</td>
+        <td>Paese</td>
         <td>{{object.user.country_name}}</td>
     </tr>
     <tr>
@@ -96,7 +96,7 @@ hello {{object}}
         <td>{{object.user.billing_code}}</td>
     </tr>
     <tr>
-        <td>Celulare</td>
+        <td>Cellulare</td>
         <td>{{object.user.mobile_phone}}</td>
     </tr>
     <tr>
