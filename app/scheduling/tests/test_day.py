@@ -420,3 +420,69 @@ class ShiftFormBusinessDayTests(TestCase):
         self.assertEqual(shift.start_at.astimezone(ROME), dt(2026, 12, 8, 2))
         edit = self.client.get(reverse("scheduling:shift-edit", args=[shift.pk]))
         self.assertContains(edit, 'value="2026-12-07"')
+
+
+class DayPrintTests(TestCase):
+    def setUp(self):
+        self.user, self.company = make_company()
+        self.location = self.company.owner.locations.get()
+        self.anna = make_staff(self.company, "Anna", weekly_hours=20,
+                               job_title="Cassa")
+        self.luca = make_staff(self.company, "Luca", weekly_hours=20)
+        self.sara = make_staff(self.company, "Sara", weekly_hours=20)
+        make_shift(self.company, self.luca, dt(2026, 12, 7, 22),
+                   dt(2026, 12, 8, 2))
+        make_shift(self.company, self.anna, dt(2026, 12, 7, 9),
+                   dt(2026, 12, 7, 17), break_minutes=30)
+        services.set_day_off(self.company, self.sara, DAY, True)
+        self.client.force_login(self.user)
+        self.url = reverse("scheduling:day-print")
+
+    def test_data_sorted_with_hours_and_bars(self):
+        data = dayplan.print_data(self.company, DAY, self.location)
+        self.assertEqual([r["name"] for r in data["rows"]],
+                         ["Anna", "Luca"])
+        anna, luca = data["rows"]
+        self.assertEqual(anna["hours"], 7.5)
+        self.assertEqual(anna["shifts"][0]["label"], "09:00–17:00")
+        self.assertEqual(anna["shifts"][0]["break_minutes"], 30)
+        self.assertEqual((anna["shifts"][0]["left"],
+                          anna["shifts"][0]["width"]), (12.5, 33.33))
+        self.assertEqual(luca["shifts"][0]["label"], "22:00–02:00")
+        self.assertTrue(luca["shifts"][0]["next_day"])
+        self.assertEqual(data["total_hours"], 11.5)
+        self.assertEqual(data["off"], ["Sara"])
+        self.assertEqual(len(data["hours_scale"]), 24)
+        self.assertEqual(data["hours_scale"][0]["label"], "06")
+
+    def test_page_renders(self):
+        page = self.client.get(self.url, {"date": "2026-12-07"})
+        self.assertContains(page, "09:00–17:00")
+        self.assertContains(page, "pausa 30 min")
+        self.assertContains(page, "22:00–02:00")
+        self.assertContains(page, "Totale ore")
+        self.assertContains(page, "Assenti / in off:</strong> Sara")
+        self.assertContains(page, "window.print()")
+
+    def test_empty_day(self):
+        page = self.client.get(self.url, {"date": "2026-12-09"})
+        self.assertContains(page, "Nessun turno salvato")
+
+    def test_day_page_has_print_button_with_same_day_and_location(self):
+        page = self.client.get(reverse("scheduling:day"),
+                               {"date": "2026-12-07"})
+        self.assertContains(page, 'id="day-print"')
+        self.assertContains(page, "/day/print/?date=2026-12-07")
+
+    def test_other_company_shifts_not_shown_and_login_required(self):
+        other_owner, other = make_company("b@example.com", "Azienda B")
+        stranger = make_staff(other, "Estraneo", weekly_hours=20)
+        make_shift(other, stranger, dt(2026, 12, 7, 9), dt(2026, 12, 7, 13))
+        page = self.client.get(self.url, {"date": "2026-12-07"})
+        self.assertNotContains(page, "Estraneo")
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+
+    def test_bad_date_and_location_do_not_crash(self):
+        page = self.client.get(self.url, {"date": "boh", "location": "999"})
+        self.assertEqual(page.status_code, 200)

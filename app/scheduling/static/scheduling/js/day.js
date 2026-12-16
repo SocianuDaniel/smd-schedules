@@ -106,6 +106,14 @@
 
   saveButton.addEventListener('click', saveDay);
 
+  document.getElementById('day-print').addEventListener('click', (event) => {
+    if (dirty && !window.confirm(
+      'Ci sono modifiche non salvate: la stampa mostra l\'ultima versione salvata. Stampare lo stesso?'
+    )) {
+      event.preventDefault();
+    }
+  });
+
   document.getElementById('day-add-row').addEventListener('click', () => {
     const row = master.addBlankRow();
     if (row) row.nameBox.focus();

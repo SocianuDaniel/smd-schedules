@@ -7,6 +7,7 @@ app_name = "scheduling"
 urlpatterns = [
     path("", views.week, name="week"),
     path("day/", views.day, name="day"),
+    path("day/print/", views.day_print, name="day-print"),
     path("day/save/", views.day_save, name="day-save"),
     path("day/template/save/", views.template_save, name="template-save"),
     path(

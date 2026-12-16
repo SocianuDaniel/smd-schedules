@@ -237,7 +237,28 @@ def day(request):
         "save_url": reverse("scheduling:day-save"),
         "template_save_url": reverse("scheduling:template-save"),
         "template_delete_url": reverse("scheduling:template-delete"),
+        "print_url": _day_url(chosen, location).replace(
+            reverse("scheduling:day"), reverse("scheduling:day-print"), 1),
         "has_staff": company.staff.filter(is_active=True).exists(),
+    })
+
+
+@company_required
+def day_print(request):
+    """Pagina pulita da stampare con i turni salvati di un giorno."""
+    company = request.company
+    chosen = services.parse_day(request.GET.get("date"), company)
+    locations = list(company.owner.locations.order_by("name", "id"))
+    location = _pick_location(locations, request.GET.get("location"))
+    return render(request, "scheduling/day_print.html", {
+        "company": company,
+        "day": chosen,
+        "day_name": services.DAY_NAMES[chosen.weekday()],
+        "location": location,
+        "show_locations": len(locations) > 1,
+        "plan": dayplan.print_data(company, chosen, location),
+        "back_url": _day_url(chosen, location),
+        "start_hour": services.DAY_START_HOUR,
     })
 
 

@@ -132,6 +132,59 @@ def day_data(company, day, location):
     }
 
 
+def _clock(hours):
+    """Ore dalla mezzanotte -> "HH:MM" (oltre le 24 e' il giorno dopo)."""
+    total = round(hours * 60)
+    return f"{(total // 60) % 24:02d}:{total % 60:02d}"
+
+
+def print_data(company, day, location):
+    """Dati per la stampa del giorno: chi lavora, quando, e le barre."""
+    data = day_data(company, day, location)
+    first = data["startHour"]
+    rows = []
+    total = 0.0
+    for person in data["employees"]:
+        if not person["shifts"]:
+            continue
+        shifts = []
+        worked = 0.0
+        for shift in sorted(person["shifts"], key=lambda s: s["start"]):
+            net = shift["duration"] - shift["break_minutes"] / 60
+            worked += net
+            left = (shift["start"] - first) / WINDOW_HOURS * 100
+            width = shift["duration"] / WINDOW_HOURS * 100
+            shifts.append({
+                "label": (
+                    f"{_clock(shift['start'])}–"
+                    f"{_clock(shift['start'] + shift['duration'])}"
+                ),
+                "next_day": shift["start"] + shift["duration"] > 24,
+                "break_minutes": shift["break_minutes"],
+                "job_title": shift["job_title"],
+                "left": round(max(left, 0), 2),
+                "width": round(min(width, 100 - max(left, 0)), 2),
+            })
+        total += worked
+        rows.append({
+            "name": person["name"],
+            "job_title": person["job_title"],
+            "shifts": shifts,
+            "hours": round(worked, 2),
+            "start": min(s["start"] for s in person["shifts"]),
+        })
+    rows.sort(key=lambda r: (r["start"], r["name"]))
+    return {
+        "rows": rows,
+        "total_hours": round(total, 2),
+        "off": data["off"],
+        "hours_scale": [
+            {"label": f"{(first + i) % 24:02d}", "left": round(i / 24 * 100, 3)}
+            for i in range(WINDOW_HOURS)
+        ],
+    }
+
+
 def _details(item):
     """Mansione e pausa di un turno nuovo, oppure None se non validi."""
     title = item.get("job_title", "")

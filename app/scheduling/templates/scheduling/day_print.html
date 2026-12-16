@@ -1,0 +1,83 @@
+{% extends "home/base.html" %}
+{% block title %}Stampa {{ day|date:"d/m/Y" }}{% endblock title %}
+
+{% block content %}
+<style>
+    .print-bar { position: relative; height: 22px; background:
+        repeating-linear-gradient(to right, #e9ecef 0, #e9ecef 1px, transparent 1px, transparent calc(100% / 24)); border: 1px solid #ced4da; }
+    .print-bar .seg { position: absolute; top: 2px; bottom: 2px; background: #0d6efd; border-radius: 3px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .print-scale { position: relative; height: 16px; font-size: 10px; color: #6c757d; }
+    .print-scale span { position: absolute; transform: translateX(-50%); }
+    .print-table td, .print-table th { vertical-align: middle; }
+    .col-chart { width: 46%; }
+    @media print {
+        nav, .no-print, footer { display: none !important; }
+        body { background: #fff !important; }
+        .container-fluid { padding: 0 !important; }
+        tr { break-inside: avoid; }
+        @page { size: A4 landscape; margin: 12mm; }
+    }
+</style>
+<div class="container-fluid px-4 py-3">
+    <div class="no-print d-flex gap-2 mb-3">
+        <button type="button" class="btn btn-primary" onclick="window.print()">Stampa</button>
+        <a class="btn btn-outline-secondary" href="{{ back_url }}">&larr; Torna alla pianificazione</a>
+    </div>
+
+    <h2 class="mb-0">{{ day_name }} {{ day|date:"d/m/Y" }}</h2>
+    <div class="text-muted mb-3">
+        {{ company.name }}{% if show_locations %} &middot; {{ location.name }}{% endif %}
+        &middot; giorno di lavoro dalle {{ start_hour|stringformat:"02d" }}:00 alle {{ start_hour|stringformat:"02d" }}:00
+    </div>
+
+    <table class="table table-sm table-bordered print-table">
+        <thead class="table-light">
+            <tr>
+                <th>Dipendente</th><th>Mansione</th><th>Turni</th>
+                <th class="text-end">Ore</th>
+                <th class="col-chart">
+                    <div class="print-scale">
+                        {% for mark in plan.hours_scale %}<span style="left: {{ mark.left }}%">{{ mark.label }}</span>{% endfor %}
+                    </div>
+                </th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for row in plan.rows %}
+            <tr>
+                <td><strong>{{ row.name }}</strong></td>
+                <td>{{ row.job_title }}</td>
+                <td>
+                    {% for shift in row.shifts %}
+                        <div>{{ shift.label }}{% if shift.next_day %} <small>(+1)</small>{% endif %}
+                        {% if shift.break_minutes %}<small class="text-muted">pausa {{ shift.break_minutes }} min</small>{% endif %}
+                        {% if shift.job_title and shift.job_title != row.job_title %}<small class="text-muted">{{ shift.job_title }}</small>{% endif %}</div>
+                    {% endfor %}
+                </td>
+                <td class="text-end">{{ row.hours|floatformat:"-2" }}</td>
+                <td>
+                    <div class="print-bar">
+                        {% for shift in row.shifts %}<div class="seg" style="left: {{ shift.left }}%; width: {{ shift.width }}%"></div>{% endfor %}
+                    </div>
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="5" class="text-center text-muted py-4">Nessun turno salvato per questo giorno.</td></tr>
+        {% endfor %}
+        </tbody>
+        {% if plan.rows %}
+        <tfoot>
+            <tr class="table-light">
+                <td colspan="3" class="text-end"><strong>Totale ore</strong></td>
+                <td class="text-end"><strong>{{ plan.total_hours|floatformat:"-2" }}</strong></td>
+                <td></td>
+            </tr>
+        </tfoot>
+        {% endif %}
+    </table>
+
+    {% if plan.off %}
+        <p class="small"><strong>Assenti / in off:</strong> {{ plan.off|join:", " }}</p>
+    {% endif %}
+</div>
+{% endblock content %}
