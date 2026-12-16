@@ -37,6 +37,17 @@
         </div>
     {% endif %}
 
+    {% if plan.no_contract %}
+        <div class="alert alert-warning py-2">
+            Senza contratto valido questo giorno (non disponibili): <strong>{{ plan.no_contract|join:", " }}</strong>.
+            Controlla i <a href="{% url 'scheduling:staff-list' %}" data-leave>contratti</a>.
+        </div>
+    {% endif %}
+    {% if plan.uncovered %}
+        <div class="alert alert-danger py-2">
+            Hanno turni ma nessun contratto valido questo giorno: <strong>{{ plan.uncovered|join:", " }}</strong>.
+        </div>
+    {% endif %}
     {% if plan.off %}
         <div class="alert alert-secondary py-2">
             In off questo giorno (non caricati nella timeline): <strong>{{ plan.off|join:", " }}</strong>.

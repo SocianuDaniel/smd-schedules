@@ -98,8 +98,8 @@ class DayOffPlanTests(TestCase):
     def setUp(self):
         self.user, self.company = make_company()
         self.location = self.company.owner.locations.get()
-        self.anna = make_staff(self.company, "Anna")
-        self.luca = make_staff(self.company, "Luca")
+        self.anna = make_staff(self.company, "Anna", weekly_hours=20)
+        self.luca = make_staff(self.company, "Luca", weekly_hours=20)
         services.set_day_off(self.company, self.anna, DAY, True)
 
     def test_off_people_are_not_loaded(self):

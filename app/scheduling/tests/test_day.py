@@ -8,7 +8,8 @@ from scheduling import dayplan, services
 from scheduling.models import WorkShift
 
 from .helpers import (
-    ROME, add_location, dt, make_company, make_shift, make_staff,
+    ROME, add_location, dt, make_company, make_contract, make_shift,
+    make_staff,
 )
 
 DAY = date(2026, 12, 7)  # lunedi'
@@ -47,7 +48,7 @@ class DayDataTests(TestCase):
     def setUp(self):
         _, self.company = make_company()
         self.location = self.company.owner.locations.get()
-        self.mario = make_staff(self.company)
+        self.mario = make_staff(self.company, weekly_hours=20)
 
     def test_shifts_are_hours_from_midnight(self):
         make_shift(self.company, self.mario, dt(2026, 12, 7, 22), dt(2026, 12, 8, 2),
@@ -70,6 +71,53 @@ class DayDataTests(TestCase):
         data = dayplan.day_data(self.company, DAY, self.location)
         self.assertEqual([e["name"] for e in data["employees"]], ["Mario"])
         self.assertEqual(data["employees"][0]["shifts"], [])
+
+    def test_people_without_a_valid_contract_are_not_available(self):
+        from scheduling.models import Contract
+        none = make_staff(self.company, "Mai")
+        old = make_staff(self.company, "Scaduto", weekly_hours=20)
+        old.contracts.update(end_date=date(2026, 12, 6))  # finito ieri
+        future = make_staff(self.company, "Futuro", weekly_hours=20)
+        future.contracts.update(start_date=date(2026, 12, 8))
+        data = dayplan.day_data(self.company, DAY, self.location)
+        self.assertEqual([e["name"] for e in data["employees"]], ["Mario"])
+        self.assertEqual(sorted(data["no_contract"]),
+                         ["Futuro", "Mai", "Scaduto"])
+        self.assertEqual(data["uncovered"], [])
+        self.assertIsNone(Contract.objects.filter(staff=none).first())
+
+    def test_contract_ending_today_and_variation_only_are_valid(self):
+        last = make_staff(self.company, "Ultimo", weekly_hours=20)
+        last.contracts.update(end_date=DAY)
+        var = make_staff(self.company, "Solovar")
+        make_contract(self.company, var, 10, DAY, DAY, kind="variation")
+        data = dayplan.day_data(self.company, DAY, self.location)
+        names = [e["name"] for e in data["employees"]]
+        self.assertEqual(sorted(names), ["Mario", "Solovar", "Ultimo"])
+        self.assertEqual(data["no_contract"], [])
+        later = dayplan.day_data(self.company, date(2026, 12, 8),
+                                 self.location)
+        self.assertEqual(sorted(later["no_contract"]), ["Solovar", "Ultimo"])
+
+    def test_someone_with_shifts_but_no_contract_stays_and_is_flagged(self):
+        old = make_staff(self.company, "Scaduto", weekly_hours=20)
+        old.contracts.update(end_date=date(2026, 12, 6))
+        make_shift(self.company, old, dt(2026, 12, 7, 9), dt(2026, 12, 7, 12))
+        data = dayplan.day_data(self.company, DAY, self.location)
+        by_name = {e["name"]: e for e in data["employees"]}
+        self.assertTrue(by_name["Scaduto"]["no_contract"])
+        self.assertFalse(by_name["Mario"]["no_contract"])
+        self.assertEqual(data["uncovered"], ["Scaduto"])
+        self.assertEqual(data["no_contract"], [])
+
+    def test_day_page_warns_about_missing_contracts(self):
+        user = self.company.owner.user
+        self.client.force_login(user)
+        make_staff(self.company, "Mai")
+        page = self.client.get(reverse("scheduling:day"),
+                               {"date": "2026-12-07"})
+        self.assertContains(page, "Senza contratto valido questo giorno")
+        self.assertContains(page, "Mai")
 
     def test_shift_running_past_the_window_is_locked(self):
         make_shift(self.company, self.mario, dt(2026, 12, 8, 4), dt(2026, 12, 8, 9))

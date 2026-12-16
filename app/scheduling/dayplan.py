@@ -82,6 +82,23 @@ def day_data(company, day, location):
             "locked": last > window_end + 1e-6,
         })
 
+    # Si propone solo chi ha un contratto (o una variazione) valido nel
+    # giorno; chi ha gia' dei turni resta, ma viene segnalato.
+    contracts = services.contracts_between(company, day, day)
+    people = [
+        person for person in company.staff.filter(is_active=True)
+        if person.pk not in off
+    ]
+    covered = {
+        person.pk for person in people
+        if services.terms_for_day(contracts.get(person.pk, []), day)[0]
+        is not None
+    }
+    employees = [
+        person for person in people
+        if person.pk in covered or person.pk in by_staff
+    ]
+
     return {
         "date": day.isoformat(),
         "location": location.pk,
@@ -92,14 +109,24 @@ def day_data(company, day, location):
                 "name": person.full_name,
                 "job_title": person.job_title,
                 "shifts": by_staff.get(person.pk, []),
+                "no_contract": person.pk not in covered,
             }
-            for person in company.staff.filter(is_active=True)
-            if person.pk not in off
+            for person in employees
         ],
         # Chi e' in off non viene caricato nella timeline.
         "off": [
             person.full_name
             for person in company.staff.filter(is_active=True, pk__in=off)
+        ],
+        # Senza contratto valido nel giorno e senza turni: non disponibili.
+        "no_contract": [
+            person.full_name for person in people
+            if person.pk not in covered and person.pk not in by_staff
+        ],
+        # Hanno dei turni ma nessun contratto valido nel giorno.
+        "uncovered": [
+            person.full_name for person in people
+            if person.pk not in covered and person.pk in by_staff
         ],
         "templates": daytemplates.template_list(company),
     }
