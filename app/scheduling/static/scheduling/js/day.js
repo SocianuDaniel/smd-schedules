@@ -41,7 +41,7 @@
 
   const master = new MasterTimeline({
     startHour: initial.startHour,
-    hours: 24,
+    hours: initial.hours,
     quarterWidth: 16,
     quarterHeight: 30,
     onChange: () => {
@@ -105,6 +105,17 @@
   }
 
   saveButton.addEventListener('click', saveDay);
+
+  const hoursForm = document.getElementById('day-hours-form');
+  if (hoursForm) {
+    hoursForm.addEventListener('submit', (event) => {
+      if (dirty && !window.confirm(
+        'Ci sono modifiche non salvate: cambiando l\'orario la pagina si ricarica e le perdi. Continuare?'
+      )) {
+        event.preventDefault();
+      }
+    });
+  }
 
   document.getElementById('day-print').addEventListener('click', (event) => {
     if (dirty && !window.confirm(

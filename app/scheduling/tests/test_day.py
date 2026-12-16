@@ -5,7 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from scheduling import dayplan, services
-from scheduling.models import WorkShift
+from scheduling.models import DayHours, WorkShift
 
 from .helpers import (
     ROME, add_location, dt, make_company, make_contract, make_shift,
@@ -464,7 +464,7 @@ class DayPrintTests(TestCase):
         self.assertContains(page, "Assenti / in off:</strong> Sara")
         self.assertContains(page, "window.print()")
         self.assertContains(page, "mezz'ore")
-        self.assertContains(page, "calc(100% / 96)")  # quarti d'ora
+        self.assertContains(page, "var(--hrs) * 4")  # quarti d'ora
 
     def test_empty_day(self):
         page = self.client.get(self.url, {"date": "2026-12-09"})
@@ -488,3 +488,126 @@ class DayPrintTests(TestCase):
     def test_bad_date_and_location_do_not_crash(self):
         page = self.client.get(self.url, {"date": "boh", "location": "999"})
         self.assertEqual(page.status_code, 200)
+
+
+class DayHoursTests(TestCase):
+    def setUp(self):
+        self.user, self.company = make_company()
+        self.location = self.company.owner.locations.get()
+        self.anna = make_staff(self.company, "Anna", weekly_hours=20)
+        self.client.force_login(self.user)
+        self.url = reverse("scheduling:day-hours")
+
+    def window(self, day=DAY):
+        return dayplan.day_data(self.company, day, self.location)
+
+    def post(self, **data):
+        base = {"date": DAY.isoformat(), "open": "10", "close": "23"}
+        base.update(data)
+        return self.client.post(self.url, base, follow=True)
+
+    def test_default_is_24_hours_from_6_to_6(self):
+        data = self.window()
+        self.assertEqual((data["startHour"], data["hours"]), (6, 24))
+        self.assertTrue(data["window"]["default"])
+
+    def test_custom_hours_shorten_the_timeline(self):
+        self.assertContains(self.post(), "Orario del giorno salvato")
+        data = self.window()
+        self.assertEqual((data["startHour"], data["hours"]), (10, 13))
+        self.assertFalse(data["window"]["default"])
+        other_day = self.window(date(2026, 12, 8))
+        self.assertEqual(other_day["hours"], 24)  # solo quel giorno
+
+    def test_change_and_reset(self):
+        self.post()
+        self.post(open="12", close="20")
+        self.assertEqual(self.window()["hours"], 8)
+        self.assertEqual(DayHours.objects.count(), 1)
+        self.assertContains(self.post(action="reset"), "ripristinato")
+        self.assertEqual(self.window()["hours"], 24)
+        self.assertFalse(DayHours.objects.exists())
+
+    def test_closing_after_midnight(self):
+        self.post(open="18", close="27")
+        data = self.window()
+        self.assertEqual((data["startHour"], data["hours"]), (18, 9))
+        self.assertEqual(data["window"]["close_clock"],
+                         "03:00 del giorno dopo")
+
+    def test_invalid_values_are_refused(self):
+        for bad in ({"open": "5"}, {"close": "31"}, {"open": "20", "close": "20"},
+                    {"open": "22", "close": "10"}, {"open": "x"},
+                    {"close": ""}):
+            self.post(**bad)
+        self.assertFalse(DayHours.objects.exists())
+
+    def test_window_widens_to_show_existing_shifts(self):
+        make_shift(self.company, self.anna, dt(2026, 12, 7, 8),
+                   dt(2026, 12, 7, 12))
+        make_shift(self.company, self.anna, dt(2026, 12, 7, 21),
+                   dt(2026, 12, 7, 23, 30))
+        response = self.post()  # 10-23, ma ci sono turni dalle 8 alle 23:30
+        self.assertContains(response, "ho allargato la timeline")
+        data = self.window()
+        self.assertEqual((data["startHour"], data["hours"]), (8, 16))
+        self.assertTrue(data["window"]["expanded"])
+
+    def test_window_does_not_shrink_below_default_start(self):
+        make_shift(self.company, self.anna, dt(2026, 12, 7, 22),
+                   dt(2026, 12, 8, 4))
+        self.post(open="10", close="12")
+        data = self.window()
+        self.assertEqual((data["startHour"], data["hours"]), (10, 18))
+
+    def test_page_shows_form_and_timeline_config(self):
+        self.post()
+        page = self.client.get(reverse("scheduling:day"),
+                               {"date": "2026-12-07"})
+        self.assertContains(page, 'id="day-hours-form"')
+        self.assertContains(page, "personalizzato")
+        self.assertContains(page, "Ripristina 24 ore")
+        self.assertEqual(page.context["plan"]["hours"], 13)
+        default = self.client.get(reverse("scheduling:day"),
+                                  {"date": "2026-12-08"})
+        self.assertContains(default, "24 ore, predefinito")
+        self.assertNotContains(default, "Ripristina 24 ore")
+
+    def test_print_follows_the_window(self):
+        self.post()
+        make_shift(self.company, self.anna, dt(2026, 12, 7, 12),
+                   dt(2026, 12, 7, 16))
+        data = dayplan.print_data(self.company, DAY, self.location)
+        self.assertEqual(data["hours"], 13)
+        self.assertEqual(len(data["hours_scale"]), 13)
+        self.assertEqual(data["hours_scale"][0]["label"], "10")
+        shift = data["rows"][0]["shifts"][0]
+        self.assertEqual((shift["left"], shift["width"]), (15.38, 30.77))
+        page = self.client.get(reverse("scheduling:day-print"),
+                               {"date": "2026-12-07"})
+        self.assertContains(page, "--hrs: 13")
+
+    def test_saving_a_shift_in_the_window_works_and_window_stays(self):
+        self.post(open="10", close="20")
+        body = payload(self.company, self.location,
+                       (self.anna, [{"start": 12, "end": 16}]))
+        response = self.client.post(
+            reverse("scheduling:day-save"), json.dumps(body),
+            content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["hours"], 10)
+
+    def test_other_company_location_and_post_only_and_login(self):
+        _, other = make_company("b@example.com", "B")
+        foreign = other.owner.locations.get()
+        self.post(location=foreign.pk)  # sede altrui: si usa la propria
+        self.assertEqual(DayHours.objects.get().location, self.location)
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.client.logout()
+        self.assertEqual(self.client.post(self.url, {}).status_code, 302)
+
+    def test_hours_are_per_location(self):
+        second = add_location(self.company, "Seconda")
+        self.post(location=self.location.pk)
+        data = dayplan.day_data(self.company, DAY, second)
+        self.assertEqual(data["hours"], 24)

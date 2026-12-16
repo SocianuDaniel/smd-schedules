@@ -12,7 +12,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from . import daytemplates, services
-from .models import WorkShift
+from .models import DayHours, WorkShift
 
 MAX_SHIFTS_PER_DAY = 3
 WINDOW_HOURS = 24
@@ -68,6 +68,7 @@ def day_data(company, day, location):
 
     off = services.staff_off_on(company, day)
     window_end = services.DAY_START_HOUR + WINDOW_HOURS
+    spans = []
     by_staff = {}
     for shift in shifts:
         first = _wall_hours(shift.start_at, day, tz)
@@ -81,6 +82,7 @@ def day_data(company, day, location):
             # Un turno che continua oltre il giorno non si modifica qui.
             "locked": last > window_end + 1e-6,
         })
+        spans.append((first, min(last, window_end)))
 
     # Si propone solo chi ha un contratto (o una variazione) valido nel
     # giorno; chi ha gia' dei turni resta, ma viene segnalato.
@@ -99,10 +101,14 @@ def day_data(company, day, location):
         if person.pk in covered or person.pk in by_staff
     ]
 
+    window = day_window(company, day, location, spans)
+
     return {
         "date": day.isoformat(),
         "location": location.pk,
-        "startHour": services.DAY_START_HOUR,
+        "startHour": window["open"],
+        "hours": window["close"] - window["open"],
+        "window": window,
         "employees": [
             {
                 "id": person.pk,
@@ -132,6 +138,61 @@ def day_data(company, day, location):
     }
 
 
+def _hour_label(hour):
+    text = f"{hour % 24:02d}:00"
+    return text + " del giorno dopo" if hour > 24 else text
+
+
+def day_window(company, day, location, spans=()):
+    """Finestra mostrata nella timeline: (apertura, chiusura) in ore.
+
+    Quella scelta per il giorno, oppure le 24 ore dalle 06 alle 06. Se ci
+    sono turni fuori orario la finestra si allarga per mostrarli tutti.
+    """
+    first = services.DAY_START_HOUR
+    last = first + WINDOW_HOURS
+    saved = DayHours.objects.filter(
+        company=company, location=location, date=day
+    ).first()
+    open_, close = (
+        (saved.open_hour, saved.close_hour) if saved else (first, last)
+    )
+    chosen = (open_, close)
+    for start, end in spans:
+        open_ = min(open_, max(math.floor(start + 1e-6), first))
+        close = max(close, min(math.ceil(end - 1e-6), last))
+    return {
+        "open": open_,
+        "close": close,
+        "close_clock": _hour_label(close),
+        "default": not saved,
+        "expanded": bool(saved) and (open_, close) != chosen,
+        "choice": chosen,
+    }
+
+
+def set_day_hours(company, day, location, open_hour, close_hour):
+    """Imposta l'orario del giorno. Solleva ValidationError se non valido."""
+    entry = DayHours(
+        company=company, location=location, date=day,
+        open_hour=open_hour, close_hour=close_hour,
+    )
+    entry.clean()
+    DayHours.objects.update_or_create(
+        location=location, date=day,
+        defaults={
+            "company": company, "open_hour": open_hour,
+            "close_hour": close_hour,
+        },
+    )
+
+
+def reset_day_hours(company, day, location):
+    DayHours.objects.filter(
+        company=company, location=location, date=day
+    ).delete()
+
+
 def _clock(hours):
     """Ore dalla mezzanotte -> "HH:MM" (oltre le 24 e' il giorno dopo)."""
     total = round(hours * 60)
@@ -142,6 +203,7 @@ def print_data(company, day, location):
     """Dati per la stampa del giorno: chi lavora, quando, e le barre."""
     data = day_data(company, day, location)
     first = data["startHour"]
+    length = data["hours"]
     rows = []
     total = 0.0
     for person in data["employees"]:
@@ -152,8 +214,8 @@ def print_data(company, day, location):
         for shift in sorted(person["shifts"], key=lambda s: s["start"]):
             net = shift["duration"] - shift["break_minutes"] / 60
             worked += net
-            left = (shift["start"] - first) / WINDOW_HOURS * 100
-            width = shift["duration"] / WINDOW_HOURS * 100
+            left = (shift["start"] - first) / length * 100
+            width = shift["duration"] / length * 100
             shifts.append({
                 "label": (
                     f"{_clock(shift['start'])}–"
@@ -181,10 +243,12 @@ def print_data(company, day, location):
         "hours_scale": [
             {
                 "label": f"{(first + i) % 24:02d}",
-                "left": round(i / 24 * 100, 3),
+                "left": round(i / length * 100, 3),
             }
-            for i in range(WINDOW_HOURS)
+            for i in range(length)
         ],
+        "hours": length,
+        "window": data["window"],
     }
 
 

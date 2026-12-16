@@ -6,6 +6,7 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.staticfiles import finders
+from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -230,6 +231,15 @@ def day(request):
         "location": location,
         "show_locations": len(locations) > 1,
         "start_hour": services.DAY_START_HOUR,
+        "hours_url": reverse("scheduling:day-hours"),
+        "open_choices": range(
+            services.DAY_START_HOUR, services.DAY_START_HOUR + 24),
+        "close_choices": [
+            (hour, f"{hour % 24:02d}:00"
+             + (" (giorno dopo)" if hour > 24 else ""))
+            for hour in range(
+                services.DAY_START_HOUR + 1, services.DAY_START_HOUR + 25)
+        ],
         "prev_url": _day_url(chosen - timedelta(days=1), location),
         "next_url": _day_url(chosen + timedelta(days=1), location),
         "today_url": reverse("scheduling:day"),
@@ -241,6 +251,42 @@ def day(request):
             reverse("scheduling:day"), reverse("scheduling:day-print"), 1),
         "has_staff": company.staff.filter(is_active=True).exists(),
     })
+
+
+@company_required
+@require_POST
+def day_hours(request):
+    """Imposta (o toglie) l'orario di apertura e chiusura di un giorno."""
+    company = request.company
+    chosen = services.parse_day(request.POST.get("date"), company)
+    locations = list(company.owner.locations.order_by("name", "id"))
+    location = _pick_location(locations, request.POST.get("location"))
+    back = redirect(_day_url(chosen, location))
+    if request.POST.get("action") == "reset":
+        dayplan.reset_day_hours(company, chosen, location)
+        messages.success(request, "Orario del giorno ripristinato: 24 ore.")
+        return back
+    try:
+        opening = int(request.POST.get("open", ""))
+        closing = int(request.POST.get("close", ""))
+        dayplan.set_day_hours(company, chosen, location, opening, closing)
+    except ValueError:
+        messages.error(request, "Orario non valido.")
+        return back
+    except ValidationError as error:
+        messages.error(request, " ".join(error.messages))
+        return back
+    window = dayplan.day_data(company, chosen, location)["window"]
+    if window["expanded"]:
+        messages.warning(
+            request,
+            "Ci sono turni fuori da questo orario: ho allargato la "
+            f"timeline dalle {window['open'] % 24:02d}:00 alle "
+            f"{window['close'] % 24:02d}:00 per mostrarli.",
+        )
+    else:
+        messages.success(request, "Orario del giorno salvato.")
+    return back
 
 
 @company_required

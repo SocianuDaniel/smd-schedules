@@ -634,3 +634,55 @@ class ShiftToReassign(models.Model):
 
     def __str__(self):
         return f"{self.staff}: {self.start_at:%d/%m/%Y %H:%M}"
+
+
+class DayHours(models.Model):
+    """Orario di apertura e chiusura scelto per una sede in un giorno.
+
+    Serve solo a accorciare la timeline: senza, il giorno e' di 24 ore dalle
+    06:00 alle 06:00. Le ore sono dalla mezzanotte del giorno: la chiusura
+    oltre le 24 e' il giorno dopo (30 = 06:00).
+    """
+
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name="day_hours"
+    )
+    location = models.ForeignKey(
+        "core.Location", on_delete=models.CASCADE, related_name="+"
+    )
+    date = models.DateField("giorno")
+    open_hour = models.PositiveSmallIntegerField("apertura")
+    close_hour = models.PositiveSmallIntegerField("chiusura")
+
+    class Meta:
+        verbose_name = "orario del giorno"
+        verbose_name_plural = "orari dei giorni"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["location", "date"], name="dayhours_unique_day"
+            ),
+            models.CheckConstraint(
+                condition=Q(open_hour__gte=DAY_START_HOUR)
+                & Q(close_hour__lte=DAY_START_HOUR + 24)
+                & Q(close_hour__gt=F("open_hour")),
+                name="dayhours_valid_range",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.date} {self.open_hour}-{self.close_hour}"
+
+    def clean(self):
+        first, last = DAY_START_HOUR, DAY_START_HOUR + 24
+        if self.location_id and self.company_id and (
+            self.location.owner_id != self.company.owner_id
+        ):
+            raise ValidationError("La sede non appartiene a questa azienda.")
+        if self.open_hour is None or self.close_hour is None:
+            return
+        if not first <= self.open_hour < last:
+            raise ValidationError("L'apertura deve essere tra le 06 e le 05.")
+        if not first < self.close_hour <= last:
+            raise ValidationError("La chiusura deve essere tra le 07 e le 06.")
+        if self.close_hour <= self.open_hour:
+            raise ValidationError("La chiusura deve essere dopo l'apertura.")
