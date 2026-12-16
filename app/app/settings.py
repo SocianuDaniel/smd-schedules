@@ -167,13 +167,15 @@ RECAPTCHA_PRIVATE_KEY = os.environ.get('RECAPTCHA_PRIVATE_KEY')
 RECAPTCHA_PUBLIC_KEY = os.environ.get('RECAPTCHA_PUBLIC_KEY')
 
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = 'smtp.gmail.com'
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
+EMAIL_USE_TLS = bool(int(os.environ.get('EMAIL_USE_TLS', 1)))
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD')
 
-DEFAULT_FROM_EMAIL = "admin@smdonline.net"
+DEFAULT_FROM_EMAIL = os.environ.get(
+    'DEFAULT_FROM_EMAIL', 'admin@smdonline.net'
+)
 SITE_ID = 1
 
 CELERY_BROKER_URL = 'redis://redis:6379/0'
@@ -184,21 +186,19 @@ CELERY_RESULT_BACKEND = 'redis://redis:6379/1'
 # set the celery timezone
 CELERY_TIMEZONE = 'UTC'
 
-# Indica che il proxy imposta X-Forwarded-Proto
-# SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-#
-# # Usa host forwarded
-# USE_X_FORWARDED_HOST = True
-#
-# # Non forzare redirect HTTPS lato Django (lo fa Nginx)
-# SECURE_SSL_REDIRECT = False
-#
-#
-# # CSRF per HTTPS
-# CSRF_COOKIE_SECURE = True
-# SESSION_COOKIE_SECURE = True
-#
-# # Origini CSRF per form/post
-# CSRF_TRUSTED_ORIGINS = [
-#     "https://socianudaniel.ddns.net",
-# ]
+# Origini fidate per i form (https://dominio), separate da virgola.
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',')
+    if origin.strip()
+]
+
+# HTTPS=1 quando il sito e' dietro un proxy che termina il TLS (Caddy,
+# Cloudflare, nginx con certificato...) e passa X-Forwarded-Proto. Con
+# HTTPS=0 (test su rete locale via http) i cookie restano usabili in http.
+if bool(int(os.environ.get('HTTPS', 0))):
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    USE_X_FORWARDED_HOST = True
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = int(os.environ.get('HSTS_SECONDS', 0))

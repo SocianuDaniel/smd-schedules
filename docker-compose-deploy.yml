@@ -1,38 +1,90 @@
+# Deploy su un server (Ubuntu): docker compose -f docker-compose-deploy.yml up -d --build
+# Tutte le impostazioni stanno nel file .env (vedi .env.sample e DEPLOY.md).
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-app-env: &app-env
+  DB_HOST: db
+  DB_NAME: ${DB_NAME}
+  DB_USER: ${DB_USER}
+  DB_PASS: ${DB_PASS}
+  SECRET_KEY: ${DJANGO_SECRET_KEY}
+  ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS}
+  CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
+  HTTPS: ${HTTPS:-0}
+  HSTS_SECONDS: ${HSTS_SECONDS:-0}
+  RECAPTCHA_PRIVATE_KEY: ${RECAPTCHA_PRIVATE_KEY}
+  RECAPTCHA_PUBLIC_KEY: ${RECAPTCHA_PUBLIC_KEY}
+  EMAIL_HOST: ${EMAIL_HOST:-smtp.gmail.com}
+  EMAIL_PORT: ${EMAIL_PORT:-587}
+  EMAIL_USE_TLS: ${EMAIL_USE_TLS:-1}
+  EMAIL_HOST_USER: ${EMAIL_HOST_USER}
+  EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD}
+  DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-admin@smdonline.net}
+  DOMAIN: ${DOMAIN}
+  ADMIN_EMAIL: ${ADMIN_EMAIL}
+  ADMIN_PASS: ${ADMIN_PASS}
+
 services:
+  db:
+    image: postgres:18-alpine
+    restart: always
+    logging: *logging
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASS}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - smd-network
+
+  redis:
+    image: redis:alpine
+    restart: always
+    logging: *logging
+    networks:
+      - smd-network
+
   app:
     build: .
     restart: always
+    logging: *logging
     volumes:
       - static-data:/vol/web
     environment:
-      - DB_HOST=db
-      - DB_NAME=${DB_NAME}
-      - DB_USER=${DB_USER}
-      - DB_PASS=${DB_PASS}
-      - SECRET_KEY=${DJANGO_SECRET_KEY}
-      - ALLOWED_HOSTS=${DJANGO_ALLOWED_HOSTS}
-      - RECAPTCHA_PRIVATE_KEY=${RECAPTCHA_PRIVATE_KEY}
-      - RECAPTCHA_PUBLIC_KEY=${RECAPTCHA_PUBLIC_KEY}
-      - EMAIL_HOST_USER=${EMAIL_HOST_USER}
-      - EMAIL_HOST_PASSWORD=${EMAIL_HOST_PASSWORD}
-      - DOMAIN=${DOMAIN}
-      - ADMIN_EMAIL=${ADMIN_EMAIL}
-      - ADMIN_PASS=${ADMIN_PASS}
+      <<: *app-env
+      UWSGI_WORKERS: ${UWSGI_WORKERS:-3}
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_started
     networks:
       - smd-network
 
-  db:
-    image: postgres:18-alpine
+  celery:
+    build: .
     restart: always
-    volumes:
-      - postgres-data:/var/lib/postgresql
+    logging: *logging
+    working_dir: /app
+    command: celery -A app worker --loglevel=info -P prefork --concurrency=${CELERY_CONCURRENCY:-2}
     environment:
-      - POSTGRES_DB=${DB_NAME}
-      - POSTGRES_USER=${DB_USER}
-      - POSTGRES_PASSWORD=${DB_PASS}
+      <<: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
     networks:
       - smd-network
 
@@ -40,72 +92,35 @@ services:
     build:
       context: ./proxy
     restart: always
+    logging: *logging
     depends_on:
       - app
     ports:
-      - "80:80"          # SOLO HTTP
-      # - "443:443"      # <- commentato fino a fine rate limit
+      # Per usare HTTPS con Caddy sul server: HTTP_BIND=127.0.0.1 e HTTP_PORT=8080
+      - "${HTTP_BIND:-0.0.0.0}:${HTTP_PORT:-80}:80"
     volumes:
-      - static-data:/vol/static
-      # - certbot-etc:/etc/letsencrypt   # <- commentato
-      # - certbot-www:/var/www/certbot   # <- commentato
+      - static-data:/vol/web:ro
     environment:
-      - APP_HOST=app
-      - APP_PORT=9000
-      - DOMAIN=${DOMAIN}
-      - ADMIN_EMAIL=${ADMIN_EMAIL}
+      APP_HOST: app
+      APP_PORT: 9000
+      DOMAIN: ${DOMAIN}
     networks:
       - smd-network
 
-  redis:
-    image: redis:alpine
-    restart: always
-    networks:
-      - smd-network
-
-  celery:
-    build: .
-    restart: always
-    volumes:
-      - static-data:/vol/web
-    working_dir: /app
-    command: >
-      sh -c "
-        sleep 10 &&
-        celery -A app worker --loglevel=info -P prefork
-      "
-    depends_on:
-      - redis
-      - app
-    environment:
-      - DB_HOST=db
-      - DB_NAME=${DB_NAME}
-      - DB_USER=${DB_USER}
-      - DB_PASS=${DB_PASS}
-      - SECRET_KEY=${DJANGO_SECRET_KEY}
-      - RECAPTCHA_PRIVATE_KEY=${RECAPTCHA_PRIVATE_KEY}
-      - RECAPTCHA_PUBLIC_KEY=${RECAPTCHA_PUBLIC_KEY}
-    networks:
-      - smd-network
-
+  # Monitoraggio dei task: non parte di default.
+  #   docker compose -f docker-compose-deploy.yml --profile monitoring up -d flower
+  # Raggiungibile solo dal server (127.0.0.1:5555): da fuori con un tunnel ssh.
   flower:
     build: .
-    restart: always
-    volumes:
-      - static-data:/vol/web
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    logging: *logging
     working_dir: /app
     command: celery -A app flower --port=5555
     environment:
-      - CELERY_BROKER_URL=redis://redis:6379/0
-      - DB_HOST=db
-      - DB_NAME=${DB_NAME}
-      - DB_USER=${DB_USER}
-      - DB_PASS=${DB_PASS}
-      - SECRET_KEY=${DJANGO_SECRET_KEY}
-      - RECAPTCHA_PRIVATE_KEY=${RECAPTCHA_PRIVATE_KEY}
-      - RECAPTCHA_PUBLIC_KEY=${RECAPTCHA_PUBLIC_KEY}
+      <<: *app-env
     ports:
-      - "5555:5555"
+      - "127.0.0.1:5555:5555"
     depends_on:
       - redis
       - celery
@@ -118,5 +133,3 @@ networks:
 volumes:
   postgres-data:
   static-data:
-  # certbot-etc:
-  # certbot-www:
