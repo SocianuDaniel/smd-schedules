@@ -77,6 +77,7 @@ def day_data(company, day, location):
             "start": first,
             "duration": last - first,
             "break_minutes": shift.break_minutes,
+            "job_title": shift.job_title,
             # Un turno che continua oltre il giorno non si modifica qui.
             "locked": last > window_end + 1e-6,
         })

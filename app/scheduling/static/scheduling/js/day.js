@@ -106,6 +106,11 @@
 
   saveButton.addEventListener('click', saveDay);
 
+  document.getElementById('day-add-row').addEventListener('click', () => {
+    const row = master.addBlankRow();
+    if (row) row.nameBox.focus();
+  });
+
   clearButton.addEventListener('click', () => {
     const count = master.employeeRows.reduce(
       (sum, row) => sum + row.turni.filter((turno) => !turno.dataset.locked).length, 0

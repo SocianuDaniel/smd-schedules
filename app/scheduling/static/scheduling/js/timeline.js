@@ -370,14 +370,18 @@ class EmployeeRow {
       background: 'white',
     });
 
-    this.nameBox = document.createElement('div');
-    this.nameBox.textContent = name;
-    this.nameBox.style.width = NAME_COL + 'px';
+    // Il nome e' un menu: si puo' cambiare persona scegliendo tra chi e'
+    // ancora disponibile per il giorno.
+    this.nameBox = document.createElement('select');
+    this.nameBox.className = 'row-person';
+    this.nameBox.setAttribute('aria-label', 'Dipendente di questa riga');
+    this.nameBox.style.width = (NAME_COL - 8) + 'px';
+    this.nameBox.style.marginRight = '8px';
     this.nameBox.style.fontWeight = 'bold';
-    this.nameBox.style.userSelect = 'none';
-    this.nameBox.style.overflow = 'hidden';
-    this.nameBox.style.textOverflow = 'ellipsis';
-    this.nameBox.style.whiteSpace = 'nowrap';
+    this.nameBox.addEventListener('change', () => {
+      if (this.master && this.master.swapEmployee(this, this.nameBox.value)) return;
+      this.refreshPeople(); // rifiutato: torna alla persona di prima
+    });
 
     this.infoBox = document.createElement('div');
     this.infoBox.textContent = '—';
@@ -395,6 +399,7 @@ class EmployeeRow {
     this.addButton.style.padding = '5px 8px';
     this.addButton.style.boxSizing = 'border-box';
     this.addButton.addEventListener('click', () => this.addAtFirstFreeSlot());
+    this.addButton.disabled = id === null;
 
     this.removeButton = document.createElement('button');
     this.removeButton.type = 'button';
@@ -428,8 +433,33 @@ class EmployeeRow {
     target.appendChild(this.root);
   }
 
+  /* Persona attuale piu' quelle ancora libere nel giorno. */
+  refreshPeople() {
+    const select = this.nameBox;
+    select.textContent = '';
+    if (this.id === null) {
+      const blank = document.createElement('option');
+      blank.value = '';
+      blank.textContent = '— scegli dipendente —';
+      select.appendChild(blank);
+    } else {
+      const current = document.createElement('option');
+      current.value = this.id;
+      current.textContent = this.name;
+      select.appendChild(current);
+    }
+    const free = this.master ? this.master.availablePeople() : [];
+    free.forEach((person) => {
+      const option = document.createElement('option');
+      option.value = person.id;
+      option.textContent = person.jobTitle ? `${person.name} — ${person.jobTitle}` : person.name;
+      select.appendChild(option);
+    });
+    select.value = this.id === null ? '' : String(this.id);
+  }
+
   notify(message) {
-    if (this.master) this.master.notify(`${this.name}: ${message}`, 'warning');
+    if (this.master) this.master.notify(`${this.name || 'Nuova riga'}: ${message}`, 'warning');
     else console.warn(message);
   }
 
@@ -644,7 +674,8 @@ class OpenSlotRow {
     first.textContent = '— scegli dipendente —';
     select.appendChild(first);
 
-    const people = this.master.employeeRows;
+    const previous = select.value;
+    const people = this.master.people;
     const wanted = this.jobTitle.trim().toLowerCase();
     const same = wanted
       ? people.filter((p) => p.jobTitle.trim().toLowerCase() === wanted)
@@ -667,6 +698,7 @@ class OpenSlotRow {
     };
     group(`Mansione: ${this.jobTitle}`, same);
     group('Tutti gli altri', others);
+    select.value = previous && people.some((p) => String(p.id) === previous) ? previous : '';
   }
 
   // Interfaccia usata dal Timeline per i turni (qui non ci sono conflitti).
@@ -694,7 +726,14 @@ class OpenSlotRow {
 
   assign() {
     if (!this.select.value) return;
-    const target = this.master.employeeRows.find((r) => String(r.id) === this.select.value);
+    let target = this.master.employeeRows.find((r) => String(r.id) === this.select.value);
+    let fresh = null;
+    if (!target) {
+      const person = this.master.people.find((p) => String(p.id) === this.select.value);
+      target = fresh = person && this.master.addEmployee({
+        id: person.id, nome: person.name, jobTitle: person.jobTitle,
+      });
+    }
     const info = this.timeline.getTurnoTimeInfo(this.turno);
     const created = target && target.addTurno({
       start: info.startAbs,
@@ -704,6 +743,7 @@ class OpenSlotRow {
     });
     if (!created) {
       // Conflitto o troppi turni: la riga resta e il motivo e' gia' stato mostrato.
+      if (fresh) this.master.removeEmployeeRow(fresh);
       this.select.value = '';
       return;
     }
@@ -730,6 +770,7 @@ class MasterTimeline {
     this.employeeRows = [];
     this.removedRows = [];
     this.openRows = [];
+    this.people = []; // tutti i disponibili del giorno: { id, name, jobTitle }
 
     this.root = document.createElement('div');
     this.root.style.display = 'flex';
@@ -813,8 +854,89 @@ class MasterTimeline {
     row.master = this;
     this.employeeRows.push(row);
     this.rowsContainer.appendChild(row.root);
+    // Se la persona era stata tolta in questa sessione, i suoi turni salvati
+    // restano da cancellare: li prende in carico la nuova riga.
+    row.deletedIds.push(...this.takeRemoved(dipendente.id));
+    this.refreshSelects();
     this.calculateTotalHours();
     return row;
+  }
+
+  takeRemoved(id) {
+    if (id === null || id === undefined) return [];
+    const found = this.removedRows.filter((r) => String(r.id) === String(id));
+    this.removedRows = this.removedRows.filter((r) => !found.includes(r));
+    return found.flatMap((r) => r.deleted);
+  }
+
+  /* Persone del giorno che non hanno ancora una riga. */
+  availablePeople() {
+    const used = new Set(this.employeeRows.map((r) => String(r.id)));
+    return this.people.filter((p) => !used.has(String(p.id)));
+  }
+
+  refreshSelects() {
+    this.employeeRows.forEach((row) => row.refreshPeople());
+    this.openRows.forEach((row) => { row.fillOptions(); });
+  }
+
+  /* Riga vuota: si sceglie la persona dal suo menu. */
+  addBlankRow() {
+    if (!this.availablePeople().length) {
+      this.notify('Tutti i dipendenti disponibili hanno gia\' una riga.', 'info');
+      return null;
+    }
+    const row = this.addEmployee({ id: null, nome: '', jobTitle: '' });
+    this.changed();
+    return row;
+  }
+
+  /* Mette un'altra persona al posto di quella della riga: i turni passano
+     a lei (come turni nuovi) e quelli gia' salvati della persona di prima
+     si cancellano con "Salva". Restituisce false se non si puo'. */
+  swapEmployee(row, newId) {
+    const person = this.people.find((p) => String(p.id) === String(newId));
+    if (!person || String(person.id) === String(row.id)) return false;
+    if (this.employeeRows.some((r) => String(r.id) === String(person.id))) return false;
+    if (row.turni.some((turno) => turno.dataset.locked)) {
+      this.notify(`${row.name}: ha turni bloccati che escono dalla giornata, non si puo' cambiare persona.`);
+      return false;
+    }
+    const moved = row.turni.map((turno) => {
+      const info = row.timeline.getTurnoTimeInfo(turno);
+      return {
+        start: info.startAbs,
+        duration: info.endAbs - info.startAbs,
+        breakMinutes: Number(turno.dataset.breakMinutes || 0),
+        jobTitle: turno.dataset.jobTitle || '',
+      };
+    });
+    const saved = [...row.deletedIds];
+    for (const turno of row.turni) {
+      if (turno.dataset.shiftId) saved.push(Number(turno.dataset.shiftId));
+    }
+    const next = new EmployeeRow({
+      id: person.id,
+      name: person.name,
+      jobTitle: person.jobTitle || '',
+      startHour: this.startHour,
+      hours: this.hours,
+      quarterWidth: this.quarterWidth,
+      quarterHeight: this.quarterHeight,
+    });
+    next.master = this;
+    this.rowsContainer.insertBefore(next.root, row.root);
+    this.employeeRows = this.employeeRows.map((r) => (r === row ? next : r));
+    row.root.remove();
+    if (row.id !== null && saved.length) {
+      this.removedRows.push({ id: row.id, deleted: saved });
+    }
+    next.deletedIds.push(...this.takeRemoved(person.id));
+    moved.forEach((turno) => next.addTurno(turno));
+    this.refreshSelects();
+    this.calculateTotalHours();
+    this.changed();
+    return true;
   }
 
   /* Toglie la riga di una persona dal giorno: i suoi turni sono cancellati
@@ -834,9 +956,10 @@ class MasterTimeline {
     for (const turno of row.turni) {
       if (turno.dataset.shiftId) saved.push(Number(turno.dataset.shiftId));
     }
-    if (saved.length) this.removedRows.push({ id: row.id, deleted: saved });
+    if (row.id !== null && saved.length) this.removedRows.push({ id: row.id, deleted: saved });
     this.employeeRows = this.employeeRows.filter((r) => r !== row);
     row.root.remove();
+    this.refreshSelects();
     this.calculateTotalHours();
     this.changed();
     return true;
@@ -845,6 +968,7 @@ class MasterTimeline {
   clear() {
     this.employeeRows = [];
     this.removedRows = [];
+    this.people = [];
     this.rowsContainer.textContent = '';
     this.calculateTotalHours();
   }
@@ -922,7 +1046,13 @@ class MasterTimeline {
     const open = keepOpen ? this.openSlots() : [];
     this.clear();
     this.clearOpenRows();
+    this.people = data.employees.map((person) => ({
+      id: person.id, name: person.name, jobTitle: person.job_title || '',
+    }));
+    // Se nel giorno ci sono turni, si caricano solo le persone che li hanno.
+    const anyShifts = data.employees.some((person) => person.shifts.length);
     for (const person of data.employees) {
+      if (anyShifts && !person.shifts.length) continue;
       const row = this.addEmployee({
         id: person.id, nome: person.name, jobTitle: person.job_title || '',
       });
@@ -932,12 +1062,14 @@ class MasterTimeline {
           duration: shift.duration,
           id: shift.id,
           breakMinutes: shift.break_minutes || 0,
+          jobTitle: shift.job_title || '',
           locked: Boolean(shift.locked),
           fromServer: true,
         });
       }
     }
     open.forEach((slot) => this.addOpenSlot(slot));
+    this.refreshSelects();
   }
 
   /* Formato atteso dal server. */
@@ -947,7 +1079,7 @@ class MasterTimeline {
       location,
       employees: this.removedRows.map((row) => ({
         id: row.id, deleted: row.deleted, shifts: [],
-      })).concat(this.employeeRows.map((row) => ({
+      })).concat(this.employeeRows.filter((row) => row.id !== null).map((row) => ({
         id: row.id,
         deleted: row.deletedIds,
         shifts: row.turni.map((turno) => {
