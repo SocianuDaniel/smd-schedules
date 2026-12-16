@@ -3,15 +3,15 @@
 
 {% block content %}
 <style>
-    /* Righe verticali: ora (scura), mezz'ora (media), quarto d'ora (chiara). */
+    /* Righe verticali chiare: ogni ora, mezz'ora e quarto d'ora. */
     .print-grid { background:
-        repeating-linear-gradient(to right, #495057 0, #495057 1px, transparent 1px, transparent calc(100% / 24)),
-        repeating-linear-gradient(to right, #868e96 0, #868e96 1px, transparent 1px, transparent calc(100% / 48)),
+        repeating-linear-gradient(to right, #ced4da 0, #ced4da 1px, transparent 1px, transparent calc(100% / 24)),
+        repeating-linear-gradient(to right, #ced4da 0, #ced4da 1px, transparent 1px, transparent calc(100% / 48)),
         repeating-linear-gradient(to right, #ced4da 0, #ced4da 1px, transparent 1px, transparent calc(100% / 96));
         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .print-bar { position: relative; height: 24px; border: 1px solid #868e96; }
+    .print-bar { position: relative; height: 24px; border: 1px solid #ced4da; }
     .print-bar .seg { position: absolute; top: 3px; bottom: 3px; background: rgba(13, 110, 253, .72); border: 1px solid #0a58ca; border-radius: 3px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .print-ticks { height: 7px; border-left: 1px solid #868e96; border-right: 1px solid #868e96; }
+    .print-ticks { height: 7px; border-left: 1px solid #ced4da; border-right: 1px solid #ced4da; }
     .print-scale { position: relative; height: 16px; font-size: 10px; color: #6c757d; }
     .print-scale span { position: absolute; transform: translateX(-50%); }
     .print-table td, .print-table th { vertical-align: middle; }
@@ -83,7 +83,7 @@
         {% endif %}
     </table>
 
-    <p class="small text-muted mb-1">Le righe verticali segnano le ore (scure), le mezz'ore (medie) e i quarti d'ora (chiari).</p>
+    <p class="small text-muted mb-1">Le righe verticali chiare segnano le ore, le mezz'ore e i quarti d'ora.</p>
     {% if plan.off %}
         <p class="small"><strong>Assenti / in off:</strong> {{ plan.off|join:", " }}</p>
     {% endif %}
