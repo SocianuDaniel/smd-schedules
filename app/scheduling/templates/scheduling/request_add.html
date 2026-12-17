@@ -1,0 +1,37 @@
+{% extends "home/base.html" %}
+{% block title %}Registra assenza{% endblock title %}
+{% block content %}
+<div class="container py-4" style="max-width: 640px;">
+    <a href="{% url 'scheduling:requests' %}" class="text-decoration-none">&larr; Richieste</a>
+    <h2 class="my-3">Registra un'assenza per un dipendente</h2>
+    <p class="text-muted">
+        Per esempio una malattia che il dipendente non ha comunicato. Vale subito
+        (anche per giorni passati): i turni in quei giorni vengono tolti e segnati
+        da riassegnare, e il dipendente riceve un avviso.
+    </p>
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+            <div class="alert alert-danger">
+                {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+            </div>
+        {% endif %}
+        {% for field in form.visible_fields %}
+            <div class="mb-3">
+                <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            </div>
+        {% endfor %}
+        <div class="mb-3">
+            <label class="form-label" for="decision_note">Messaggio al dipendente (facoltativo)</label>
+            <input type="text" class="form-control" id="decision_note" name="decision_note" maxlength="255" value="{{ request.POST.decision_note }}">
+        </div>
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Registra</button>
+            <a href="{% url 'scheduling:requests' %}" class="btn btn-outline-secondary">Annulla</a>
+        </div>
+    </form>
+</div>
+{% endblock content %}

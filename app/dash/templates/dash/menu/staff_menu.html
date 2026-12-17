@@ -1,4 +1,7 @@
 <li class="nav-item">
+    <a class="nav-link" href="{% url 'scheduling:notifications' %}" title="Notifiche">&#128276;{% if unread_notifications %} <span class="badge bg-danger">{{ unread_notifications }}</span>{% endif %}</a>
+</li>
+<li class="nav-item">
     <a class="nav-link" href="{% url 'scheduling:me' %}">I miei orari</a>
 </li>
 <li class="nav-item">

@@ -686,3 +686,46 @@ class DayHours(models.Model):
             raise ValidationError("La chiusura deve essere tra le 07 e le 06.")
         if self.close_hour <= self.open_hour:
             raise ValidationError("La chiusura deve essere dopo l'apertura.")
+
+
+class Notification(models.Model):
+    """Avviso per una persona: compare nella campanella e per email."""
+
+    URGENT = "urgent"
+    REQUEST = "request"
+    DECISION = "decision"
+    SCHEDULE = "schedule"
+    KINDS = [
+        (URGENT, "Urgente"),
+        (REQUEST, "Richiesta"),
+        (DECISION, "Risposta"),
+        (SCHEDULE, "Orari"),
+    ]
+
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name="notifications"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="scheduling_notifications",
+    )
+    kind = models.CharField(max_length=10, choices=KINDS)
+    title = models.CharField(max_length=200)
+    body = models.CharField(max_length=500, blank=True)
+    url = models.CharField(max_length=300, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created", "-id"]
+        indexes = [models.Index(fields=["user", "read_at"])]
+        verbose_name = "notifica"
+        verbose_name_plural = "notifiche"
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def is_unread(self):
+        return self.read_at is None

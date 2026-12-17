@@ -13,12 +13,16 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import access, dayplan, daytemplates, leave, plans, services
+from . import (
+    access, dayplan, daytemplates, leave, notifications, plans, services,
+)
 from .forms import (
-    ContractForm, LeaveBalanceForm, ShiftForm, StaffForm, TimeOffForm,
+    ContractForm, LeaveBalanceForm, OwnerTimeOffForm, ShiftForm, StaffForm,
+    TimeOffForm,
 )
 from .models import (
-    Contract, LeaveBalance, ShiftToReassign, StaffMember, TimeOffRequest,
+    Contract, LeaveBalance, Notification, ShiftToReassign, StaffMember,
+    TimeOffRequest,
     WorkShift,
 )
 
@@ -106,6 +110,25 @@ def _initial_from_query(request):
     return initial
 
 
+def _notify_shift(company, person, moment):
+    """Avvisa la persona che i suoi orari di quel giorno sono cambiati."""
+    notifications.schedule_changed(
+        company, person, services.business_day(moment, company.tz)
+    )
+
+
+def _day_signature(company, day):
+    """Turni del giorno per persona: serve a capire chi e' cambiato."""
+    start, end = services.day_bounds(day, company.tz)
+    found = {}
+    for shift in company.shifts.filter(start_at__gte=start, start_at__lt=end):
+        found.setdefault(shift.staff_id, set()).add((
+            shift.start_at, shift.end_at, shift.location_id,
+            shift.break_minutes, shift.job_title,
+        ))
+    return found
+
+
 @company_required
 def shift_create(request):
     form = ShiftForm(
@@ -115,6 +138,7 @@ def shift_create(request):
     )
     if request.method == "POST" and form.is_valid():
         shift = form.save()
+        _notify_shift(request.company, shift.staff, shift.start_at)
         messages.success(request, "Turno salvato.")
         return redirect(_shift_week_url(shift, request.company))
     return render(request, "scheduling/form.html", {
@@ -127,11 +151,15 @@ def shift_create(request):
 @company_required
 def shift_edit(request, pk):
     shift = get_object_or_404(WorkShift, pk=pk, company=request.company)
+    before = (shift.staff, shift.start_at)
     form = ShiftForm(
         request.POST or None, company=request.company, instance=shift
     )
     if request.method == "POST" and form.is_valid():
         shift = form.save()
+        _notify_shift(request.company, shift.staff, shift.start_at)
+        if before[0].pk != shift.staff_id:
+            _notify_shift(request.company, *before)
         messages.success(request, "Turno aggiornato.")
         return redirect(_shift_week_url(shift, request.company))
     return render(request, "scheduling/form.html", {
@@ -148,7 +176,9 @@ def shift_delete(request, pk):
     start = shift.start_at.astimezone(request.company.tz)
     back = _shift_week_url(shift, request.company)
     if request.method == "POST":
+        person, moment = shift.staff, shift.start_at
         shift.delete()
+        _notify_shift(request.company, person, moment)
         messages.success(request, "Turno eliminato.")
         return redirect(back)
     return render(request, "scheduling/confirm_delete.html", {
@@ -181,6 +211,8 @@ def day_off(request):
     error = services.set_day_off(request.company, person, day, action == "set")
     if error:
         messages.error(request, error)
+    else:
+        notifications.schedule_changed(request.company, person, day)
     return redirect(_week_url(day))
 
 
@@ -189,6 +221,20 @@ def day_off(request):
 def copy_week(request):
     monday = services.parse_week(request.POST.get("week"))
     copied, skipped = services.copy_week(request.company, monday)
+    if copied:
+        next_monday = monday + timedelta(days=7)
+        start = services.day_bounds(next_monday, request.company.tz)[0]
+        end = services.day_bounds(
+            next_monday + timedelta(days=7), request.company.tz
+        )[0]
+        people = StaffMember.objects.filter(
+            company=request.company, shifts__start_at__gte=start,
+            shifts__start_at__lt=end,
+        ).distinct()
+        for person in people:
+            notifications.schedule_changed(
+                request.company, person, next_monday
+            )
     if copied:
         messages.success(
             request, f"Copiati {copied} turni sulla settimana successiva."
@@ -336,10 +382,18 @@ def day_save(request):
     if location is None:
         return fail("Sede non valida.", status=404)
 
+    before = _day_signature(company, chosen)
     try:
         data = dayplan.save_day(company, chosen, location, payload)
     except dayplan.PlanError as error:
         return JsonResponse({"errors": error.errors}, status=400)
+    after = _day_signature(company, chosen)
+    changed = [
+        pk for pk in set(before) | set(after)
+        if before.get(pk) != after.get(pk)
+    ]
+    for person in company.staff.filter(pk__in=changed):
+        notifications.schedule_changed(company, person, chosen)
     return JsonResponse(data)
 
 
@@ -562,7 +616,7 @@ def my_request_new(request):
         initial=initial,
     )
     if request.method == "POST" and form.is_valid():
-        form.save()
+        notifications.request_created(form.save())
         messages.success(
             request, "Richiesta inviata: il titolare la vedra' a breve."
         )
@@ -580,7 +634,7 @@ def my_request_cancel(request, pk):
         TimeOffRequest, pk=pk, staff=request.staff,
         status=TimeOffRequest.PENDING,
     )
-    leave.cancel(item)
+    leave.cancel(item, notify_staff=False)
     messages.success(request, "Richiesta annullata.")
     return redirect("scheduling:me")
 
@@ -643,6 +697,35 @@ def request_decide(request, pk):
 
 
 @company_required
+def request_add(request):
+    """Il titolare registra un'assenza per conto di un dipendente."""
+    initial = {}
+    if request.GET.get("kind") in TimeOffRequest.KIND_LABELS:
+        initial["kind"] = request.GET["kind"]
+    if request.GET.get("staff", "").isdigit():
+        initial["staff"] = int(request.GET["staff"])
+    today = timezone.localdate(timezone=request.company.tz)
+    initial.setdefault("start_date", today)
+    form = OwnerTimeOffForm(
+        request.POST or None, company=request.company, initial=initial
+    )
+    if request.method == "POST" and form.is_valid():
+        item = form.save()
+        note = request.POST.get("decision_note", "").strip()[:255]
+        found = leave.approve(item, note, by_owner_entry=True)
+        messages.success(request, f"Registrata e approvata: {item}.")
+        for text in found or []:
+            messages.warning(request, text)
+        return redirect(
+            f"{reverse('scheduling:requests')}?status=approved"
+        )
+    return render(request, "scheduling/request_add.html", {
+        "form": form,
+        "today": today,
+    })
+
+
+@company_required
 def staff_balance(request, pk):
     person = get_object_or_404(StaffMember, pk=pk, company=request.company)
     today = timezone.localdate(timezone=request.company.tz)
@@ -681,3 +764,35 @@ def reassign_done(request, pk):
         item.resolved_at = timezone.now()
         item.save(update_fields=["resolved_at"])
     return redirect(request.POST.get("next") or "smd-dash:dash")
+
+
+@login_required
+def notification_list(request):
+    """Le notifiche della persona che ha fatto l'accesso."""
+    items = list(Notification.objects.filter(user=request.user)[:100])
+    return render(request, "scheduling/notifications.html", {
+        "items": items,
+        "is_staff_user": hasattr(request.user, "staff_profile"),
+    })
+
+
+@login_required
+def notification_go(request, pk):
+    """Segna come letta e apre la pagina collegata."""
+    item = get_object_or_404(Notification, pk=pk, user=request.user)
+    if item.read_at is None:
+        item.read_at = timezone.now()
+        item.save(update_fields=["read_at"])
+    target = item.url
+    if not target or not target.startswith("/"):
+        target = reverse("scheduling:notifications")
+    return redirect(target)
+
+
+@login_required
+@require_POST
+def notification_read_all(request):
+    Notification.objects.filter(
+        user=request.user, read_at__isnull=True
+    ).update(read_at=timezone.now())
+    return redirect("scheduling:notifications")

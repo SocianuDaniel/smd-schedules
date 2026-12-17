@@ -5,7 +5,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
-from . import services
+from . import notifications, services
 from .models import (
     DayOff, LeaveBalance, ShiftToReassign, TimeOffRequest, WorkShift,
 )
@@ -149,8 +149,12 @@ def to_reassign(company):
 
 
 @transaction.atomic
-def approve(request, note=""):
-    """Approva e mette in off i giorni. Restituisce gli avvisi."""
+def approve(request, note="", by_owner_entry=False):
+    """Approva e mette in off i giorni. Restituisce gli avvisi.
+
+    Avvisa la persona (campanella ed email); con `by_owner_entry` il testo
+    dice che l'ha registrata il titolare.
+    """
     if request.status != TimeOffRequest.PENDING:
         return None
     found = warnings(request, with_shifts=False)
@@ -170,6 +174,9 @@ def approve(request, note=""):
                 company=request.company, staff=request.staff, date=day,
                 defaults={"request": request},
             )
+    notifications.request_decided(
+        request, cancelled_shifts=cancelled, by_owner_entry=by_owner_entry
+    )
     return found
 
 
@@ -181,11 +188,12 @@ def reject(request, note=""):
     request.decision_note = note
     request.decided_at = timezone.now()
     request.save()
+    notifications.request_decided(request)
     return True
 
 
 @transaction.atomic
-def cancel(request, note=""):
+def cancel(request, note="", notify_staff=True):
     """Annulla una richiesta in attesa o gia' approvata (toglie gli off)."""
     if not request.is_open:
         return False
@@ -195,6 +203,8 @@ def cancel(request, note=""):
         request.decision_note = note
     request.decided_at = timezone.now()
     request.save()
+    if notify_staff:
+        notifications.request_decided(request)
     return True
 
 

@@ -139,3 +139,5 @@ Se hai un dominio DDNS che punta al tuo IP pubblico, il certificato HTTPS lo pre
 5. Apri `https://socianudaniel.ddns.net`. Il client DDNS (No-IP DUC) deve restare attivo sul PC o sul router.
 
 Se non funziona: il router potrebbe essere dietro CGNAT (l'IP WAN del router e' diverso da quello su https://ifconfig.me) o il provider bloccare la 80; in quel caso usa un tunnel. Il certificato richiede la 80 raggiungibile da fuori.
+
+I link nelle email di notifica usano `https://DOMAIN` (o `http://` se `HTTPS=0`); per cambiarli imposta `SITE_URL` nel `.env`.

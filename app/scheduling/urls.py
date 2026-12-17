@@ -31,6 +31,16 @@ urlpatterns = [
         "reassign/<int:pk>/done/", views.reassign_done, name="reassign-done"
     ),
     path("requests/", views.requests_list, name="requests"),
+    path("requests/add/", views.request_add, name="request-add"),
+    path("notifications/", views.notification_list, name="notifications"),
+    path(
+        "notifications/read-all/", views.notification_read_all,
+        name="notifications-read-all",
+    ),
+    path(
+        "notifications/<int:pk>/go/", views.notification_go,
+        name="notification-go",
+    ),
     path(
         "requests/<int:pk>/decide/", views.request_decide,
         name="request-decide",

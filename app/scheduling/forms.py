@@ -213,6 +213,42 @@ class TimeOffForm(AddCSSClassToFormFields, forms.ModelForm):
         return data
 
 
+class OwnerTimeOffForm(AddCSSClassToFormFields, forms.ModelForm):
+    """Il titolare registra un'assenza per conto di un dipendente
+    (per esempio una malattia non comunicata): vale subito, anche nel
+    passato."""
+
+    staff = forms.ModelChoiceField(
+        label="Dipendente", queryset=StaffMember.objects.none()
+    )
+    end_date = forms.DateField(
+        label="Al", required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
+        help_text="Se e' un solo giorno puo' restare vuoto.",
+    )
+
+    class Meta:
+        model = TimeOffRequest
+        fields = ["staff", "kind", "start_date", "end_date", "hours", "note"]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+        }
+
+    def __init__(self, *args, company, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.company = company
+        self.fields["staff"].queryset = company.staff.filter(is_active=True)
+
+    def clean(self):
+        data = super().clean()
+        start = data.get("start_date")
+        if start and not data.get("end_date"):
+            data["end_date"] = start
+        if data.get("end_date"):
+            self.instance.end_date = data["end_date"]
+        return data
+
+
 class LeaveBalanceForm(AddCSSClassToFormFields, forms.ModelForm):
     class Meta:
         model = LeaveBalance

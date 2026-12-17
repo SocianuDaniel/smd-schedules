@@ -9,6 +9,7 @@ https://docs.djangoproject.com/en/5.0/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.0/ref/settings/
 """
+import sys
 import environs
 env = environs.Env()
 # reading .env1 file
@@ -90,6 +91,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'scheduling.context.notifications',
             ],
         },
     },
@@ -177,6 +179,18 @@ DEFAULT_FROM_EMAIL = os.environ.get(
     'DEFAULT_FROM_EMAIL', 'admin@smdonline.net'
 )
 SITE_ID = 1
+
+# Indirizzo pubblico del sito: serve per i link nelle email di notifica.
+SITE_URL = os.environ.get('SITE_URL') or (
+    '{}://{}'.format(
+        'https' if bool(int(os.environ.get('HTTPS', 0))) else 'http',
+        os.environ['DOMAIN'],
+    ) if os.environ.get('DOMAIN') else ''
+)
+
+# Nei test i task Celery girano subito e le email vanno in memoria.
+if 'test' in sys.argv:
+    CELERY_TASK_ALWAYS_EAGER = True
 
 CELERY_BROKER_URL = 'redis://redis:6379/0'
 
