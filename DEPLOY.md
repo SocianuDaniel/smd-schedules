@@ -112,3 +112,18 @@ ssh -L 5555:127.0.0.1:5555 utente@server     # poi http://localhost:5555
 ```
 
 Per rifare l'import di comuni/CAP: `docker compose -f docker-compose-deploy.yml exec app python manage.py import_istat_comuni` (e `importa_cap`).
+
+## Appendice: provare tutto su un PC Windows (Docker Desktop)
+
+Va bene per un test, a patto che Docker Desktop sia avviato (backend WSL2) e il PC non vada in sospensione.
+
+1. Dopo `git pull` controlla che `scripts/run.sh` abbia fine riga LF (c'e' un `.gitattributes` che lo impone; se avevi gia' clonato, fai `git rm --cached -r . ; git reset --hard`, oppure riclona).
+2. In PowerShell: `Copy-Item .env.sample .env`, poi modifica `.env`. `DJANGO_ALLOWED_HOSTS` e `DOMAIN` devono contenere l'IP del PC in rete (`ipconfig`), oltre a `localhost`.
+3. `docker compose -f docker-compose-deploy.yml up -d --build`
+4. Se la porta 80 e' occupata (IIS, Skype, ecc.) metti `HTTP_PORT=8080` nel `.env` e apri `http://IP-DEL-PC:8080`.
+5. Firewall di Windows: consenti la porta scelta in ingresso solo per la rete privata.
+6. Backup: `sh scripts/backup.sh` da Git Bash o WSL.
+
+**Chi puo' collegarsi:**
+- Colleghi nella stessa rete/Wi-Fi: basta `http://IP-DEL-PC`, non serve toccare il router.
+- Da fuori (casa dei dipendenti): serve il port forwarding 80/443 sul router, IP fisso o DNS dinamico e un dominio. Ti sconsiglio di esporre un PC personale su Internet: preferisci Cloudflare Tunnel o Tailscale, che non richiedono porte aperte e danno HTTPS.
