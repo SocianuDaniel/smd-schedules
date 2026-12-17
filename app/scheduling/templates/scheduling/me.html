@@ -1,38 +1,52 @@
 {% extends "home/base.html" %}
 {% block title %}I miei orari{% endblock title %}
 {% block content %}
-<div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center">
-        <h2 class="mb-0">Ciao {{ person.first_name }}</h2>
+<div class="container py-4" style="max-width: 760px;">
+    <div class="d-flex justify-content-between align-items-start mb-3">
+        <div>
+            <h2 class="page-title">Ciao {{ person.first_name }}</h2>
+            <div class="text-muted">{{ company.name }}</div>
+        </div>
         <a class="btn btn-outline-secondary btn-sm" href="{% url 'scheduling:my-profile' %}">Il mio profilo</a>
     </div>
-    <div class="text-muted mb-3">{{ company.name }}</div>
 
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <a class="btn btn-outline-secondary btn-sm" href="?week={{ prev_week|date:'Y-m-d' }}">&larr; Settimana prima</a>
-        <strong>
-            {{ monday|date:"d/m" }} – {{ last_day|date:"d/m/Y" }}
-            {% if monday == this_week %}<span class="badge bg-primary">questa settimana</span>{% else %}
-            <a class="small ms-2" href="{% url 'scheduling:me' %}">oggi</a>{% endif %}
-        </strong>
-        <a class="btn btn-outline-secondary btn-sm" href="?week={{ next_week|date:'Y-m-d' }}">Settimana dopo &rarr;</a>
+    {% if next_shift %}
+    <div class="hero-card mb-4">
+        <div class="small">Prossimo turno</div>
+        <div class="big">{{ next_shift.when }}</div>
+        <div>
+            {{ next_shift.label }}
+            {% if next_shift.location %}<span class="small"> · {{ next_shift.location }}</span>{% endif %}
+            {% if next_shift.job_title %}<span class="small"> · {{ next_shift.job_title }}</span>{% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="d-flex justify-content-between align-items-center mb-3 gap-2">
+        <a class="btn btn-outline-secondary btn-sm" href="?week={{ prev_week|date:'Y-m-d' }}">&larr;</a>
+        <div class="text-center">
+            <strong>{{ monday|date:"d/m" }} – {{ last_day|date:"d/m/Y" }}</strong>
+            {% if monday == this_week %}<span class="badge bg-primary ms-1">questa settimana</span>{% else %}
+            <a class="small ms-2" href="{% url 'scheduling:me' %}">torna a oggi</a>{% endif %}
+        </div>
+        <a class="btn btn-outline-secondary btn-sm" href="?week={{ next_week|date:'Y-m-d' }}">&rarr;</a>
     </div>
 
     <ul class="list-group mb-3">
         {% for cell in cells %}
-        <li class="list-group-item d-flex justify-content-between align-items-start{% if cell.date == today %} border-primary{% endif %}">
-            <div>
-                <strong>{{ cell.name }} {{ cell.date|date:"d/m" }}</strong>
-                {% if cell.date == today %}<span class="badge bg-primary ms-1">oggi</span>{% endif %}
+        <li class="list-group-item day-row d-flex justify-content-between align-items-start{% if cell.date == today %} today{% endif %}">
+            <div class="dow">
+                <strong>{{ cell.name }}</strong>
+                <div class="small text-muted">{{ cell.date|date:"d/m" }}{% if cell.date == today %} <span class="badge bg-primary">oggi</span>{% endif %}</div>
             </div>
             <div class="text-end">
                 {% for shift in cell.shifts %}
                     <div>
-                        {{ shift.label }}
-                        <small class="text-muted">
+                        <strong>{{ shift.label }}</strong>
+                        <div class="small text-muted">
                             {% if shift.job_title %}{{ shift.job_title }}{% endif %}
-                            {% if shift.location %} · {{ shift.location }}{% endif %}
-                        </small>
+                            {% if shift.location %}{% if shift.job_title %} · {% endif %}{{ shift.location }}{% endif %}
+                        </div>
                     </div>
                 {% empty %}
                     {% if cell.off %}<span class="badge bg-secondary">{{ cell.off_label|lower }}</span>
@@ -53,15 +67,21 @@
         <h5 class="mb-0">Le mie richieste</h5>
         <a class="btn btn-primary btn-sm" href="{% url 'scheduling:my-request-new' %}">Nuova richiesta</a>
     </div>
-    <p class="text-muted small">
-        Ferie {{ balance.year }} rimaste: <strong>{{ balance.vacation_left|floatformat:"-1" }}</strong> giorni ·
-        permessi rimasti: <strong>{{ balance.hours_left|floatformat:"-1" }}</strong> ore
-    </p>
+    <div class="row g-3 mb-3">
+        <div class="col-6"><div class="card"><div class="card-body py-2">
+            <div class="small text-muted">Ferie {{ balance.year }} rimaste</div>
+            <strong class="fs-5">{{ balance.vacation_left|floatformat:"-1" }}</strong> giorni
+        </div></div></div>
+        <div class="col-6"><div class="card"><div class="card-body py-2">
+            <div class="small text-muted">Permessi rimasti</div>
+            <strong class="fs-5">{{ balance.hours_left|floatformat:"-1" }}</strong> ore
+        </div></div></div>
+    </div>
     <ul class="list-group">
         {% for item in requests %}
         <li class="list-group-item d-flex justify-content-between align-items-center">
             <div>
-                {{ item.kind_label }} · {{ item.period }}{% if item.hours %} · {{ item.hours|floatformat:"-1" }} h{% endif %}
+                <strong>{{ item.kind_label }}</strong> · {{ item.period }}{% if item.hours %} · {{ item.hours|floatformat:"-1" }} h{% endif %}
                 {% if item.decision_note %}<div class="small text-muted">Risposta: {{ item.decision_note }}</div>{% endif %}
             </div>
             <div class="d-flex gap-2 align-items-center">

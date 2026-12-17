@@ -21,9 +21,8 @@ from .forms import (
     TimeOffForm,
 )
 from .models import (
-    Contract, LeaveBalance, Notification, ShiftToReassign, StaffMember,
-    TimeOffRequest,
-    WorkShift,
+    WEEKDAYS, Contract, LeaveBalance, Notification, ShiftToReassign,
+    StaffMember, TimeOffRequest, WorkShift,
 )
 
 
@@ -577,6 +576,22 @@ def my_profile(request):
     })
 
 
+def _next_shift(person, tz):
+    """Il prossimo turno della persona, con orari gia' nel fuso azienda."""
+    shift = person.shifts.filter(end_at__gte=timezone.now()).select_related(
+        "location"
+    ).order_by("start_at").first()
+    if shift is None:
+        return None
+    start, end = shift.start_at.astimezone(tz), shift.end_at.astimezone(tz)
+    return {
+        "when": f"{dict(WEEKDAYS)[start.weekday()]} {start:%d/%m}",
+        "label": f"{start:%H:%M}–{end:%H:%M}",
+        "location": shift.location,
+        "job_title": shift.job_title,
+    }
+
+
 @staff_required
 def me(request):
     """I miei orari: la settimana della persona che ha fatto l'accesso."""
@@ -598,6 +613,7 @@ def me(request):
         "prev_week": monday - timedelta(days=7),
         "next_week": monday + timedelta(days=7),
         "this_week": services.monday_of(today),
+        "next_shift": _next_shift(request.staff, request.company.tz),
         "balance": leave.balance(request.staff, today.year),
         "requests": request.staff.time_off_requests.filter(
             end_date__gte=today - timedelta(days=30)

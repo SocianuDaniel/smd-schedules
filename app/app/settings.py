@@ -138,7 +138,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Europe/Rome'
 
 USE_I18N = True
 
@@ -179,6 +179,10 @@ DEFAULT_FROM_EMAIL = os.environ.get(
     'DEFAULT_FROM_EMAIL', 'admin@smdonline.net'
 )
 SITE_ID = 1
+
+# I messaggi di Django usano le classi degli avvisi Bootstrap.
+from django.contrib.messages import constants as message_constants  # noqa: E402
+MESSAGE_TAGS = {message_constants.ERROR: 'danger'}
 
 # Indirizzo pubblico del sito: serve per i link nelle email di notifica.
 SITE_URL = os.environ.get('SITE_URL') or (

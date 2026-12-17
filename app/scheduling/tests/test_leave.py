@@ -303,7 +303,7 @@ class EmployeeRequestViewTests(TestCase):
         page = self.client.get(reverse("scheduling:me"), {
             "week": "2026-12-14"})
         self.assertNotContains(page, "Malattia")
-        self.assertContains(page, "<strong>22</strong> giorni")
+        self.assertContains(page, ">22</strong> giorni")
 
     def test_approved_vacation_shows_on_my_week(self):
         item = make_request(self.company, self.anna, start=D(2026, 12, 16),

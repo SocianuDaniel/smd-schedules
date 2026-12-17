@@ -1,0 +1,158 @@
+/* Tema dell'app: si carica dopo Bootstrap. Per cambiare colore basta
+   modificare --brand e --brand-dark. */
+:root {
+    --brand: #4f46e5;
+    --brand-dark: #4338ca;
+    --brand-soft: #eef2ff;
+    --ink: #1e293b;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --bg: #f6f7fb;
+    --card: #ffffff;
+    --radius: 14px;
+    --shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 4px 14px rgba(15, 23, 42, .05);
+}
+
+html { scroll-behavior: smooth; }
+body {
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, h4, h5 { font-weight: 650; letter-spacing: -.015em; }
+a { color: var(--brand); }
+a:hover { color: var(--brand-dark); }
+.text-muted { color: var(--muted) !important; }
+
+/* Barra in alto */
+.app-nav {
+    background: rgba(255, 255, 255, .92);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; z-index: 1030;
+    min-height: 62px;
+}
+.app-nav .navbar-brand {
+    font-weight: 750; letter-spacing: -.02em; color: var(--ink);
+    display: flex; align-items: center; gap: .55rem;
+}
+.brand-mark {
+    width: 30px; height: 30px; border-radius: 9px;
+    background: linear-gradient(135deg, var(--brand), #818cf8);
+    color: #fff; display: inline-flex; align-items: center;
+    justify-content: center; font-size: .95rem;
+}
+.app-nav .nav-link {
+    color: var(--muted); font-weight: 500; border-radius: 9px;
+    padding: .45rem .8rem !important; margin: 0 .1rem;
+}
+.app-nav .nav-link:hover { color: var(--ink); background: #f1f5f9; }
+.app-nav .nav-link.active { color: var(--brand); background: var(--brand-soft); }
+.app-nav .btn-link-plain {
+    background: none; border: 0; color: inherit; font: inherit; padding: 0;
+}
+.bell { position: relative; font-size: 1.1rem; }
+.bell .badge { font-size: .62rem; position: absolute; top: 1px; right: 0; }
+.dropdown-menu {
+    border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: var(--shadow); padding: .4rem;
+}
+.dropdown-item { border-radius: 8px; padding: .5rem .8rem; }
+.dropdown-item:active { background: var(--brand); }
+
+/* Contenitori */
+.card, .list-group, .table-responsive-card {
+    border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); background: var(--card);
+}
+.list-group { overflow: hidden; }
+.list-group-item { border-color: var(--line); padding: .85rem 1rem; }
+.list-group-item-action:hover { background: #f8fafc; }
+.card-body { padding: 1.1rem 1.25rem; }
+
+/* Pulsanti */
+.btn { border-radius: 10px; font-weight: 550; padding: .5rem 1rem; }
+.btn-sm { border-radius: 8px; padding: .3rem .7rem; }
+.btn-primary { background: var(--brand); border-color: var(--brand); }
+.btn-primary:hover, .btn-primary:focus, .btn-primary:active {
+    background: var(--brand-dark) !important; border-color: var(--brand-dark) !important;
+}
+.btn-outline-primary { color: var(--brand); border-color: var(--brand); }
+.btn-outline-primary:hover { background: var(--brand); border-color: var(--brand); color: #fff; }
+.btn-outline-secondary { color: var(--muted); border-color: var(--line); background: #fff; }
+.btn-outline-secondary:hover { background: #f1f5f9; color: var(--ink); border-color: var(--line); }
+.btn-outline-dark { border-radius: 10px; }
+.btn:focus, .form-control:focus, .form-select:focus {
+    box-shadow: 0 0 0 .22rem rgba(79, 70, 229, .18);
+}
+
+/* Form */
+.form-control, .form-select {
+    border-radius: 10px; border-color: #cbd5e1; padding: .55rem .8rem;
+}
+.form-control:focus, .form-select:focus { border-color: var(--brand); }
+.form-label { font-weight: 550; font-size: .9rem; margin-bottom: .3rem; }
+.form-text { color: var(--muted); }
+
+/* Tabelle */
+.table { --bs-table-bg: transparent; }
+.table > :not(caption) > * > * { padding: .7rem .8rem; border-color: var(--line); }
+.table thead th, .table-light {
+    background: #f8fafc !important; color: var(--muted);
+    font-size: .78rem; text-transform: uppercase; letter-spacing: .05em;
+    font-weight: 650; border-bottom: 1px solid var(--line);
+}
+.table-hover > tbody > tr:hover > * { background: #f8fafc; }
+
+/* Badge e avvisi */
+.badge { border-radius: 999px; font-weight: 600; padding: .38em .7em; }
+.badge.bg-primary { background: var(--brand) !important; }
+.badge.bg-success { background: #dcfce7 !important; color: #166534; }
+.badge.bg-warning { background: #fef3c7 !important; color: #92400e !important; }
+.badge.bg-secondary { background: #e2e8f0 !important; color: #475569; }
+.badge.bg-danger { background: #dc2626 !important; }
+.alert { border: 0; border-radius: 12px; box-shadow: var(--shadow); }
+.alert-success { background: #ecfdf5; color: #065f46; }
+.alert-danger { background: #fef2f2; color: #991b1b; }
+.alert-warning { background: #fffbeb; color: #92400e; }
+.alert-info { background: #eff6ff; color: #1e40af; }
+.flash-wrap { padding-top: 1rem; }
+
+/* Riquadri statistiche (dashboard) */
+.stat { border-left: 4px solid var(--brand) !important; }
+.stat .num { font-size: 1.9rem; font-weight: 700; line-height: 1.1; }
+.stat.warn { border-left-color: #dc2626 !important; }
+.stat.ok { border-left-color: #16a34a !important; }
+
+/* Pagina "I miei orari" */
+.hero-card {
+    background: linear-gradient(135deg, var(--brand), #6366f1 60%, #818cf8);
+    color: #fff; border-radius: var(--radius); padding: 1.4rem 1.5rem;
+    box-shadow: 0 8px 24px rgba(79, 70, 229, .25);
+}
+.hero-card .small, .hero-card .text-muted { color: rgba(255, 255, 255, .8) !important; }
+.hero-card .big { font-size: 1.6rem; font-weight: 700; letter-spacing: -.02em; }
+.day-row.today { background: var(--brand-soft); }
+.day-row .dow { min-width: 4.2rem; }
+
+.page-title { margin-bottom: .2rem; }
+.back-link { color: var(--muted); text-decoration: none; font-size: .9rem; }
+.back-link:hover { color: var(--ink); }
+
+.site-footer { color: var(--muted); font-size: .8rem; padding: 2rem 0; text-align: center; }
+
+/* Login e form centrati */
+.auth-card { max-width: 440px; margin: 3rem auto; }
+
+@media (max-width: 575px) {
+    .container { padding-left: 16px; padding-right: 16px; }
+    h2 { font-size: 1.45rem; }
+}
+
+/* Schede e pillole */
+.nav-pills .nav-link { color: var(--muted); border-radius: 10px; font-weight: 550; }
+.nav-pills .nav-link:hover { color: var(--ink); background: #eef0f6; }
+.nav-pills .nav-link.active, .nav-pills .show > .nav-link {
+    background: var(--brand); color: #fff;
+}

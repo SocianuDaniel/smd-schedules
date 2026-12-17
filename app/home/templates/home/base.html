@@ -1,86 +1,59 @@
-
-
-<!DOCTYPE html>
-<html lang="en">
+{% load static %}<!DOCTYPE html>
+<html lang="it">
 <head>
-    {% load static  %}
-    <title>
-        {% block title %}{% endblock %}
-    </title>
-
+    <title>{% block title %}{% endblock %} · Smdonline</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#4f46e5">
+
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-EVSTQN3/azprG1Anm3QDgpJLIm9Nao0Yz1ztcQTwFspd3yD65VohhpuuCOmLASjC" crossorigin="anonymous">
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-MrcW6ZMFYlzcLA8Nl+NtUVF0sA7MsXsP1UyJoMp4YLEuNSfAP+JcXn/tWtIaxVXM" crossorigin="anonymous"></script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=Open+Sans:ital,wght@0,300..800;1,300..800&family=Roboto:ital,wght@0,100..900;1,100..900&family=Ubuntu:ital,wght@0,300;0,400;0,500;0,700;1,300;1,400;1,500;1,700&family=Unna:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
-    <head>
-  <script src="https://www.google.com/recaptcha/enterprise.js?render=6LddhCUsAAAAAEcl8qnQySsB13YerJqqh_jnAF6a"></script>
-  <!-- Your code -->
-</head>
- <head>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://www.google.com/recaptcha/enterprise.js?render=6LddhCUsAAAAAEcl8qnQySsB13YerJqqh_jnAF6a"></script>
+    <script src="https://kit.fontawesome.com/a0cc324604.js" crossorigin="anonymous"></script>
 
-
-
-<style>
-
-    .smd-navbar{
-
-        min-height: 100px;
-        background-color: #a6d2ef;
-        border-bottom: 1px solid #6d7678;
-    }
-    .error{
-        color: red;
-        font-size: large;
-
-    }
-</style>
+    <link href="{% static 'home/css/theme.css' %}" rel="stylesheet">
+    <style>.error { color: red; font-size: large; }</style>
     {% block style_link %}{% endblock style_link %}
     {% block extra_style %}{% endblock extra_style %}
-    <script src="https://kit.fontawesome.com/a0cc324604.js" crossorigin="anonymous"></script>
-    
-
 </head>
 <body>
-<nav class="navbar navbar-expand-sm smd-navbar">
+<nav class="navbar navbar-expand-lg navbar-light app-nav">
   <div class="container">
-    <a class="navbar-brand" href="{% url 'home:home' %}">Smdonline</a>
-    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#collapsibleNavbar">
+    <a class="navbar-brand" href="{% if user.is_authenticated %}{% if user.staff_profile %}{% url 'scheduling:me' %}{% else %}{% url 'smd-dash:dash' %}{% endif %}{% else %}{% url 'home:home' %}{% endif %}">
+        <span class="brand-mark">&#9719;</span>Smdonline
+    </a>
+    <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#collapsibleNavbar" aria-label="Menu">
       <span class="navbar-toggler-icon"></span>
     </button>
-    <div class="collapse navbar-collapse justify-content-end" id="collapsibleNavbar">
-      <ul class="navbar-nav mr-auto">
+    <div class="collapse navbar-collapse" id="collapsibleNavbar">
+      <ul class="navbar-nav ms-auto align-items-lg-center">
           {% if user.is_authenticated %}
-          <li class="nav-item">
-            {% if user.staff_profile %}{% include 'dash/menu/staff_menu.html' %}{% else %}{% include 'dash/menu/owner_menu.html' %}{% endif %}
-        </li>
-
-              {% else %}
-              <li class="nav-item">
-                    <a class="nav-link" href="{% url 'owner:register' %}">Register</a>
-              </li>
-              <li class="nav-item">
-                 <a class="nav-link" href="{% url 'smd-dash:user-login' %}">Login</a>
-              </li>
+              {% if user.staff_profile %}{% include 'dash/menu/staff_menu.html' %}{% else %}{% include 'dash/menu/owner_menu.html' %}{% endif %}
+          {% else %}
+              <li class="nav-item"><a class="nav-link" href="{% url 'owner:register' %}">Registrati</a></li>
+              <li class="nav-item"><a class="btn btn-primary btn-sm ms-lg-2" href="{% url 'smd-dash:user-login' %}">Accedi</a></li>
           {% endif %}
-
-
       </ul>
     </div>
   </div>
 </nav>
 {% if messages %}
+<div class="container flash-wrap">
     {% for message in messages %}
-    <div class="  {% if message.tags %} {{ message.tags }}{% endif %} alert" role="alert">{{ message }}</div>
+    <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Chiudi"></button>
+    </div>
     {% endfor %}
+</div>
 {% endif %}
-{%block content %}
-{% endblock %} 
+{% block content %}
+{% endblock %}
 
 {% block extra_js %}{% endblock extra_js %}
 </body>
 </html>
-

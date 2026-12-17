@@ -1,57 +1,27 @@
+{% with view=request.resolver_match.view_name %}
+<li class="nav-item"><a class="nav-link{% if view == 'smd-dash:dash' %} active{% endif %}" href="{% url 'smd-dash:dash' %}">Dashboard</a></li>
+<li class="nav-item"><a class="nav-link{% if view == 'scheduling:week' %} active{% endif %}" href="{% url 'scheduling:week' %}">Settimana</a></li>
+<li class="nav-item"><a class="nav-link{% if view == 'scheduling:day' %} active{% endif %}" href="{% url 'scheduling:day' %}">Giorno</a></li>
+<li class="nav-item"><a class="nav-link{% if view == 'scheduling:staff-list' %} active{% endif %}" href="{% url 'scheduling:staff-list' %}">Dipendenti</a></li>
 <li class="nav-item">
-    <a class="nav-link" href="{% url 'scheduling:notifications' %}" title="Notifiche">&#128276;{% if unread_notifications %} <span class="badge bg-danger">{{ unread_notifications }}</span>{% endif %}</a>
+    <a class="nav-link{% if view == 'scheduling:requests' %} active{% endif %}" href="{% url 'scheduling:requests' %}">Richieste{% if pending_requests %} <span class="badge bg-danger">{{ pending_requests }}</span>{% endif %}</a>
+</li>
+<li class="nav-item"><a class="nav-link{% if view == 'location:dash' %} active{% endif %}" href="{% url 'location:dash' %}">Sedi</a></li>
+<li class="nav-item">
+    <a class="nav-link bell{% if view == 'scheduling:notifications' %} active{% endif %}" href="{% url 'scheduling:notifications' %}" title="Notifiche" aria-label="Notifiche">&#128276;{% if unread_notifications %}<span class="badge bg-danger">{{ unread_notifications }}</span>{% endif %}</a>
 </li>
 <li class="nav-item dropdown">
-    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Profilo</a>
-    <ul class="dropdown-menu">
-
-        <li>
-            <a class="dropdown-item" href="{% url 'scheduling:week' %}">Turni</a>
-        </li>
-        <li>
-            <a class="dropdown-item" href="{% url 'scheduling:requests' %}">Richieste</a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" href="{% url 'smd-dash:dash' %}">Area personale</a>
-        </li>
-        <li>
-              <a class="dropdown-item" href="{% url 'smd-dash:profile-view'  %}">Il mio profilo</a>
-        </li>
-        <li>
-              <a class="dropdown-item" href="{% url 'location:dash'  %}">Locations </a>
-        </li>
-        <li>
-            <a class="nav-link" href="{% url 'smd-dash:user-change-password' %}">Cambia Password </a></li>
+    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Account</a>
+    <ul class="dropdown-menu dropdown-menu-end">
+        <li><a class="dropdown-item" href="{% url 'smd-dash:profile-view' %}">Il mio profilo</a></li>
+        <li><a class="dropdown-item" href="{% url 'smd-dash:user-change-password' %}">Cambia password</a></li>
+        <li><hr class="dropdown-divider"></li>
         <li>
             <form action="{% url 'smd-dash:user-logout' %}" method="post">
                 {% csrf_token %}
-                <input type="submit" value="Logout" class="btn"></input>
+                <button type="submit" class="dropdown-item">Esci</button>
             </form>
         </li>
-
     </ul>
 </li>
-{% if user.owner.count %}
-    <li class="nav-item dropdown">
-        <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Owner</a>
-        <ul class="dropdown-menu">
-<!--            <li>-->
-<!--                <a class="dropdown-item" href="{% url 'location:dash' %}">Locations</a>-->
-<!--            </li>-->
-<!--            <li>-->
-<!--                <a class="dropdown-item" href="{% url 'role:dash' %}">Roles</a>-->
-<!--            </li>-->
-<!--            <li>-->
-<!--                <a class="dropdown-item" href="{% url 'contract:dash' %}">Contracts</a>-->
-<!--            </li>-->
-<!--            <li>-->
-<!--                <a class="dropdown-item" href="{% url 'employee:dash' %}">Employees</a>-->
-<!--            </li>-->
-<!--            <li>-->
-<!--                <a class="dropdown-item" href="{% url 'schedule:dash' %}">Schedules</a>-->
-<!--            </li>-->
-
-
-        </ul>
-    </li>
-{% endif %}
+{% endwith %}

@@ -7,10 +7,6 @@
     <h2 class="mb-1 mt-2">Il mio profilo</h2>
     <div class="text-muted mb-3">{{ company.name }} · {{ request.user.email }}</div>
 
-    {% if messages %}{% for m in messages %}
-        <div class="alert alert-{{ m.tags|default:'info' }}">{{ m }}</div>
-    {% endfor %}{% endif %}
-
     <form method="post" id="indirizzo-form"
           data-url-province="{% url 'home:ajax_load_provincie' %}"
           data-url-comuni="{% url 'home:ajax_load_comuni' %}"
