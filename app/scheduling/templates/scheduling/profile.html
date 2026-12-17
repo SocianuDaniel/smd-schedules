@@ -7,7 +7,8 @@
     <h2 class="mb-1 mt-2">Il mio profilo</h2>
     <div class="text-muted mb-3">{{ company.name }} · {{ request.user.email }}</div>
 
-    <form method="post" id="indirizzo-form"
+    <div class="card"><div class="card-body p-4">
+<form method="post" id="indirizzo-form"
           data-url-province="{% url 'home:ajax_load_provincie' %}"
           data-url-comuni="{% url 'home:ajax_load_comuni' %}"
           data-url-caps="{% url 'home:ajax_load_caps' %}">
@@ -26,6 +27,7 @@
         {% endfor %}
         <button type="submit" class="btn btn-primary">Salva</button>
     </form>
+</div></div>
 </div>
 {% endblock content %}
 {% block extra_js %}{% include 'core/base/address_js.html' %}{% endblock extra_js %}

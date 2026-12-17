@@ -13,7 +13,8 @@
         <a class="btn btn-primary" href="{% url 'scheduling:staff-add' %}">Aggiungi dipendente</a>
     </div>
 
-    <table class="table align-middle">
+    <div class="card"><div class="table-responsive">
+    <table class="table align-middle mb-0">
         <thead class="table-light">
             <tr><th>Nome</th><th>Mansione</th><th>Ore contratto</th><th>Riposo</th><th>Stato</th><th>Accesso</th><th></th></tr>
         </thead>
@@ -80,5 +81,6 @@
             {% endfor %}
         </tbody>
     </table>
+    </div></div>
 </div>
 {% endblock content %}

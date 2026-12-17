@@ -8,7 +8,8 @@
         Ferie rimaste {{ balance.year }}: <strong>{{ balance.vacation_left|floatformat:"-1" }}</strong> giorni ·
         permessi rimasti: <strong>{{ balance.hours_left|floatformat:"-1" }}</strong> ore
     </p>
-    <form method="post" novalidate>
+    <div class="card"><div class="card-body p-4">
+<form method="post" novalidate>
         {% csrf_token %}
         {% if form.non_field_errors %}
             <div class="alert alert-danger">
@@ -28,5 +29,6 @@
             <a href="{% url 'scheduling:me' %}" class="btn btn-outline-secondary">Annulla</a>
         </div>
     </form>
+</div></div>
 </div>
 {% endblock content %}

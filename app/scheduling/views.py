@@ -94,6 +94,7 @@ def week(request):
         "prev_url": _week_url(monday - timedelta(days=7)),
         "next_url": _week_url(monday + timedelta(days=7)),
         "today_url": _week_url(date.today()),
+        "today": timezone.localdate(timezone=request.company.tz),
         "has_staff": request.company.staff.filter(is_active=True).exists(),
         "to_reassign": leave.to_reassign(request.company).count(),
     }

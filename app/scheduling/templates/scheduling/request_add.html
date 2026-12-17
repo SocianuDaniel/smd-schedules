@@ -9,7 +9,8 @@
         (anche per giorni passati): i turni in quei giorni vengono tolti e segnati
         da riassegnare, e il dipendente riceve un avviso.
     </p>
-    <form method="post" novalidate>
+    <div class="card"><div class="card-body p-4">
+<form method="post" novalidate>
         {% csrf_token %}
         {% if form.non_field_errors %}
             <div class="alert alert-danger">
@@ -33,5 +34,6 @@
             <a href="{% url 'scheduling:requests' %}" class="btn btn-outline-secondary">Annulla</a>
         </div>
     </form>
+</div></div>
 </div>
 {% endblock content %}

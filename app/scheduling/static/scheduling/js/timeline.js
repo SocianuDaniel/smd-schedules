@@ -13,16 +13,19 @@
 
 const NAME_COL = 150;
 const INFO_COL = 210;
-const BTN_COL = 90;
+const BTN_COL = 112;
 const MAX_TURNI = 3;
 const MIN_BLOCKS = 4; // un'ora, in quarti d'ora
 const DEFAULT_DURATION = 4; // ore
 
-const TURNO_COLOR = 'rgba(0,128,255,0.5)';
-const CONFLICT_COLOR = 'rgba(220,53,69,0.6)';
-const LOCKED_COLOR = 'rgba(108,117,125,0.45)';
-const OPEN_COLOR = 'rgba(255,159,64,0.65)';
-const OPEN_BG = '#fff8e1';
+const TURNO_COLOR = '#6366f1';
+const CONFLICT_COLOR = '#ef4444';
+const LOCKED_COLOR = '#94a3b8';
+const OPEN_COLOR = '#ea580c';
+const OPEN_BG = '#fff7ed';
+const HOUR_LINE = '#94a3b8';
+const QUARTER_LINE = '#cbd5e1';
+const GRID_LINE = '#e2e8f0';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const formatTime = (hour, minute) => `${pad2(hour)}:${pad2(minute)}`;
@@ -54,9 +57,11 @@ class TimelineHeader {
       hourBox.style.display = 'flex';
       hourBox.style.alignItems = 'center';
       hourBox.style.justifyContent = 'center';
-      hourBox.style.fontWeight = 'bold';
-      hourBox.style.borderLeft = '1px solid black';
-      hourBox.style.borderBottom = '1px solid black';
+      hourBox.style.fontWeight = '600';
+      hourBox.style.fontSize = '13px';
+      hourBox.style.color = '#475569';
+      hourBox.style.borderLeft = '1px solid ' + HOUR_LINE;
+      hourBox.style.borderBottom = '1px solid ' + GRID_LINE;
       hourBox.style.boxSizing = 'border-box';
       header.appendChild(hourBox);
     }
@@ -112,13 +117,13 @@ class Timeline {
     q.style.width = this.quarterWidth + 'px';
     q.style.height = this.quarterHeight + 'px';
     q.style.boxSizing = 'border-box';
-    q.style.borderBottom = '1px solid black';
+    q.style.borderBottom = '1px solid ' + GRID_LINE;
     q.style.paddingLeft = '2px';
     q.style.userSelect = 'none';
-    if (pos === 0) q.style.borderLeft = '1px solid black';
-    if (pos === 1) q.style.background = 'linear-gradient(to right, black 0px, black 1px, transparent 1px) left bottom / 3px 50% no-repeat';
-    if (pos === 2) q.style.background = 'linear-gradient(to right, black 0px, black 1px, transparent 1px) left bottom / 3px 75% no-repeat';
-    if (pos === 3) q.style.background = 'linear-gradient(to right, black 0px, black 1px, transparent 1px) left bottom / 3px 50% no-repeat';
+    if (pos === 0) q.style.borderLeft = '1px solid ' + HOUR_LINE;
+    if (pos === 1) q.style.background = 'linear-gradient(to right, ' + QUARTER_LINE + ' 0px, ' + QUARTER_LINE + ' 1px, transparent 1px) left bottom / 3px 50% no-repeat';
+    if (pos === 2) q.style.background = 'linear-gradient(to right, ' + QUARTER_LINE + ' 0px, ' + QUARTER_LINE + ' 1px, transparent 1px) left bottom / 3px 75% no-repeat';
+    if (pos === 3) q.style.background = 'linear-gradient(to right, ' + QUARTER_LINE + ' 0px, ' + QUARTER_LINE + ' 1px, transparent 1px) left bottom / 3px 50% no-repeat';
     return q;
   }
 
@@ -151,7 +156,8 @@ class Timeline {
       top: '0',
       height: this.quarterHeight + 'px',
       boxSizing: 'border-box',
-      borderRadius: '4px',
+      borderRadius: '8px',
+      boxShadow: '0 1px 2px rgba(15,23,42,.18)',
       backgroundColor: locked ? LOCKED_COLOR : TURNO_COLOR,
       cursor: locked ? 'not-allowed' : 'grab',
       userSelect: 'none',
@@ -167,7 +173,9 @@ class Timeline {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      fontSize: '11px',
+      fontSize: '12px',
+      fontWeight: '600',
+      color: '#fff',
       whiteSpace: 'nowrap',
       overflow: 'hidden',
       pointerEvents: 'none',
@@ -200,6 +208,7 @@ class Timeline {
       padding: '0 4px',
       border: '0',
       background: 'transparent',
+      color: '#fff',
       fontSize: '18px',
       lineHeight: '1',
       cursor: 'pointer',
@@ -373,11 +382,11 @@ class EmployeeRow {
     // Il nome e' un menu: si puo' cambiare persona scegliendo tra chi e'
     // ancora disponibile per il giorno.
     this.nameBox = document.createElement('select');
-    this.nameBox.className = 'row-person';
+    this.nameBox.className = 'row-person form-select form-select-sm';
     this.nameBox.setAttribute('aria-label', 'Dipendente di questa riga');
     this.nameBox.style.width = (NAME_COL - 8) + 'px';
     this.nameBox.style.marginRight = '8px';
-    this.nameBox.style.fontWeight = 'bold';
+    this.nameBox.style.fontWeight = '600';
     this.nameBox.addEventListener('change', () => {
       if (this.master && this.master.swapEmployee(this, this.nameBox.value)) return;
       this.refreshPeople(); // rifiutato: torna alla persona di prima
@@ -387,30 +396,30 @@ class EmployeeRow {
     this.infoBox.textContent = '—';
     this.infoBox.style.width = INFO_COL + 'px';
     this.infoBox.style.fontSize = '12px';
+    this.infoBox.style.color = '#64748b';
     this.infoBox.style.userSelect = 'none';
 
     this.addButton = document.createElement('button');
     this.addButton.type = 'button';
-    this.addButton.className = 'add-turno';
+    this.addButton.className = 'add-turno btn btn-sm btn-outline-primary';
     this.addButton.textContent = '+ turno';
     this.addButton.style.cursor = 'pointer';
     this.addButton.style.width = (BTN_COL - 10 - 34) + 'px';
     this.addButton.style.marginRight = '4px';
-    this.addButton.style.padding = '5px 8px';
     this.addButton.style.boxSizing = 'border-box';
     this.addButton.addEventListener('click', () => this.addAtFirstFreeSlot());
     this.addButton.disabled = id === null;
 
     this.removeButton = document.createElement('button');
     this.removeButton.type = 'button';
-    this.removeButton.className = 'remove-row';
+    this.removeButton.className = 'remove-row btn btn-sm btn-outline-secondary';
     this.removeButton.textContent = '\u2715';
     this.removeButton.title = 'Togli la riga';
     this.removeButton.setAttribute('aria-label', 'Togli la riga di ' + name);
     this.removeButton.style.cursor = 'pointer';
     this.removeButton.style.width = '30px';
     this.removeButton.style.marginRight = '10px';
-    this.removeButton.style.padding = '5px 0';
+    this.removeButton.style.padding = '0';
     this.removeButton.style.boxSizing = 'border-box';
     this.removeButton.addEventListener('click', () => {
       if (this.master) this.master.removeEmployeeRow(this);
@@ -623,7 +632,7 @@ class OpenSlotRow {
     });
 
     this.select = document.createElement('select');
-    this.select.className = 'open-select';
+    this.select.className = 'open-select form-select form-select-sm';
     this.select.setAttribute('aria-label', 'Dipendente per questo turno');
     this.select.style.width = (NAME_COL - 8) + 'px';
     this.select.style.marginRight = '8px';
@@ -633,15 +642,15 @@ class OpenSlotRow {
     this.infoBox = document.createElement('div');
     this.infoBox.style.width = INFO_COL + 'px';
     this.infoBox.style.fontSize = '12px';
+    this.infoBox.style.color = '#64748b';
     this.infoBox.style.userSelect = 'none';
 
     const remove = document.createElement('button');
     remove.type = 'button';
-    remove.className = 'open-remove';
+    remove.className = 'open-remove btn btn-sm btn-outline-secondary';
     remove.textContent = 'rimuovi';
     remove.style.width = (BTN_COL - 10) + 'px';
     remove.style.marginRight = '10px';
-    remove.style.padding = '5px 8px';
     remove.style.boxSizing = 'border-box';
     remove.addEventListener('click', () => this.remove());
 

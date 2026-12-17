@@ -1,0 +1,26 @@
+/* Planner giornaliero: contenitore e dettagli. I colori delle barre e della
+   griglia stanno in timeline.js (costanti in cima al file). */
+#timeline-root {
+    background: #fff;
+    border: 1px solid var(--line, #e2e8f0);
+    border-radius: 14px;
+    box-shadow: var(--shadow, 0 1px 3px rgba(0, 0, 0, .08));
+    padding: 14px 14px 6px;
+}
+#timeline-root .employee-row,
+#timeline-root .open-row { margin-bottom: 8px !important; }
+#timeline-root .employee-row:hover .timeline-grid { background-color: #fafbff !important; }
+#timeline-root .turno { transition: box-shadow .12s ease; }
+#timeline-root .turno:hover { box-shadow: 0 3px 10px rgba(79, 70, 229, .35) !important; }
+#timeline-root .form-select-sm { padding-top: .25rem; padding-bottom: .25rem; }
+#timeline-root .add-turno:disabled { opacity: .45; }
+.planner-tools {
+    background: #fff; border: 1px solid var(--line, #e2e8f0);
+    border-radius: 14px; padding: .75rem 1rem;
+}
+.planner-tools .tool-label { color: var(--muted, #64748b); font-size: .85rem; }
+.hint { color: var(--muted, #64748b); font-size: .85rem; }
+#day-status { font-size: .9rem; }
+#timeline-root .add-turno, #timeline-root .open-remove {
+    white-space: nowrap; padding: .25rem .3rem; font-size: .8rem;
+}
