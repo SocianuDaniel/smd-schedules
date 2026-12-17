@@ -127,9 +127,34 @@ services:
     networks:
       - smd-network
 
+  # HTTPS automatico (Let's Encrypt) per un dominio che punta a questa macchina.
+  # Servono le porte 80 e 443 raggiungibili da Internet. Si avvia con:
+  #   docker compose -f docker-compose-deploy.yml --profile https up -d
+  # (con HTTP_BIND=127.0.0.1 e HTTP_PORT=8080 nel .env)
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    profiles: ["https"]
+    logging: *logging
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - proxy
+    networks:
+      - smd-network
+
 networks:
   smd-network:
 
 volumes:
   postgres-data:
   static-data:
+  caddy-data:
+  caddy-config:

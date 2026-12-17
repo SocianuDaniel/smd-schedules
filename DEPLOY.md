@@ -127,3 +127,15 @@ Va bene per un test, a patto che Docker Desktop sia avviato (backend WSL2) e il 
 **Chi puo' collegarsi:**
 - Colleghi nella stessa rete/Wi-Fi: basta `http://IP-DEL-PC`, non serve toccare il router.
 - Da fuori (casa dei dipendenti): serve il port forwarding 80/443 sul router, IP fisso o DNS dinamico e un dominio. Ti sconsiglio di esporre un PC personale su Internet: preferisci Cloudflare Tunnel o Tailscale, che non richiedono porte aperte e danno HTTPS.
+
+### Dominio DDNS (es. No-IP) con Caddy nel compose
+
+Se hai un dominio DDNS che punta al tuo IP pubblico, il certificato HTTPS lo prende Caddy da solo (profilo `https`):
+
+1. Nel `.env`: `DOMAIN=socianudaniel.ddns.net`, `DJANGO_ALLOWED_HOSTS=socianudaniel.ddns.net`, `HTTPS=1`, `CSRF_TRUSTED_ORIGINS=https://socianudaniel.ddns.net`, `HTTP_BIND=127.0.0.1`, `HTTP_PORT=8080`.
+2. Router: inoltra le porte TCP 80 e 443 verso l'IP del PC (assegnagli un IP fisso nel router).
+3. Windows: consenti 80 e 443 in ingresso nel firewall.
+4. `docker compose -f docker-compose-deploy.yml --profile https up -d --build`
+5. Apri `https://socianudaniel.ddns.net`. Il client DDNS (No-IP DUC) deve restare attivo sul PC o sul router.
+
+Se non funziona: il router potrebbe essere dietro CGNAT (l'IP WAN del router e' diverso da quello su https://ifconfig.me) o il provider bloccare la 80; in quel caso usa un tunnel. Il certificato richiede la 80 raggiungibile da fuori.
