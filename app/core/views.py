@@ -12,6 +12,7 @@ from django.shortcuts import render
 
 class PassRequestToFormViewMixin:
     title = ""
+    title_verb = ""
     action = ""
     app_name = ""
     def get_form_kwargs(self):
@@ -23,10 +24,10 @@ class PassRequestToFormViewMixin:
         context = super().get_context_data(**kwargs)
         context["action"] = self.action
         name = ""
-        obj = _('new')
-        if hasattr(self,'object'):
+        obj = 'nuovo'
+        if getattr(self, 'object', None) is not None:
             obj = self.object
-        context["title"] = _('{}  {}'.format(self.action, obj))
+        context["title"] = '{} {}'.format(self.title_verb or self.action, obj)
         context['back_url'] = reverse_lazy('{}:dash'.format(self.app_name))
         return context
 
@@ -62,7 +63,8 @@ class MyBaseDashboard(MyBaseClass, TemplateView):
 
 class MyUpdateClass(MyBaseClass, UpdateView):
     """Update base"""
-    action = _('update')
+    action = 'Salva'
+    title_verb = 'Modifica'
 
     # def dispatch(self, request, *args, **kwargs):
     #     owner = models.Owner.objects.filter(user=request.user).first()
@@ -85,11 +87,12 @@ class MyDetailView(MyBaseClass, DetailView):
 
 class MyCreateClass(MyBaseClass, CreateView):
     """Create base """
-    action = _('create')
+    action = 'Crea'
 
 
 class MyDeleteClass(MyBaseClass, DeleteView):
     """View for deleting """
-    action = _('Delete')
-    title = _('Confirm delete ')
+    action = 'Elimina'
+    title = 'Conferma eliminazione'
+    title_verb = 'Elimina'
     extra_context = {'delete': True}

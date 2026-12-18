@@ -1,15 +1,17 @@
 {% extends "home/base.html" %}
 {% load django_bootstrap5 %}
-{% block title %}fitsmd{% endblock title %}
-
+{% block title %}Registrati{% endblock title %}
 {% block content %}
-    <div class="">
-<form  method="post" class="w-50 mx-auto">
-    {% csrf_token %}
-
-   {% bootstrap_form form %}
-    {% bootstrap_button  button_type="submit" content="register" %}
-
-</form>
+<div class="container">
+    <div class="card auth-card" style="max-width: 560px;"><div class="card-body p-4">
+        <h2 class="mb-1">Crea il tuo account</h2>
+        <p class="text-muted">Gratis fino a 10 dipendenti. Ti serviranno un minuto e un indirizzo email.</p>
+        <form method="post">
+            {% csrf_token %}
+            {% bootstrap_form form %}
+            <button type="submit" class="btn btn-primary w-100 mt-2">Registrati</button>
+        </form>
+        <p class="small text-center mt-3 mb-0">Hai già un account? <a href="{% url 'smd-dash:user-login' %}">Accedi</a></p>
+    </div></div>
 </div>
 {% endblock content %}

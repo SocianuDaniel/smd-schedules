@@ -89,6 +89,21 @@ class UpdateUserForm(AddCSSClassToFormFields, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
+        labels = {
+            "company_name": "Azienda", "first_name": "Nome",
+            "last_name": "Cognome", "street_name": "Via",
+            "street_number": "Civico", "regione": "Regione",
+            "provincia": "Provincia", "comune": "Comune",
+            "comune_cap": "CAP", "country_name": "Paese",
+            "social_security_number": "Codice fiscale",
+            "vat_number": "Partita IVA", "legal_mail": "PEC",
+            "billing_code": "Codice univoco",
+            "mobile_phone": "Cellulare", "phone": "Telefono",
+        }
+        for name, label in labels.items():
+            if name in self.fields:
+                self.fields[name].label = label
+
         self.fields["comune_cap"].queryset = core.models.ComuneCap.objects.none()
 
         regione_id = self.data.get("regione") or self.initial.get("regione")

@@ -1,79 +1,41 @@
 {% extends "home/base.html" %}
-{% load static %}
-{% block title %}fitsmd{% endblock title %}
-{% block extra_style %}
-    <style>
-        .profile-image {
-            max-width: 100px;
-        }
-
-        .card {
-
-        }
-
-
-
-        @media screen and (max-width: 500px) {
-            .profile-image {
-                max-width: 100%;
-            }
-        }
-    </style>
-{% endblock %}
-
+{% block title %}Le mie sedi{% endblock title %}
 {% block content %}
-
-<h3 class="text-center w-100 display-3">Your locations {{owner}}</h3>
-<div class="d-flex justify-content-center" ><div><a href="{% url 'location:add' %}" class="btn btn-primary"><i class="fa-solid fa-plus"> new location</i></a></div> </div>
-<div class="d-flex justify-content-around mt-5 p-3  ">
-    {% for location in locations %}
-<div class="card " style="width: 400px;">
-
-  <div class="card-header text-center">
-
-      <div class="d-flex justify-content-around" >
-            <div><a href="{% url 'location:edit' location.slug %}"><i class="fa-solid fa-edit"></i></a></div>
-          <div>{{location.name}}</div>
-          <div class="d-flex justify-content-end">
-
-                <div><a href="{% url 'location:delete' location.slug %}"><i class="fa-solid fa-trash"></i></a></div>
-          </div>
-
-      </div>
-
-  </div><a href="{% url 'location:images-update' location.slug %}">edit image</a>
-    {% if location.cover_image and location.cover_image.image %}
-
-    <img class="card-img-bottom"
-        src="{{ location.cover_image.image.url }}"
-        alt="{{ location.cover_image.alt_text|default:location.name }}"
-    >
-{% endif %}
-  <div class="card-body">
-      <p class="card-text">{{ location.description }}</p>
-      <a href="tel:{{location.phone}}" class="btn "><i class="fa-solid fa-phone"></i> {{location.phone}}</a>
-      <br>
-      <a href="mailto:{{location.email}}" class="btn"><i class="fa-solid fa-envelope"></i> {{location.email}}</a>
-      <br>
-
-      {% if  location.show_in_search_home %}
-      visibile in ricerca
-      {% else %}
-      non visibile in ricerca home
-      {% endif %}
-
-
-
-  </div>
-  <div class="card-footer">{{location.slug}}</div>
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h2 class="page-title mb-0">Le mie sedi</h2>
+        <a href="{% url 'location:add' %}" class="btn btn-primary">+ Nuova sede</a>
+    </div>
+    <div class="row g-3">
+        {% for location in locations %}
+        <div class="col-md-6 col-lg-4">
+            <div class="card h-100">
+                {% if location.cover_image and location.cover_image.image %}
+                <img class="card-img-top" style="height:170px;object-fit:cover"
+                     src="{{ location.cover_image.image.url }}"
+                     alt="{{ location.cover_image.alt_text|default:location.name }}">
+                {% endif %}
+                <div class="card-body">
+                    <h5 class="card-title">{{ location.name }}</h5>
+                    {% if location.description %}<p class="card-text text-muted">{{ location.description }}</p>{% endif %}
+                    <div class="small">
+                        {% if location.phone %}<div><i class="fa-solid fa-phone"></i> <a href="tel:{{ location.phone }}">{{ location.phone }}</a></div>{% endif %}
+                        {% if location.email %}<div><i class="fa-solid fa-envelope"></i> <a href="mailto:{{ location.email }}">{{ location.email }}</a></div>{% endif %}
+                    </div>
+                    <span class="badge {% if location.show_in_search_home %}bg-success{% else %}bg-secondary{% endif %} mt-2">
+                        {% if location.show_in_search_home %}Visibile nella ricerca{% else %}Non visibile nella ricerca{% endif %}
+                    </span>
+                </div>
+                <div class="card-footer bg-transparent d-flex gap-2 flex-wrap">
+                    <a class="btn btn-sm btn-outline-primary" href="{% url 'location:edit' location.slug %}">Modifica</a>
+                    <a class="btn btn-sm btn-outline-secondary" href="{% url 'location:images-update' location.slug %}">Immagini</a>
+                    <a class="btn btn-sm btn-outline-danger ms-auto" href="{% url 'location:delete' location.slug %}">Elimina</a>
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <div class="col-12"><div class="card"><div class="card-body text-center text-muted py-5">Nessuna sede ancora. Aggiungine una per iniziare.</div></div></div>
+        {% endfor %}
+    </div>
 </div>
-{% endfor %}
-</div>
-
-
-
-
-
-
-
 {% endblock content %}

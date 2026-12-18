@@ -1,16 +1,12 @@
 {% extends "home/base.html" %}
-{% load static %}
-{% block title %}fitsmd{% endblock title %}
-{% block extra_style %}
-
-{% endblock %}
-
+{% block title %}Controlla la tua email{% endblock title %}
 {% block content %}
-thanks for register
-<h2>Activation Email Sent</h2>
-  <p>An activation link has been sent to your email address. Please check your inbox and click the activation link to activate your account.</p>
-
+<div class="container">
+    <div class="card auth-card text-center"><div class="card-body p-5">
+        <div style="font-size:3rem">✉️</div>
+        <h2 class="mb-2">Controlla la tua email</h2>
+        <p class="text-muted">Abbiamo inviato un link di attivazione al tuo indirizzo. Aprilo per attivare l'account, poi potrai accedere.</p>
+        <a href="{% url 'smd-dash:user-login' %}" class="btn btn-outline-primary">Vai al login</a>
+    </div></div>
+</div>
 {% endblock content %}
-thanks for register
-<h2>Activation Email Sent</h2>
-  <p>An activation link has been sent to your email address. Please check your inbox and click the activation link to activate your account.</p>

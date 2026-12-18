@@ -1,35 +1,116 @@
 {% extends "home/base.html" %}
-{% block title %}SMD Employee schedules System{% endblock title %}
-{% block extra_style %}
-<style>
-    h1{
-        font-family: "Lato Black" sans-serif;
-    }
-    p{
-        font-family: "Open Sans" serif;
-    }
-</style>
-
-{% endblock extra_style %}
-<style>
-    
-</style>
+{% block title %}Turni e orari per la tua azienda{% endblock title %}
 {% block content %}
-<div class="container-fluid p-5 text-center ">
-    <h1 class="my-5">
+<header class="lp-hero">
+    <div class="container">
+        <div class="row align-items-center g-5">
+            <div class="col-lg-6">
+                <span class="lp-pill">Gratis fino a 10 dipendenti</span>
+                <h1 class="lp-title">Pianifica i turni del tuo team <span>senza fogli Excel</span></h1>
+                <p class="lp-lead">Smdonline è il gestionale di turni, ferie e permessi per aziende di ogni settore: ristoranti, negozi, cliniche, uffici. Tu pianifichi, i dipendenti consultano gli orari dal telefono e chiedono ferie e permessi con un tocco.</p>
+                <div class="d-flex gap-2 flex-wrap">
+                    <a href="{% url 'owner:register' %}" class="btn btn-primary btn-lg">Inizia gratis</a>
+                    <a href="{% url 'smd-dash:user-login' %}" class="btn btn-outline-primary btn-lg">Accedi</a>
+                </div>
+                <div class="small text-muted mt-3">Nessuna carta di credito · Pronto in pochi minuti</div>
+            </div>
+            <div class="col-lg-6">
+                <div class="lp-mock" aria-hidden="true">
+                    <div class="lp-mock-head"><i></i><i></i><i></i><span>Settimana 14 – 20</span></div>
+                    <div class="lp-mock-grid">
+                        <b></b><b>Lun</b><b>Mar</b><b>Mer</b><b>Gio</b><b>Ven</b>
+                        <em>Anna</em><u class="a">9–17</u><u class="a">9–17</u><u class="off">Ferie</u><u class="off">Ferie</u><u class="a">9–17</u>
+                        <em>Marco</em><u class="b">14–22</u><u class="b">14–22</u><u class="b">14–22</u><u class="r">Riposo</u><u class="b">14–22</u>
+                        <em>Giulia</em><u class="r">Riposo</u><u class="c">8–14</u><u class="c">8–14</u><u class="c">8–14</u><u class="c">8–14</u>
+                    </div>
+                    <div class="lp-mock-foot">
+                        <div><strong>38 h</strong><span>ore pianificate</span></div>
+                        <div><strong>0</strong><span>conflitti</span></div>
+                        <div><strong>2</strong><span>richieste da approvare</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</header>
 
-        Gestionale
-    </h1>
-    <p class="">
+<section class="lp-section" id="funzioni">
+    <div class="container">
+        <h2 class="lp-h2">Tutto quello che serve, niente di più</h2>
+        <p class="lp-sub">Pensato per chi gestisce i turni ogni settimana e vuole risparmiare tempo.</p>
+        <div class="row g-3">
+            {% for icon, title, text in features %}
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 lp-feature"><div class="card-body">
+                    <div class="lp-icon">{{ icon }}</div>
+                    <h5>{{ title }}</h5>
+                    <p class="text-muted mb-0">{{ text }}</p>
+                </div></div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
 
+<section class="lp-section lp-alt" id="come-funziona">
+    <div class="container">
+        <h2 class="lp-h2">Come funziona</h2>
+        <div class="row g-4 mt-1">
+            <div class="col-md-4"><div class="lp-step"><span>1</span><h5>Crea l'azienda</h5><p class="text-muted">Registrati, aggiungi i dipendenti e indica per ognuno il contratto: ore settimanali, giorni di riposo, variazioni.</p></div></div>
+            <div class="col-md-4"><div class="lp-step"><span>2</span><h5>Pianifica la settimana</h5><p class="text-muted">Usa la griglia settimanale o il planner giornaliero, copia la settimana scorsa e stampa gli orari.</p></div></div>
+            <div class="col-md-4"><div class="lp-step"><span>3</span><h5>Il team resta aggiornato</h5><p class="text-muted">I dipendenti ricevono notifiche ed email per ogni cambio e inviano richieste di ferie e permessi che tu approvi.</p></div></div>
+        </div>
+    </div>
+</section>
 
-    </p>
-</div>
+<section class="lp-section" id="piani">
+    <div class="container">
+        <h2 class="lp-h2">Piani</h2>
+        <p class="lp-sub">Parti gratis, passa a un piano superiore quando la tua azienda cresce.</p>
+        <div class="row g-3 justify-content-center">
+            <div class="col-md-6 col-lg-4"><div class="card h-100 lp-plan lp-plan-main"><div class="card-body">
+                <span class="badge bg-primary">Disponibile ora</span>
+                <h4 class="mt-2">Gratuito</h4>
+                <div class="lp-price">0 €</div>
+                <ul>
+                    <li>Fino a 10 dipendenti</li>
+                    <li>1 sede</li>
+                    <li>Griglia settimanale e planner giornaliero</li>
+                    <li>Ferie, permessi e notifiche</li>
+                    <li>Accesso per ogni dipendente</li>
+                </ul>
+                <a href="{% url 'owner:register' %}" class="btn btn-primary w-100">Inizia gratis</a>
+            </div></div></div>
+            <div class="col-md-6 col-lg-4"><div class="card h-100 lp-plan"><div class="card-body">
+                <span class="badge bg-secondary">In arrivo</span>
+                <h4 class="mt-2">Pro</h4>
+                <div class="lp-price">fino a 100 dipendenti</div>
+                <ul>
+                    <li>Più sedi</li>
+                    <li>Più modelli di turno</li>
+                    <li>Scambi di turno tra colleghi</li>
+                </ul>
+            </div></div></div>
+            <div class="col-md-6 col-lg-4"><div class="card h-100 lp-plan"><div class="card-body">
+                <span class="badge bg-secondary">In arrivo</span>
+                <h4 class="mt-2">Business</h4>
+                <div class="lp-price">senza limiti</div>
+                <ul>
+                    <li>Reparti e aree</li>
+                    <li>Responsabili per sede</li>
+                    <li>Dipendenti su più sedi</li>
+                </ul>
+            </div></div></div>
+        </div>
+    </div>
+</section>
 
-
-
-
-
-
-
-{% endblock %}
+<section class="lp-cta">
+    <div class="container text-center">
+        <h2>Pronto a dire addio ai fogli di calcolo?</h2>
+        <p>Crea il tuo account gratuito e pianifica la prima settimana in pochi minuti.</p>
+        <a href="{% url 'owner:register' %}" class="btn btn-light btn-lg">Registrati gratis</a>
+    </div>
+</section>
+<footer class="site-footer text-center py-4 small text-muted">© Smdonline · Gestione turni, ferie e permessi</footer>
+{% endblock content %}

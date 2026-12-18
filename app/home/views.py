@@ -4,9 +4,18 @@ from django.shortcuts import render
 from core import models
 
 
-def home(request):
+FEATURES = [
+    ("🗓️", "Griglia settimanale", "Tutti i turni della settimana in una vista, con ore totali e straordinari per persona."),
+    ("⏱️", "Planner giornaliero", "Trascina i turni su una linea del tempo, aggiungi o sposta persone e vedi subito i conflitti."),
+    ("📄", "Contratti e straordinari", "Ore settimanali, giorni di riposo e variazioni di contratto: il calcolo è automatico."),
+    ("🏖️", "Ferie e permessi", "I dipendenti inviano le richieste, tu approvi: i turni interessati si liberano da soli."),
+    ("🔔", "Notifiche ed email", "Ogni cambio di orario o decisione arriva a chi di competenza, nell'app e via email."),
+    ("📱", "Funziona su telefono", "Ogni dipendente ha il suo accesso e vede subito il prossimo turno e i saldi di ferie."),
+]
 
-    return render(request, "home/index.html")
+
+def home(request):
+    return render(request, "home/index.html", {"features": FEATURES})
 def load_provincie(request):
     regione_id = request.GET.get("regione")
     provincie = models.Provincia.objects.filter(regione_id=regione_id).order_by("nome")

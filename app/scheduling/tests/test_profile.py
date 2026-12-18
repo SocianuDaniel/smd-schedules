@@ -92,3 +92,29 @@ class FreePlanLimitTests(TestCase):
         self.assertFalse(company.staff.filter(first_name="Undicesimo").exists())
         self.assertEqual(company.staff.count(), 10)
         self.assertIn(resp.status_code, (200, 302))
+
+
+class ChartsTests(StaffProfileTests):
+    def test_staff_profile_has_charts(self):
+        self.client.force_login(self.user)
+        page = self.client.get(self.url)
+        self.assertContains(page, "conic-gradient")
+        self.assertContains(page, "Ore lavorate")
+
+    def test_owner_profile_has_charts(self):
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("smd-dash:profile-view"))
+        self.assertContains(page, "conic-gradient")
+        self.assertContains(page, "Dipendenti")
+
+
+class PublicPagesTests(TestCase):
+    def test_landing_page(self):
+        page = self.client.get(reverse("home:home"))
+        self.assertContains(page, "Inizia gratis")
+        self.assertContains(page, reverse("owner:register"))
+
+    def test_register_and_activation_pages(self):
+        self.assertContains(
+            self.client.get(reverse("owner:register")), "Crea il tuo account"
+        )

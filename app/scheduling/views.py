@@ -14,7 +14,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import (
-    access, dayplan, daytemplates, leave, notifications, plans, services,
+    access, charts, dayplan, daytemplates, leave, notifications, plans,
+    services,
 )
 from .forms import (
     ContractForm, LeaveBalanceForm, OwnerTimeOffForm, ShiftForm, StaffForm,
@@ -572,8 +573,12 @@ def my_profile(request):
             person.save(update_fields=["first_name", "last_name"])
         messages.success(request, "Profilo aggiornato.")
         return redirect("scheduling:my-profile")
+    today = timezone.localdate(timezone=request.company.tz)
     return render(request, "scheduling/profile.html", {
         "form": form, "person": request.staff, "company": request.company,
+        "charts": charts.staff_charts(
+            request.company, request.staff, today
+        ),
     })
 
 

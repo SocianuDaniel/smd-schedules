@@ -1,112 +1,99 @@
 {% extends "home/base.html" %}
-{% load static %}
-{% block title %}{{ title }}{% endblock title %}
-{% block extra_style %}
-<style>
-
-</style>
-{% endblock %}
-
+{% block title %}Il mio profilo{% endblock title %}
 {% block content %}
+{% with u=object.user %}
+<div class="container py-4" style="max-width: 1000px;">
+    <div class="profile-head d-flex align-items-center gap-3 flex-wrap mb-3">
+        <div class="avatar">{{ u.company_name|default:u.email|slice:":1"|upper }}</div>
+        <div class="flex-grow-1">
+            <h2 class="mb-0">{{ u.company_name|default:"La mia azienda" }}</h2>
+            <div class="text-muted">{% if u.first_name or u.last_name %}{{ u.first_name }} {{ u.last_name }} · {% endif %}{{ u.email }}</div>
+            <span class="badge bg-primary mt-1">Piano {{ charts.plan }}</span>
+        </div>
+        <a href="{% url 'smd-dash:profile-edit' object.id %}" class="btn btn-outline-primary btn-sm">Modifica profilo</a>
+    </div>
 
-<h2 class="text-center">Il mio profilo</h2>
-<table class="table w-50 mx-auto">
-    <tr>
-        <th></th>
-        <th><a href="{% url 'smd-dash:profile-edit' object.id %}" class="btn btn-link">Modifica</a></th>
-    </tr>
-    <tr>
-        <td>Email</td>
-        <td>{{object.user.email}}</td>
-    </tr>
-    <tr>
-        <td>Azienda</td>
-        <td>{{object.user.company_name}}</td>
-    </tr>
-    <tr>
-        <td>Nome</td>
-        <td>{{object.user.first_name}}</td>
-    </tr>
-    <tr>
-        <td>Cognome</td>
-        <td>{{object.user.last_name}}</td>
-    </tr>
-    <tr>
-        <td>Via</td>
-        <td>{{object.user.street_name}}</td>
-    </tr>
-    <tr>
-        <td>Civico</td>
-        <td>{{object.user.street_number}}</td>
-    </tr>
-    <tr>
-        <td>Comune</td>
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="chart-title">Dipendenti</div>
+                <div class="d-flex align-items-center gap-3">
+                    <div class="donut" style="background: {{ charts.staff_style }}">
+                        <div class="donut-center"><span class="num">{{ charts.staff_count }}</span><span class="sub">{% if charts.staff_limit %}su {{ charts.staff_limit }}{% else %}attivi{% endif %}</span></div>
+                    </div>
+                    <div class="small text-muted">{% if charts.staff_limit %}Limite del piano: {{ charts.staff_limit }} dipendenti.{% else %}Nessun limite nel tuo piano.{% endif %}</div>
+                </div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="chart-title">Sedi</div>
+                <div class="d-flex align-items-center gap-3">
+                    <div class="donut" style="background: {{ charts.location_style }}">
+                        <div class="donut-center"><span class="num">{{ charts.location_count }}</span><span class="sub">{% if charts.location_limit %}su {{ charts.location_limit }}{% else %}attive{% endif %}</span></div>
+                    </div>
+                    <div class="small text-muted">{% if charts.location_limit %}Limite del piano: {{ charts.location_limit }}.{% else %}Nessun limite nel tuo piano.{% endif %}</div>
+                </div>
+            </div></div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100"><div class="card-body">
+                <div class="chart-title">Richieste dell'anno</div>
+                <div class="d-flex align-items-center gap-3">
+                    <div class="donut" style="background: {{ charts.request_style }}">
+                        <div class="donut-center"><span class="num">{{ charts.request_total }}</span><span class="sub">totali</span></div>
+                    </div>
+                    <ul class="legend flex-grow-1">
+                        <li><span class="dot" style="background:#22c55e"></span>Approvate <strong>{{ charts.request_counts.approved }}</strong></li>
+                        <li><span class="dot" style="background:#f59e0b"></span>In attesa <strong>{{ charts.request_counts.pending }}</strong></li>
+                        <li><span class="dot" style="background:#ef4444"></span>Rifiutate <strong>{{ charts.request_counts.rejected }}</strong></li>
+                    </ul>
+                </div>
+            </div></div>
+        </div>
+    </div>
 
-        <td>
-            {% if object.user.comune %}
-                {{object.user.comune}}
-            {% endif %}
+    <div class="card mb-3"><div class="card-body">
+        <div class="d-flex justify-content-between flex-wrap">
+            <div class="chart-title">Ore pianificate, ultime settimane</div>
+            <div class="small text-muted"><span style="border-top:2px dashed #94a3b8;display:inline-block;width:18px;vertical-align:middle"></span> ore di contratto · rosso = c'è straordinario</div>
+        </div>
+        <div class="bars">
+            {% for week in charts.weeks %}
+            <div class="bar-col">
+                {% if week.contract_line %}<div class="contract-line" style="bottom: {{ week.contract_line }}%"></div>{% endif %}
+                <div class="bar-val">{{ week.hours|floatformat:"-1" }}</div>
+                <div class="bar{% if week.over %} over{% endif %}" style="height: {{ week.height }}%"></div>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="bar-labels">
+            {% for week in charts.weeks %}<div{% if week.is_current %} class="current"{% endif %}>{{ week.label }}</div>{% endfor %}
+        </div>
+    </div></div>
 
-        </td>
-    </tr>
-    <tr>
-        <td>CAP</td>
-        <td>
-            {% if object.user.cap %}
-                {{object.user.cap}}
-            {% endif %}
-        </td>
-    </tr>
-    <tr>
-        <td>Provincia</td>
-        <td>
-
-            {% if object.user.provincia %}
-                {{object.user.provincia}}
-            {% endif %}
-
-        </td>
-    </tr>
-    <tr>
-        <td>Regione</td>
-        <td>
-            {% if object.user.regione %}
-                {{object.user.regione}}
-            {% endif %}
-        </td>
-    </tr>
-    <tr>
-        <td>Paese</td>
-        <td>{{object.user.country_name}}</td>
-    </tr>
-    <tr>
-        <td>CF</td>
-        <td>{{object.user.social_security_number}}</td>
-    </tr>
-    <tr>
-        <td>IVA</td>
-        <td>{{object.user.vat_number}}</td>
-    </tr>
-    <tr>
-        <td>Legal Mail</td>
-        <td>{{object.user.legal_mail}}</td>
-    </tr>
-    <tr>
-        <td>Codice univoco</td>
-        <td>{{object.user.billing_code}}</td>
-    </tr>
-    <tr>
-        <td>Cellulare</td>
-        <td>{{object.user.mobile_phone}}</td>
-    </tr>
-    <tr>
-        <td>Telefono</td>
-        <td>{{object.user.phone}}</td>
-    </tr>
-    <tr>
-    </tr>
-</table>
-
-
-
+    <div class="row g-3">
+        <div class="col-md-6"><div class="card h-100"><div class="card-body">
+            <div class="chart-title">Anagrafica</div>
+            <dl class="kv mb-0">
+                <dt>Email</dt><dd>{{ u.email }}</dd>
+                <dt>Cellulare</dt><dd>{{ u.mobile_phone|default:"—" }}</dd>
+                <dt>Telefono</dt><dd>{{ u.phone|default:"—" }}</dd>
+                <dt>Indirizzo</dt><dd>{{ u.street_name|default:"—" }} {{ u.street_number|default:"" }}<br>
+                    {% if u.cap %}{{ u.cap }} {% endif %}{% if u.comune %}{{ u.comune }}{% endif %}{% if u.provincia %} ({{ u.provincia }}){% endif %}{% if u.regione %}, {{ u.regione }}{% endif %}</dd>
+                <dt>Paese</dt><dd>{{ u.country_name|default:"—" }}</dd>
+            </dl>
+        </div></div></div>
+        <div class="col-md-6"><div class="card h-100"><div class="card-body">
+            <div class="chart-title">Dati fiscali</div>
+            <dl class="kv mb-0">
+                <dt>Codice fiscale</dt><dd>{{ u.social_security_number|default:"—" }}</dd>
+                <dt>Partita IVA</dt><dd>{{ u.vat_number|default:"—" }}</dd>
+                <dt>PEC</dt><dd>{{ u.legal_mail|default:"—" }}</dd>
+                <dt>Codice univoco</dt><dd>{{ u.billing_code|default:"—" }}</dd>
+            </dl>
+        </div></div></div>
+    </div>
+</div>
+{% endwith %}
 {% endblock content %}

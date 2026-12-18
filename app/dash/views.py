@@ -211,6 +211,18 @@ class MyPasswordChangeDoneView(PasswordChangeDoneView):
 
 class MyProfileDetailView(MyDetailView):
     template_name = 'dash/profile/view.html'
+
+    def get_context_data(self, **kwargs):
+        from django.utils import timezone
+
+        from scheduling import charts, services
+        context = super().get_context_data(**kwargs)
+        company = services.get_or_create_company(self.request.user)
+        today = services.business_day(timezone.now(), company.tz)
+        context['company'] = company
+        context['charts'] = charts.owner_charts(company, today)
+        return context
+
     def get_object(self, queryset=None):
         owner = get_object_or_404(core.models.Owner, user=self.request.user)
         self.model=owner
