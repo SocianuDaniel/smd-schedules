@@ -169,7 +169,7 @@ class Timeline {
     label.className = 'turno-label';
     Object.assign(label.style, {
       position: 'absolute',
-      inset: '0 18px 0 12px',
+      inset: '0 36px 0 12px',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
@@ -189,6 +189,7 @@ class Timeline {
     }
 
     this.addDeleteButton(turno);
+    this.addTaskButton(turno);
     this.enableDrag(turno);
     this.enableResize(turno);
     return turno;
@@ -222,6 +223,36 @@ class Timeline {
     turno.appendChild(del);
   }
 
+  /* Piccolo menu per scegliere la mansione del blocco. */
+  addTaskButton(turno) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'turno-task';
+    btn.textContent = '\u25be';
+    btn.title = 'Scegli la mansione';
+    Object.assign(btn.style, {
+      position: 'absolute',
+      top: '0',
+      right: '28px',
+      height: '100%',
+      padding: '0 3px',
+      border: '0',
+      background: 'transparent',
+      color: '#fff',
+      fontSize: '14px',
+      lineHeight: '1',
+      cursor: 'pointer',
+      zIndex: '2',
+    });
+    btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const row = turno._ownerRow;
+      if (row && row.master) row.master.openTaskMenu(turno, btn);
+    });
+    turno.appendChild(btn);
+  }
+
   /* Segue il puntatore fino al rilascio. */
   trackPointer(onMove, onEnd) {
     const stop = () => {
@@ -237,7 +268,7 @@ class Timeline {
 
   enableDrag(turno) {
     turno.addEventListener('pointerdown', (e) => {
-      if (e.button > 0 || e.target.closest('.resize-handle, .turno-delete')) return;
+      if (e.button > 0 || e.target.closest('.resize-handle, .turno-delete, .turno-task')) return;
       e.preventDefault();
       const row = turno._ownerRow;
       const startLeft = parseFloat(turno.style.left) || 0;
@@ -489,23 +520,33 @@ class EmployeeRow {
 
   markConflict(turno) {
     if (turno.dataset.locked) return;
-    turno.style.backgroundColor = this.hasConflict(turno) ? CONFLICT_COLOR : TURNO_COLOR;
+    const color = this.master ? this.master.taskColor(turno.dataset.taskId) : null;
+    turno.style.backgroundColor = this.hasConflict(turno) ? CONFLICT_COLOR : (color || TURNO_COLOR);
+  }
+
+  setTask(turno, taskId) {
+    if (taskId === null || taskId === undefined || taskId === '') delete turno.dataset.taskId;
+    else turno.dataset.taskId = taskId;
+    this.markConflict(turno);
+    this.changed();
   }
 
   /* fromServer: i turni gia' salvati si mostrano sempre, senza controlli. */
-  addTurno({ start, duration, id = null, breakMinutes = 0, locked = false, jobTitle = '', fromServer = false }) {
+  addTurno({ start, duration, id = null, breakMinutes = 0, locked = false, jobTitle = '', taskId = null, fromServer = false }) {
     if (!fromServer && this.turni.length >= MAX_TURNI) {
       this.notify(`massimo ${MAX_TURNI} turni al giorno.`);
       return null;
     }
     const turno = this.timeline.addTurno({ start, duration, id, breakMinutes, locked, jobTitle });
     turno._ownerRow = this;
+    if (taskId !== null && taskId !== undefined) turno.dataset.taskId = taskId;
     if (!fromServer && this.hasConflict(turno)) {
       this.notify('il turno si sovrappone a un altro.');
       turno.remove();
       return null;
     }
     this.turni.push(turno);
+    this.markConflict(turno);
     if (!fromServer) this.changed();
     else this.updateInfo();
     return turno;
@@ -536,6 +577,7 @@ class EmployeeRow {
     return this.addTurno({
       start: this.timeline.startHour + startQuarter / 4,
       duration: free / 4,
+      taskId: this.master ? this.master.defaultTaskId : null,
     });
   }
 
@@ -580,10 +622,12 @@ class EmployeeRow {
     const infos = this.turni.map((t) => ({ t, info: this.timeline.getTurnoTimeInfo(t) }));
     infos.sort((a, b) => a.info.startQuarter - b.info.startQuarter);
     this.infoBox.textContent = infos.length
-      ? infos.map(({ info }) =>
+      ? infos.map(({ t, info }) =>
         `${formatTime(info.start.hour, info.start.minute)} → ` +
         `${formatTime(info.end.hour, info.end.minute)} ` +
-        `(${info.duration.hour}h ${info.duration.minute}m)`
+        `(${info.duration.hour}h ${info.duration.minute}m)` +
+        (this.master && this.master.taskName(t.dataset.taskId)
+          ? ` ${this.master.taskName(t.dataset.taskId)}` : '')
       ).join(' | ')
       : '—';
 
@@ -591,9 +635,12 @@ class EmployeeRow {
       const label = t.querySelector('.turno-label');
       const narrow = parseFloat(t.style.width) < this.timeline.quarterWidth * 6;
       label.style.display = narrow ? 'none' : 'flex';
+      const taskName = this.master ? this.master.taskName(t.dataset.taskId) : '';
       label.textContent =
         `${formatTime(info.start.hour, info.start.minute)}–` +
-        `${formatTime(info.end.hour, info.end.minute)}`;
+        `${formatTime(info.end.hour, info.end.minute)}` +
+        (taskName && parseFloat(t.style.width) >= this.timeline.quarterWidth * 10 ? ` · ${taskName}` : '');
+      t.title = taskName ? `Mansione: ${taskName}` : '';
     }
     if (this.master) this.master.calculateTotalHours();
   }
@@ -610,6 +657,7 @@ class OpenSlotRow {
     this.master = master;
     this.jobTitle = slot.job_title || '';
     this.breakMinutes = slot.break_minutes || 0;
+    this.taskId = master.hasTask(slot.task) ? slot.task : null;
 
     this.root = document.createElement('div');
     this.root.className = 'open-row';
@@ -669,6 +717,7 @@ class OpenSlotRow {
       start: slot.start, duration: slot.duration, breakMinutes: this.breakMinutes,
     });
     this.turno._ownerRow = this;
+    if (this.taskId !== null) this.turno.dataset.taskId = this.taskId;
     this.turno.style.backgroundColor = OPEN_COLOR;
     this.turni = [this.turno];
     this.updateInfo();
@@ -719,6 +768,12 @@ class OpenSlotRow {
   }
   changed() { this.updateInfo(); this.master.changed(); }
   deleteTurno() { this.remove(); }
+  setTask(turno, taskId) {
+    this.taskId = (taskId === null || taskId === undefined || taskId === '') ? null : Number(taskId);
+    if (this.taskId === null) delete turno.dataset.taskId;
+    else turno.dataset.taskId = this.taskId;
+    this.changed();
+  }
 
   updateInfo() {
     const info = this.timeline.getTurnoTimeInfo(this.turno);
@@ -726,11 +781,14 @@ class OpenSlotRow {
       `${formatTime(info.start.hour, info.start.minute)} → ` +
       `${formatTime(info.end.hour, info.end.minute)} ` +
       `(${info.duration.hour}h ${info.duration.minute}m)`;
-    this.infoBox.textContent = this.jobTitle ? `${text} · ${this.jobTitle}` : text;
+    const taskName = this.master.taskName(this.taskId);
+    const extra = [taskName, this.jobTitle].filter(Boolean).join(' · ');
+    this.infoBox.textContent = extra ? `${text} · ${extra}` : text;
     const label = this.turno.querySelector('.turno-label');
     label.textContent =
       `${formatTime(info.start.hour, info.start.minute)}–` +
-      `${formatTime(info.end.hour, info.end.minute)}`;
+      `${formatTime(info.end.hour, info.end.minute)}` +
+      (taskName && parseFloat(this.turno.style.width) >= this.timeline.quarterWidth * 10 ? ` · ${taskName}` : '');
   }
 
   assign() {
@@ -749,6 +807,7 @@ class OpenSlotRow {
       duration: info.endAbs - info.startAbs,
       breakMinutes: this.breakMinutes,
       jobTitle: this.jobTitle,
+      taskId: this.taskId,
     });
     if (!created) {
       // Conflitto o troppi turni: la riga resta e il motivo e' gia' stato mostrato.
@@ -780,6 +839,8 @@ class MasterTimeline {
     this.removedRows = [];
     this.openRows = [];
     this.people = []; // tutti i disponibili del giorno: { id, name, jobTitle }
+    this.tasks = []; // mansioni della sede: { id, name, color }
+    this.defaultTaskId = null;
 
     this.root = document.createElement('div');
     this.root.style.display = 'flex';
@@ -812,6 +873,97 @@ class MasterTimeline {
 
   mount(target) {
     target.appendChild(this.root);
+  }
+
+  hasTask(id) {
+    return id !== null && id !== undefined && this.tasks.some((t) => t.id === Number(id));
+  }
+
+  findTask(id) {
+    if (id === null || id === undefined || id === '') return null;
+    return this.tasks.find((t) => t.id === Number(id)) || null;
+  }
+
+  taskColor(id) {
+    const task = this.findTask(id);
+    return task ? task.color : null;
+  }
+
+  taskName(id) {
+    const task = this.findTask(id);
+    return task ? task.name : '';
+  }
+
+  /* Menu a comparsa con le mansioni della sede. */
+  openTaskMenu(turno, anchor) {
+    this.closeTaskMenu();
+    const row = turno._ownerRow;
+    const menu = document.createElement('div');
+    menu.className = 'task-menu';
+    Object.assign(menu.style, {
+      position: 'fixed',
+      zIndex: '1000',
+      background: '#fff',
+      border: '1px solid #e2e8f0',
+      borderRadius: '10px',
+      boxShadow: '0 10px 30px rgba(15,23,42,.18)',
+      padding: '6px',
+      minWidth: '170px',
+      fontSize: '13px',
+    });
+    const add = (id, name, color) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'task-menu-item';
+      Object.assign(item.style, {
+        display: 'flex', alignItems: 'center', gap: '8px', width: '100%',
+        border: '0', background: 'transparent', padding: '6px 8px',
+        borderRadius: '6px', textAlign: 'left', cursor: 'pointer',
+      });
+      item.addEventListener('mouseenter', () => { item.style.background = '#f1f5f9'; });
+      item.addEventListener('mouseleave', () => { item.style.background = 'transparent'; });
+      const dot = document.createElement('span');
+      Object.assign(dot.style, {
+        width: '12px', height: '12px', borderRadius: '4px', flex: 'none',
+        background: color || '#e2e8f0',
+      });
+      const text = document.createElement('span');
+      text.textContent = name;
+      item.append(dot, text);
+      if (String(turno.dataset.taskId || '') === String(id === null ? '' : id)) item.style.fontWeight = '700';
+      item.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.closeTaskMenu();
+        row.setTask(turno, id);
+      });
+      menu.appendChild(item);
+    };
+    add(null, 'Nessuna mansione', null);
+    this.tasks.forEach((task) => add(task.id, task.name, task.color));
+    if (!this.tasks.length) {
+      const hint = document.createElement('div');
+      hint.style.cssText = 'padding:6px 8px;color:#64748b;max-width:220px';
+      hint.textContent = 'Nessuna mansione per questa sede: creale dalla pagina Mansioni.';
+      menu.appendChild(hint);
+    }
+    document.body.appendChild(menu);
+    const rect = anchor.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8)) + 'px';
+    const below = rect.bottom + 4;
+    menu.style.top = (below + menu.offsetHeight > window.innerHeight
+      ? Math.max(8, rect.top - menu.offsetHeight - 4) : below) + 'px';
+    this.taskMenu = menu;
+    this.taskMenuClose = (e) => {
+      if (!menu.contains(e.target)) this.closeTaskMenu();
+    };
+    setTimeout(() => document.addEventListener('pointerdown', this.taskMenuClose), 0);
+  }
+
+  closeTaskMenu() {
+    if (this.taskMenu) this.taskMenu.remove();
+    if (this.taskMenuClose) document.removeEventListener('pointerdown', this.taskMenuClose);
+    this.taskMenu = null;
+    this.taskMenuClose = null;
   }
 
   notify(message, kind = 'warning') {
@@ -918,6 +1070,7 @@ class MasterTimeline {
         duration: info.endAbs - info.startAbs,
         breakMinutes: Number(turno.dataset.breakMinutes || 0),
         jobTitle: turno.dataset.jobTitle || '',
+        taskId: turno.dataset.taskId ? Number(turno.dataset.taskId) : null,
       };
     });
     const saved = [...row.deletedIds];
@@ -996,6 +1149,7 @@ class MasterTimeline {
         duration: info.endAbs - info.startAbs,
         break_minutes: row.breakMinutes,
         job_title: row.jobTitle,
+        task: row.taskId,
       };
     });
   }
@@ -1053,6 +1207,9 @@ class MasterTimeline {
   /* data: { employees: [{ id, name, shifts: [{ id, start, duration, break_minutes, locked }] }] } */
   loadData(data, { keepOpen = false } = {}) {
     const open = keepOpen ? this.openSlots() : [];
+    this.tasks = (data.tasks || []).map((t) => ({ id: Number(t.id), name: t.name, color: t.color }));
+    if (!this.hasTask(this.defaultTaskId)) this.defaultTaskId = null;
+    this.closeTaskMenu();
     this.clear();
     this.clearOpenRows();
     this.people = data.employees.map((person) => ({
@@ -1072,6 +1229,7 @@ class MasterTimeline {
           id: shift.id,
           breakMinutes: shift.break_minutes || 0,
           jobTitle: shift.job_title || '',
+          taskId: shift.task === null || shift.task === undefined ? null : Number(shift.task),
           locked: Boolean(shift.locked),
           fromServer: true,
         });
@@ -1079,6 +1237,7 @@ class MasterTimeline {
     }
     open.forEach((slot) => this.addOpenSlot(slot));
     this.refreshSelects();
+    if (this.onTasks) this.onTasks(this.tasks, this.defaultTaskId);
   }
 
   /* Formato atteso dal server. */
@@ -1095,7 +1254,10 @@ class MasterTimeline {
           const id = turno.dataset.shiftId ? Number(turno.dataset.shiftId) : null;
           if (turno.dataset.locked) return { id, locked: true };
           const info = row.timeline.getTurnoTimeInfo(turno);
-          const shift = { id, start: info.startAbs, end: info.endAbs };
+          const shift = {
+            id, start: info.startAbs, end: info.endAbs,
+            task: turno.dataset.taskId ? Number(turno.dataset.taskId) : null,
+          };
           if (id === null) {
             // Turno nuovo (ad esempio da un template): porta mansione e pausa.
             shift.job_title = turno.dataset.jobTitle || '';

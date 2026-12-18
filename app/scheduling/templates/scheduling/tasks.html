@@ -1,0 +1,47 @@
+{% extends "home/base.html" %}
+{% block title %}Mansioni{% endblock title %}
+{% block content %}
+<div class="container py-4" style="max-width: 900px;">
+    <h2 class="page-title">Mansioni</h2>
+    <p class="text-muted">Ogni sede ha le sue mansioni (cucina, sala, formazione...). Nel planner del giorno si assegnano ai blocchi di lavoro di ogni dipendente.</p>
+
+    <div class="card mb-4"><div class="card-body">
+        <h5 class="mb-3">Nuova mansione</h5>
+        <form method="post" class="row g-2 align-items-start">
+            {% csrf_token %}
+            {% for error in form.non_field_errors %}<div class="col-12 text-danger small">{{ error }}</div>{% endfor %}
+            {% if form.location.field.queryset.count == 1 %}
+                <input type="hidden" name="location" value="{{ form.location.field.queryset.first.pk }}">
+            {% else %}
+                <div class="col-md-3">{{ form.location }}{% for e in form.location.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+            {% endif %}
+            <div class="col-md-5">
+                <input type="text" name="name" maxlength="60" class="form-control" placeholder="Es. Cucina" value="{{ form.name.value|default:'' }}" required>
+                {% for e in form.name.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            </div>
+            <div class="col-auto"><input type="color" name="color" class="form-control form-control-color" value="{{ form.color.value|default:'#6366f1' }}" title="Colore"></div>
+            <input type="hidden" name="is_active" value="on">
+            <div class="col-auto"><button class="btn btn-primary">Aggiungi</button></div>
+        </form>
+    </div></div>
+
+    {% for location in locations %}
+    <div class="card mb-3"><div class="card-body">
+        <h5 class="mb-3">{{ location.name }}</h5>
+        {% for task in location.task_list %}
+            <div class="d-flex align-items-center gap-3 py-2 border-top">
+                <span style="width:16px;height:16px;border-radius:5px;background:{{ task.color }};display:inline-block"></span>
+                <strong>{{ task.name }}</strong>
+                {% if not task.is_active %}<span class="badge bg-secondary">disattivata</span>{% endif %}
+                <a class="btn btn-sm btn-outline-primary ms-auto" href="{% url 'scheduling:task-edit' task.pk %}">Modifica</a>
+                <a class="btn btn-sm btn-outline-danger" href="{% url 'scheduling:task-delete' task.pk %}">Elimina</a>
+            </div>
+        {% empty %}
+            <div class="text-muted">Nessuna mansione per questa sede.</div>
+        {% endfor %}
+    </div></div>
+    {% empty %}
+    <div class="alert alert-info">Crea prima una sede dalla sezione Sedi.</div>
+    {% endfor %}
+</div>
+{% endblock content %}

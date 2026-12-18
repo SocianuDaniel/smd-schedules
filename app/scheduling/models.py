@@ -110,6 +110,50 @@ class StaffMember(models.Model):
             )
 
 
+TASK_COLORS = [
+    "#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444",
+    "#8b5cf6", "#ec4899", "#14b8a6", "#64748b",
+]
+
+
+class Task(models.Model):
+    """Mansione di una sede (cucina, sala, formazione...).
+
+    Ogni sede crea le sue. Si assegna a un blocco di lavoro nel planner.
+    """
+
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name="tasks"
+    )
+    location = models.ForeignKey(
+        "core.Location", on_delete=models.CASCADE, related_name="tasks"
+    )
+    name = models.CharField("nome", max_length=60)
+    color = models.CharField("colore", max_length=7, default=TASK_COLORS[0])
+    is_active = models.BooleanField("attiva", default=True)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name", "id"]
+        verbose_name = "mansione"
+        verbose_name_plural = "mansioni"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["location", "name"], name="task_unique_per_location"
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        if (
+            self.company_id and self.location_id
+            and self.location.owner_id != self.company.owner_id
+        ):
+            raise ValidationError("La sede non e' di questa azienda.")
+
+
 class WorkShift(models.Model):
     """Un turno di lavoro di una persona, in una sede.
 
@@ -134,6 +178,10 @@ class WorkShift(models.Model):
         "pausa (minuti)", default=0
     )
     job_title = models.CharField("mansione", max_length=100, blank=True)
+    task = models.ForeignKey(
+        "scheduling.Task", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="shifts",
+    )
     note = models.CharField("note", max_length=255, blank=True)
 
     class Meta:
@@ -189,6 +237,10 @@ class WorkShift(models.Model):
             raise ValidationError("Il dipendente non e' di questa azienda.")
         if self.location.owner_id != self.company.owner_id:
             raise ValidationError("La sede non e' di questa azienda.")
+        if self.task_id and self.task.location_id != self.location_id:
+            raise ValidationError(
+                "La mansione non appartiene a questa sede."
+            )
 
         local_start = self.start_at.astimezone(self.company.tz)
         work_day = (local_start - timedelta(hours=DAY_START_HOUR)).date()
@@ -297,6 +349,10 @@ class TemplateSlot(models.Model):
     duration_minutes = models.PositiveSmallIntegerField()
     break_minutes = models.PositiveSmallIntegerField(default=0)
     job_title = models.CharField("mansione", max_length=100, blank=True)
+    task = models.ForeignKey(
+        "scheduling.Task", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="+",
+    )
 
     class Meta:
         ordering = ["start_minute", "id"]
@@ -624,6 +680,10 @@ class ShiftToReassign(models.Model):
     end_at = models.DateTimeField("fine")
     break_minutes = models.PositiveSmallIntegerField(default=0)
     job_title = models.CharField(max_length=100, blank=True)
+    task = models.ForeignKey(
+        "scheduling.Task", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="+",
+    )
     created = models.DateTimeField(auto_now_add=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
 

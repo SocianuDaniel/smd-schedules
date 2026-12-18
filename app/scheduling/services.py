@@ -211,7 +211,7 @@ def week_grid(company, monday):
 
     shifts = list(
         company.shifts.filter(start_at__gte=start, start_at__lt=end)
-        .select_related("location")
+        .select_related("location", "task")
         .order_by("start_at")
     )
     show_location = company.owner.locations.count() > 1
@@ -240,6 +240,8 @@ def week_grid(company, monday):
             "id": shift.pk,
             "label": label,
             "job_title": shift.job_title,
+            "task": shift.task.name if shift.task_id else "",
+            "task_color": shift.task.color if shift.task_id else "",
             "location": shift.location.name if show_location else "",
             "hours": shift.net_hours,
         })
@@ -347,7 +349,7 @@ def copy_week(company, source_monday):
     end = day_bounds(source_monday + timedelta(days=7), tz)[0]
     source = company.shifts.filter(
         start_at__gte=start, start_at__lt=end, staff__is_active=True
-    ).select_related("staff", "location")
+    ).select_related("staff", "location", "task")
 
     copied = skipped = 0
     for shift in source:
@@ -359,6 +361,7 @@ def copy_week(company, source_monday):
             end_at=_shift_by_week(shift.end_at, tz),
             break_minutes=shift.break_minutes,
             job_title=shift.job_title,
+            task=shift.task,
             note=shift.note,
         )
         try:

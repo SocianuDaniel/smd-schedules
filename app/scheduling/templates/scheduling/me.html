@@ -17,6 +17,7 @@
         <div>
             {{ next_shift.label }}
             {% if next_shift.location %}<span class="small"> · {{ next_shift.location }}</span>{% endif %}
+            {% if next_shift.task %}<span class="small"> · {{ next_shift.task }}</span>{% endif %}
             {% if next_shift.job_title %}<span class="small"> · {{ next_shift.job_title }}</span>{% endif %}
         </div>
     </div>
@@ -44,6 +45,7 @@
                     <div>
                         <strong>{{ shift.label }}</strong>
                         <div class="small text-muted">
+                            {% if shift.task %}<span class="task-chip" style="background: {{ shift.task_color }}">{{ shift.task }}</span> {% endif %}
                             {% if shift.job_title %}{{ shift.job_title }}{% endif %}
                             {% if shift.location %}{% if shift.job_title %} · {% endif %}{{ shift.location }}{% endif %}
                         </div>

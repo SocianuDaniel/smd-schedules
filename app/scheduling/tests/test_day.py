@@ -256,9 +256,9 @@ class SaveDayTests(TestCase):
                 self.save((self.mario, [row]))
         self.assertEqual(WorkShift.objects.count(), 0)
 
-    def test_at_most_three_shifts(self):
-        rows = [{"id": None, "start": 6 + 4 * i, "end": 8 + 4 * i} for i in range(4)]
-        with self.assertRaisesMessage(dayplan.PlanError, "al massimo 3"):
+    def test_at_most_six_shifts(self):
+        rows = [{"id": None, "start": 6 + 2 * i, "end": 7 + 2 * i} for i in range(7)]
+        with self.assertRaisesMessage(dayplan.PlanError, "al massimo 6"):
             self.save((self.mario, rows))
 
     def test_shortening_a_shift_below_its_break_drops_the_break(self):

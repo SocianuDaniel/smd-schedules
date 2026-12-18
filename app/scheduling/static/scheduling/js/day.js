@@ -55,6 +55,32 @@
     'sara cancellato solo se poi salvi ("Annulla modifiche" lo ripristina).'
   );
   master.mount(document.getElementById('timeline-root'));
+
+  // Mansioni della sede: scelta per i nuovi blocchi e legenda dei colori.
+  const taskDefault = document.getElementById('task-default');
+  const taskLegend = document.getElementById('task-legend');
+  master.onTasks = (tasks, current) => {
+    taskDefault.textContent = '';
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = 'Nessuna';
+    taskDefault.appendChild(none);
+    taskLegend.textContent = '';
+    tasks.forEach((task) => {
+      const option = document.createElement('option');
+      option.value = task.id;
+      option.textContent = task.name;
+      taskDefault.appendChild(option);
+      const chip = document.createElement('span');
+      chip.textContent = task.name;
+      chip.style.cssText = `background:${task.color};color:#fff;border-radius:999px;padding:1px 9px;font-weight:600`;
+      taskLegend.appendChild(chip);
+    });
+    taskDefault.value = current === null || current === undefined ? '' : String(current);
+  };
+  taskDefault.addEventListener('change', () => {
+    master.defaultTaskId = taskDefault.value ? Number(taskDefault.value) : null;
+  });
   master.loadData(initial);
   setDirty(false);
 

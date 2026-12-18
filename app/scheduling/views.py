@@ -19,11 +19,11 @@ from . import (
 )
 from .forms import (
     ContractForm, LeaveBalanceForm, OwnerTimeOffForm, ShiftForm, StaffForm,
-    TimeOffForm,
+    TaskForm, TimeOffForm,
 )
 from .models import (
     WEEKDAYS, Contract, LeaveBalance, Notification, ShiftToReassign,
-    StaffMember, TimeOffRequest, WorkShift,
+    StaffMember, Task, TimeOffRequest, WorkShift,
 )
 
 
@@ -125,7 +125,7 @@ def _day_signature(company, day):
     for shift in company.shifts.filter(start_at__gte=start, start_at__lt=end):
         found.setdefault(shift.staff_id, set()).add((
             shift.start_at, shift.end_at, shift.location_id,
-            shift.break_minutes, shift.job_title,
+            shift.break_minutes, shift.job_title, shift.task_id,
         ))
     return found
 
@@ -585,7 +585,7 @@ def my_profile(request):
 def _next_shift(person, tz):
     """Il prossimo turno della persona, con orari gia' nel fuso azienda."""
     shift = person.shifts.filter(end_at__gte=timezone.now()).select_related(
-        "location"
+        "location", "task"
     ).order_by("start_at").first()
     if shift is None:
         return None
@@ -595,6 +595,7 @@ def _next_shift(person, tz):
         "label": f"{start:%H:%M}–{end:%H:%M}",
         "location": shift.location,
         "job_title": shift.job_title,
+        "task": shift.task.name if shift.task_id else "",
     }
 
 
@@ -818,3 +819,52 @@ def notification_read_all(request):
         user=request.user, read_at__isnull=True
     ).update(read_at=timezone.now())
     return redirect("scheduling:notifications")
+
+
+@company_required
+def task_list(request):
+    """Mansioni di ogni sede: elenco e creazione."""
+    form = TaskForm(request.POST or None, company=request.company)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Mansione aggiunta.")
+        return redirect("scheduling:tasks")
+    locations = list(request.company.owner.locations.order_by("name"))
+    for location in locations:
+        location.task_list = list(location.tasks.all())
+    return render(request, "scheduling/tasks.html", {
+        "form": form, "locations": locations,
+    })
+
+
+@company_required
+def task_edit(request, pk):
+    task = get_object_or_404(Task, pk=pk, company=request.company)
+    form = TaskForm(
+        request.POST or None, instance=task, company=request.company
+    )
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Mansione aggiornata.")
+        return redirect("scheduling:tasks")
+    return render(request, "scheduling/form.html", {
+        "form": form,
+        "title": f"Modifica mansione: {task.location.name}",
+        "back_url": reverse("scheduling:tasks"),
+        "delete_url": reverse("scheduling:task-delete", args=[task.pk]),
+    })
+
+
+@company_required
+def task_delete(request, pk):
+    task = get_object_or_404(Task, pk=pk, company=request.company)
+    back = reverse("scheduling:tasks")
+    if request.method == "POST":
+        task.delete()
+        messages.success(request, "Mansione eliminata.")
+        return redirect(back)
+    return render(request, "scheduling/confirm_delete.html", {
+        "title": f"Eliminare la mansione {task.name}?",
+        "back_url": back,
+        "detail": "I turni che la usano restano, ma senza mansione.",
+    })

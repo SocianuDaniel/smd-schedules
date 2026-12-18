@@ -85,6 +85,13 @@
 
     <div id="day-messages"></div>
 
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2 planner-tools" id="task-bar">
+        <label for="task-default" class="mb-0 tool-label">Mansione dei nuovi blocchi:</label>
+        <select id="task-default" class="form-select" style="width: auto; min-width: 12rem;"></select>
+        <span id="task-legend" class="d-flex flex-wrap gap-2 small"></span>
+        <a href="{% url 'scheduling:tasks' %}" class="small ms-auto">Gestisci mansioni</a>
+    </div>
+
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3 planner-tools" id="template-bar">
         <label for="template-select" class="mb-0 tool-label">Template:</label>
         <select id="template-select" class="form-select" style="width: auto; min-width: 12rem;"></select>
@@ -96,7 +103,7 @@
 
     <p class="hint mb-2">
         Doppio clic su una riga o &laquo;+ turno&raquo; per aggiungere &middot; trascina per spostare
-        &middot; trascina i bordi per cambiare inizio e fine &middot; &times; per eliminare.
+        &middot; trascina i bordi per cambiare inizio e fine &middot; &times; per eliminare &middot; &#9662; per scegliere la mansione del blocco (puoi dividere la giornata in pi&ugrave; blocchi).
         Tutto si salva con &laquo;Salva&raquo;.
         Con un template i turni compaiono come &laquo;posti liberi&raquo; (in arancione): scegli il dipendente
         da ogni menu. I posti non assegnati non vengono salvati.

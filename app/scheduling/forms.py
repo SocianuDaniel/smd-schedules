@@ -8,7 +8,8 @@ from core.forms import AddCSSClassToFormFields
 
 from . import services
 from .models import (
-    Contract, LeaveBalance, StaffMember, TimeOffRequest, WEEKDAYS, WorkShift,
+    Contract, LeaveBalance, StaffMember, Task, TimeOffRequest, WEEKDAYS,
+    WorkShift,
 )
 
 
@@ -100,8 +101,13 @@ class ShiftForm(AddCSSClassToFormFields, forms.Form):
         label="Pausa (minuti)", min_value=0, max_value=480,
         required=False, initial=0,
     )
+    task = forms.ModelChoiceField(
+        label="Mansione", queryset=Task.objects.none(), required=False,
+        empty_label="Nessuna",
+        help_text="Deve essere una mansione della sede scelta.",
+    )
     job_title = forms.CharField(
-        label="Mansione", max_length=100, required=False
+        label="Dettaglio mansione", max_length=100, required=False
     )
     note = forms.CharField(label="Note", max_length=255, required=False)
 
@@ -116,6 +122,13 @@ class ShiftForm(AddCSSClassToFormFields, forms.Form):
                 Q(is_active=True) | Q(pk=instance.staff_id)
             )
         self.fields["staff"].queryset = people
+
+        self.fields["task"].queryset = Task.objects.filter(
+            company=company, is_active=True
+        ).select_related("location")
+        self.fields["task"].label_from_instance = (
+            lambda task: f"{task.name} ({task.location.name})"
+        )
 
         locations = company.owner.locations.all()
         self.fields["location"].queryset = locations
@@ -136,6 +149,7 @@ class ShiftForm(AddCSSClassToFormFields, forms.Form):
                 "start_time": start.time().replace(second=0, microsecond=0),
                 "end_time": end.time().replace(second=0, microsecond=0),
                 "break_minutes": instance.break_minutes,
+                "task": instance.task_id,
                 "job_title": instance.job_title,
                 "note": instance.note,
             })
@@ -161,6 +175,7 @@ class ShiftForm(AddCSSClassToFormFields, forms.Form):
         shift.start_at = datetime.combine(day, start_time, tzinfo=tz)
         shift.end_at = datetime.combine(end_day, end_time, tzinfo=tz)
         shift.break_minutes = cleaned.get("break_minutes") or 0
+        shift.task = cleaned.get("task")
         shift.job_title = cleaned.get("job_title", "")
         shift.note = cleaned.get("note", "")
 
@@ -253,3 +268,50 @@ class LeaveBalanceForm(AddCSSClassToFormFields, forms.ModelForm):
     class Meta:
         model = LeaveBalance
         fields = ["vacation_days", "permission_hours"]
+
+
+class TaskForm(AddCSSClassToFormFields, forms.ModelForm):
+    """Mansione di una sede. La sede e' fissa: si sceglie solo quando
+    si crea."""
+
+    class Meta:
+        model = Task
+        fields = ["location", "name", "color", "is_active"]
+        widgets = {"color": forms.TextInput(attrs={"type": "color"})}
+
+    def __init__(self, *args, company, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.company = company
+        self.instance.company = company
+        self.fields["location"].queryset = company.owner.locations.all()
+        self.fields["color"].widget.attrs["class"] = (
+            "form-control form-control-color"
+        )
+        if self.instance.pk:
+            self.fields["location"].disabled = True
+
+    def clean_name(self):
+        return self.cleaned_data["name"].strip()
+
+    def clean_color(self):
+        color = self.cleaned_data["color"]
+        if len(color) != 7 or not color.startswith("#"):
+            raise ValidationError("Colore non valido.")
+        try:
+            int(color[1:], 16)
+        except ValueError:
+            raise ValidationError("Colore non valido.")
+        return color.lower()
+
+    def clean(self):
+        cleaned = super().clean()
+        location, name = cleaned.get("location"), cleaned.get("name")
+        if location and name:
+            same = Task.objects.filter(location=location, name__iexact=name)
+            if self.instance.pk:
+                same = same.exclude(pk=self.instance.pk)
+            if same.exists():
+                self.add_error(
+                    "name", "Esiste gia' una mansione con questo nome."
+                )
+        return cleaned

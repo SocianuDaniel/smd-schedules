@@ -14,7 +14,7 @@ from django.db import transaction
 from . import daytemplates, services
 from .models import DayHours, WorkShift
 
-MAX_SHIFTS_PER_DAY = 3
+MAX_SHIFTS_PER_DAY = 6
 WINDOW_HOURS = 24
 
 
@@ -79,6 +79,7 @@ def day_data(company, day, location):
             "duration": last - first,
             "break_minutes": shift.break_minutes,
             "job_title": shift.job_title,
+            "task": shift.task_id,
             # Un turno che continua oltre il giorno non si modifica qui.
             "locked": last > window_end + 1e-6,
         })
@@ -135,6 +136,10 @@ def day_data(company, day, location):
             if person.pk not in covered and person.pk in by_staff
         ],
         "templates": daytemplates.template_list(company),
+        "tasks": [
+            {"id": task.pk, "name": task.name, "color": task.color}
+            for task in location.tasks.filter(is_active=True)
+        ],
     }
 
 
@@ -204,6 +209,10 @@ def print_data(company, day, location):
     data = day_data(company, day, location)
     first = data["startHour"]
     length = data["hours"]
+    tasks = {
+        task.pk: {"name": task.name, "color": task.color}
+        for task in location.tasks.all()
+    }
     rows = []
     total = 0.0
     for person in data["employees"]:
@@ -224,6 +233,8 @@ def print_data(company, day, location):
                 "next_day": shift["start"] + shift["duration"] > 24,
                 "break_minutes": shift["break_minutes"],
                 "job_title": shift["job_title"],
+                "task": tasks.get(shift["task"], {}).get("name", ""),
+                "color": tasks.get(shift["task"], {}).get("color", ""),
                 "left": round(max(left, 0), 2),
                 "width": round(min(width, 100 - max(left, 0)), 2),
             })
@@ -252,6 +263,16 @@ def print_data(company, day, location):
     }
 
 
+def _task_id(item, valid):
+    """Mansione scelta per il blocco: None = nessuna, False = non valida."""
+    value = item.get("task")
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        return False
+    return value if value in valid else False
+
+
 def _details(item):
     """Mansione e pausa di un turno nuovo, oppure None se non validi."""
     title = item.get("job_title", "")
@@ -265,7 +286,7 @@ def _details(item):
     return {"job_title": title.strip(), "break_minutes": pause}
 
 
-def _parse(company, day, payload):
+def _parse(company, day, location, payload):
     """Controlla il contenuto ricevuto.
 
     Restituisce [(persona, [(id, inizio, fine, dettagli)], id eliminati)].
@@ -276,6 +297,7 @@ def _parse(company, day, payload):
     first = services.DAY_START_HOUR
     last = first + WINDOW_HOURS
     people = {p.pk: p for p in company.staff.filter(is_active=True)}
+    valid_tasks = set(location.tasks.values_list("pk", flat=True))
     off = services.staff_off_on(company, day)
 
     rows = payload.get("employees")
@@ -340,6 +362,12 @@ def _parse(company, day, payload):
             if details is None:
                 errors.append(f"{person}: dati non validi.")
                 continue
+            if "task" in item:
+                task = _task_id(item, valid_tasks)
+                if task is False:
+                    errors.append(f"{person}: mansione non valida.")
+                    continue
+                details["task"] = task
             parsed.append((shift_id, start, end, details))
 
         ids = [i for i, _, _, _ in parsed if i is not None]
@@ -360,7 +388,7 @@ def save_day(company, day, location, payload):
     """
     tz = company.tz
     win_start, win_end = services.day_bounds(day, tz)
-    plan = _parse(company, day, payload)
+    plan = _parse(company, day, location, payload)
 
     errors = []
     with transaction.atomic():
@@ -421,6 +449,10 @@ def save_day(company, day, location, payload):
                     break_minutes=pause,
                     job_title=(
                         old.job_title if old else details.get("job_title", "")
+                    ),
+                    task_id=(
+                        details["task"] if "task" in details
+                        else (old.task_id if old else None)
                     ),
                     note=old.note if old else "",
                 )

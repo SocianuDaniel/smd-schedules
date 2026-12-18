@@ -35,9 +35,9 @@ class TemplateServiceTests(TestCase):
         self.assertEqual(templates[0]["name"], "Feriale")
         self.assertEqual(templates[0]["slots"], [
             {"start": 7.0, "duration": 8.0, "break_minutes": 30,
-             "job_title": "Cassa"},
+             "job_title": "Cassa", "task": None},
             {"start": 22.0, "duration": 4.0, "break_minutes": 0,
-             "job_title": "Cucina"},
+             "job_title": "Cucina", "task": None},
         ])
 
     def test_only_that_location_and_day_count(self):

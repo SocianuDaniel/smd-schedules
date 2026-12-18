@@ -57,6 +57,7 @@
                 <td>
                     {% for shift in row.shifts %}
                         <div>{{ shift.label }}{% if shift.next_day %} <small>(+1)</small>{% endif %}
+                        {% if shift.task %}<strong>{{ shift.task }}</strong>{% endif %}
                         {% if shift.break_minutes %}<small class="text-muted">pausa {{ shift.break_minutes }} min</small>{% endif %}
                         {% if shift.job_title and shift.job_title != row.job_title %}<small class="text-muted">{{ shift.job_title }}</small>{% endif %}</div>
                     {% endfor %}

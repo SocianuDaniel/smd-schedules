@@ -137,6 +137,7 @@ def _cancel_shifts(request):
             location=shift.location, request=request,
             start_at=shift.start_at, end_at=shift.end_at,
             break_minutes=shift.break_minutes, job_title=shift.job_title,
+            task=shift.task,
         )
         shift.delete()
     return len(shifts)

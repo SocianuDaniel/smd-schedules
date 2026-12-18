@@ -113,6 +113,7 @@
                         {% for shift in cell.shifts %}
                             <a class="shift-pill" href="{% url 'scheduling:shift-edit' shift.id %}">
                                 {{ shift.label }}
+                                {% if shift.task %}<small class="task-chip" style="background: {{ shift.task_color }}">{{ shift.task }}</small>{% endif %}
                                 {% if shift.job_title %}<small>{{ shift.job_title }}</small>{% endif %}
                                 {% if shift.location %}<small>{{ shift.location }}</small>{% endif %}
                             </a>
