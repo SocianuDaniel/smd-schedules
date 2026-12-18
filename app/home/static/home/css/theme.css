@@ -262,3 +262,5 @@ a:hover { color: var(--brand-dark); }
     display: inline-block; color: #fff !important; border-radius: 999px;
     padding: 0 .55rem; font-weight: 600; font-size: .72rem; line-height: 1.5;
 }
+
+#cookie-banner { border-radius: var(--radius); }

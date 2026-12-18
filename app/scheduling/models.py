@@ -789,3 +789,68 @@ class Notification(models.Model):
     @property
     def is_unread(self):
         return self.read_at is None
+
+
+class ShiftSwap(models.Model):
+    """Proposta di scambio o cessione di un turno tra due colleghi.
+
+    Il collega deve accettare, poi decide il titolare: i turni cambiano
+    persona solo con la sua approvazione.
+    """
+
+    GIVE = "give"
+    SWAP = "swap"
+    KINDS = [(GIVE, "Cessione del turno"), (SWAP, "Scambio di turni")]
+
+    WAITING_COLLEAGUE = "waiting_colleague"
+    WAITING_OWNER = "waiting_owner"
+    APPROVED = "approved"
+    DECLINED = "declined"
+    REJECTED = "rejected"
+    CANCELLED = "cancelled"
+    STATUSES = [
+        (WAITING_COLLEAGUE, "In attesa del collega"),
+        (WAITING_OWNER, "In attesa del titolare"),
+        (APPROVED, "Approvato"),
+        (DECLINED, "Rifiutato dal collega"),
+        (REJECTED, "Rifiutato dal titolare"),
+        (CANCELLED, "Annullato"),
+    ]
+    OPEN = (WAITING_COLLEAGUE, WAITING_OWNER)
+
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name="shift_swaps"
+    )
+    requester = models.ForeignKey(
+        StaffMember, on_delete=models.CASCADE, related_name="swaps_sent"
+    )
+    colleague = models.ForeignKey(
+        StaffMember, on_delete=models.CASCADE, related_name="swaps_received"
+    )
+    kind = models.CharField(max_length=4, choices=KINDS)
+    shift = models.ForeignKey(
+        WorkShift, on_delete=models.CASCADE, related_name="swaps_offered"
+    )
+    colleague_shift = models.ForeignKey(
+        WorkShift, null=True, blank=True, on_delete=models.CASCADE,
+        related_name="swaps_requested",
+    )
+    status = models.CharField(
+        max_length=20, choices=STATUSES, default=WAITING_COLLEAGUE
+    )
+    message = models.CharField("messaggio", max_length=255, blank=True)
+    decision_note = models.CharField(max_length=255, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created", "-id"]
+        verbose_name = "scambio turno"
+        verbose_name_plural = "scambi turno"
+
+    def __str__(self):
+        return f"{self.requester} -> {self.colleague} ({self.kind})"
+
+    @property
+    def is_open(self):
+        return self.status in self.OPEN

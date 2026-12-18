@@ -49,6 +49,7 @@
                             {% if shift.job_title %}{{ shift.job_title }}{% endif %}
                             {% if shift.location %}{% if shift.job_title %} · {% endif %}{{ shift.location }}{% endif %}
                         </div>
+                        {% if cell.date >= today %}<a class="small" href="{% url 'scheduling:my-swap-new' %}?shift={{ shift.id }}">Scambia o cedi</a>{% endif %}
                     </div>
                 {% empty %}
                     {% if cell.off %}<span class="badge bg-secondary">{{ cell.off_label|lower }}</span>

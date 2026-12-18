@@ -1,0 +1,99 @@
+{% extends "home/base.html" %}
+{% block title %}Proponi uno scambio{% endblock title %}
+{% block content %}
+<div class="container py-4" style="max-width: 640px;">
+    <a class="back-link" href="{% url 'scheduling:my-swaps' %}">&larr; Scambi turno</a>
+    <h2 class="page-title my-3">Proponi uno scambio</h2>
+    <div class="card"><div class="card-body p-4">
+        {% if not my_shifts %}
+            <p class="text-muted mb-0">Non hai turni futuri da scambiare.</p>
+        {% elif not colleagues %}
+            <p class="text-muted mb-0">Nessun collega con un account a cui proporre lo scambio.</p>
+        {% else %}
+        <form method="post" id="swap-form">
+            {% csrf_token %}
+            {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+
+            <div class="mb-3">
+                <label class="form-label" for="id_shift">Il mio turno</label>
+                <select name="shift" id="id_shift" class="form-select" required>
+                    <option value="">— scegli —</option>
+                    {% for shift, text in my_shifts %}
+                    <option value="{{ shift.pk }}"{% if form.shift.value|stringformat:"s" == shift.pk|stringformat:"s" %} selected{% endif %}>{{ text }}{% if shift.location %} · {{ shift.location }}{% endif %}</option>
+                    {% endfor %}
+                </select>
+                {% for e in form.shift.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label" for="id_colleague">Collega</label>
+                <select name="colleague" id="id_colleague" class="form-select" required>
+                    <option value="">— scegli —</option>
+                    {% for person in colleagues %}
+                    <option value="{{ person.pk }}"{% if form.colleague.value|stringformat:"s" == person.pk|stringformat:"s" %} selected{% endif %}>{{ person }}</option>
+                    {% endfor %}
+                </select>
+                {% for e in form.colleague.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            </div>
+
+            <div class="mb-3">
+                <div class="form-label">Cosa vuoi fare</div>
+                <div class="form-check"><input class="form-check-input" type="radio" name="kind" id="kind-give" value="give" {% if form.kind.value != 'swap' %}checked{% endif %}><label class="form-check-label" for="kind-give">Cedere il mio turno (lo fa il collega, io non lavoro)</label></div>
+                <div class="form-check"><input class="form-check-input" type="radio" name="kind" id="kind-swap" value="swap" {% if form.kind.value == 'swap' %}checked{% endif %}><label class="form-check-label" for="kind-swap">Scambiarlo con un turno del collega</label></div>
+            </div>
+
+            <div class="mb-3" id="other-box" hidden>
+                <label class="form-label" for="id_colleague_shift">Turno del collega</label>
+                <select name="colleague_shift" id="id_colleague_shift" class="form-select">
+                    <option value="">— scegli —</option>
+                    {% for shift, text in other_shifts %}
+                    <option value="{{ shift.pk }}" data-colleague="{{ shift.staff_id }}"{% if form.colleague_shift.value|stringformat:"s" == shift.pk|stringformat:"s" %} selected{% endif %}>{{ text }}</option>
+                    {% endfor %}
+                </select>
+                {% for e in form.colleague_shift.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label" for="id_message">Messaggio (facoltativo)</label>
+                <input type="text" name="message" id="id_message" maxlength="255" class="form-control" value="{{ form.message.value|default:'' }}">
+            </div>
+
+            <p class="small text-muted">Il collega deve accettare, poi decide il titolare. Finché non è approvato, il tuo turno resta tuo.</p>
+            <button type="submit" class="btn btn-primary">Invia proposta</button>
+        </form>
+        {% endif %}
+    </div></div>
+</div>
+{% endblock content %}
+{% block extra_js %}
+<script>
+(function () {
+  const colleague = document.getElementById('id_colleague');
+  const other = document.getElementById('id_colleague_shift');
+  const box = document.getElementById('other-box');
+  if (!colleague || !other) return;
+  const kinds = document.querySelectorAll('input[name=kind]');
+  function refresh() {
+    const swap = document.getElementById('kind-swap').checked;
+    box.hidden = !swap;
+    let any = false;
+    Array.from(other.options).forEach((opt) => {
+      if (!opt.value) return;
+      const ok = opt.dataset.colleague === colleague.value;
+      opt.hidden = !ok;
+      opt.disabled = !ok;
+      if (ok) any = true;
+      if (!ok && opt.selected) other.value = '';
+    });
+    if (swap && colleague.value && !any) {
+      other.options[0].textContent = 'Il collega non ha turni futuri';
+    } else {
+      other.options[0].textContent = '— scegli —';
+    }
+  }
+  colleague.addEventListener('change', refresh);
+  kinds.forEach((k) => k.addEventListener('change', refresh));
+  refresh();
+})();
+</script>
+{% endblock extra_js %}

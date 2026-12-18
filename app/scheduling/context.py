@@ -1,4 +1,6 @@
-from .models import Company, Notification, TimeOffRequest
+from .models import (
+    Company, Notification, ShiftSwap, StaffMember, TimeOffRequest,
+)
 
 
 def notifications(request):
@@ -14,5 +16,13 @@ def notifications(request):
     if company is not None:
         found["pending_requests"] = TimeOffRequest.objects.filter(
             company=company, status=TimeOffRequest.PENDING
+        ).count()
+        found["pending_swaps"] = ShiftSwap.objects.filter(
+            company=company, status=ShiftSwap.WAITING_OWNER
+        ).count()
+    person = StaffMember.objects.filter(user=user, is_active=True).first()
+    if person is not None:
+        found["incoming_swaps"] = ShiftSwap.objects.filter(
+            colleague=person, status=ShiftSwap.WAITING_COLLEAGUE
         ).count()
     return found

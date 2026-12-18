@@ -1,0 +1,29 @@
+{% if not cookie_answered %}
+<div id="cookie-banner" class="card shadow-lg" role="dialog" aria-label="Cookie" style="position:fixed;left:1rem;right:1rem;bottom:1rem;max-width:560px;z-index:2000;">
+    <div class="card-body">
+        <h6 class="mb-1">Usiamo i cookie</h6>
+        <p class="small text-muted mb-2">Servono cookie tecnici per farti accedere e proteggere i moduli. Con il tuo consenso carichiamo anche servizi esterni che migliorano l'aspetto del sito (font e icone di Google e Font Awesome). Puoi cambiare scelta quando vuoi. <a href="{% url 'home:cookies' %}">Dettagli</a></p>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-primary btn-sm" data-cookie-choice="all">Accetta tutti</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-cookie-choice="essential">Solo necessari</button>
+        </div>
+    </div>
+</div>
+{% endif %}
+<script>
+(function () {
+  function save(choice) {
+    var secure = location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = '{{ cookie_name }}=' + choice + '; max-age=15552000; path=/; SameSite=Lax' + secure;
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-cookie-choice]');
+    if (!btn) return;
+    save(btn.dataset.cookieChoice);
+    var banner = document.getElementById('cookie-banner');
+    if (banner) banner.remove();
+    // Con "tutti" si ricarica per caricare font e icone; la pagina delle scelte si aggiorna sempre.
+    location.reload();
+  });
+})();
+</script>

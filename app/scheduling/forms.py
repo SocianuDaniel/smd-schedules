@@ -8,8 +8,8 @@ from core.forms import AddCSSClassToFormFields
 
 from . import services
 from .models import (
-    Contract, LeaveBalance, StaffMember, Task, TimeOffRequest, WEEKDAYS,
-    WorkShift,
+    Contract, LeaveBalance, ShiftSwap, StaffMember, Task, TimeOffRequest,
+    WEEKDAYS, WorkShift,
 )
 
 
@@ -314,4 +314,52 @@ class TaskForm(AddCSSClassToFormFields, forms.ModelForm):
                 self.add_error(
                     "name", "Esiste gia' una mansione con questo nome."
                 )
+        return cleaned
+
+
+class SwapForm(forms.Form):
+    """Proposta di scambio o cessione. La validita' vera la controlla
+    `swaps.create`; qui si scelgono solo i dati."""
+
+    kind = forms.ChoiceField(
+        label="Cosa vuoi fare", choices=ShiftSwap.KINDS,
+        widget=forms.RadioSelect, initial=ShiftSwap.GIVE,
+    )
+    shift = forms.ModelChoiceField(
+        label="Il mio turno", queryset=WorkShift.objects.none()
+    )
+    colleague = forms.ModelChoiceField(
+        label="Collega", queryset=StaffMember.objects.none()
+    )
+    colleague_shift = forms.ModelChoiceField(
+        label="Turno del collega", queryset=WorkShift.objects.none(),
+        required=False,
+    )
+    message = forms.CharField(
+        label="Messaggio (facoltativo)", max_length=255, required=False
+    )
+
+    def __init__(self, *args, company, person, shifts, colleagues, others,
+                 **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["shift"].queryset = shifts
+        self.fields["colleague"].queryset = StaffMember.objects.filter(
+            pk__in=[c.pk for c in colleagues]
+        )
+        self.fields["colleague_shift"].queryset = others
+        for name in ("shift", "colleague", "colleague_shift", "message"):
+            self.fields[name].widget.attrs["class"] = (
+                "form-select" if name != "message" else "form-control"
+            )
+
+    def clean(self):
+        cleaned = super().clean()
+        if (
+            cleaned.get("kind") == ShiftSwap.SWAP
+            and not cleaned.get("colleague_shift")
+            and "colleague_shift" not in self.errors
+        ):
+            self.add_error(
+                "colleague_shift", "Scegli il turno del collega da scambiare."
+            )
         return cleaned

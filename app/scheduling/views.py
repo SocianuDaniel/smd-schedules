@@ -7,6 +7,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.staticfiles import finders
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -15,16 +16,17 @@ from django.views.decorators.http import require_POST
 
 from . import (
     access, charts, dayplan, daytemplates, leave, notifications, plans,
-    services,
+    services, swaps,
 )
 from .forms import (
     ContractForm, LeaveBalanceForm, OwnerTimeOffForm, ShiftForm, StaffForm,
-    TaskForm, TimeOffForm,
+    SwapForm, TaskForm, TimeOffForm,
 )
 from .models import (
     WEEKDAYS, Contract, LeaveBalance, Notification, ShiftToReassign,
-    StaffMember, Task, TimeOffRequest, WorkShift,
+    ShiftSwap, StaffMember, Task, TimeOffRequest, WorkShift,
 )
+from .swaps import SwapError
 
 
 def company_required(view):
@@ -868,3 +870,163 @@ def task_delete(request, pk):
         "back_url": back,
         "detail": "I turni che la usano restano, ma senza mansione.",
     })
+
+
+# --- scambi di turno ------------------------------------------------------
+
+def _swap_rows(items, tz):
+    for item in items:
+        item.shift_label = swaps.label(item.shift, tz)
+        item.other_label = (
+            swaps.label(item.colleague_shift, tz)
+            if item.colleague_shift_id else ""
+        )
+    return items
+
+
+def _swap_queryset(qs):
+    return qs.select_related(
+        "requester", "colleague", "shift__task", "colleague_shift__task",
+        "company",
+    )
+
+
+@staff_required
+def my_swaps(request):
+    person, tz = request.staff, request.company.tz
+    base = _swap_queryset(ShiftSwap.objects.filter(company=request.company))
+    incoming = base.filter(
+        colleague=person, status=ShiftSwap.WAITING_COLLEAGUE
+    )
+    sent = base.filter(requester=person)
+    history = base.filter(
+        Q(requester=person) | Q(colleague=person)
+    ).exclude(
+        status__in=ShiftSwap.OPEN
+    )[:20]
+    return render(request, "scheduling/my_swaps.html", {
+        "incoming": _swap_rows(list(incoming), tz),
+        "sent": _swap_rows(list(sent.filter(status__in=ShiftSwap.OPEN)), tz),
+        "history": _swap_rows(list(history), tz),
+    })
+
+
+@staff_required
+def my_swap_new(request):
+    company, person, tz = request.company, request.staff, request.company.tz
+    colleagues = swaps.colleagues(company, person)
+    shifts = swaps.future_shifts(person)
+    others = WorkShift.objects.filter(
+        company=company, staff__in=colleagues,
+        start_at__gt=timezone.now(),
+    ).select_related("staff", "task").order_by("start_at")
+    initial = {}
+    if request.GET.get("shift", "").isdigit():
+        initial["shift"] = int(request.GET["shift"])
+    form = SwapForm(
+        request.POST or None, initial=initial, company=company,
+        person=person, shifts=shifts, colleagues=colleagues, others=others,
+    )
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            swaps.create(
+                company, person, data["colleague"], data["kind"],
+                data["shift"], data["colleague_shift"], data["message"],
+            )
+        except SwapError as error:
+            form.add_error(None, str(error))
+        else:
+            messages.success(
+                request, "Proposta inviata: ora deve rispondere il collega."
+            )
+            return redirect("scheduling:my-swaps")
+    return render(request, "scheduling/swap_form.html", {
+        "form": form,
+        "my_shifts": [(s, swaps.label(s, tz)) for s in shifts],
+        "colleagues": colleagues,
+        "other_shifts": [
+            (s, swaps.label(s, tz)) for s in others
+            if s.staff_id in {c.pk for c in colleagues}
+        ],
+    })
+
+
+def _swap_action(request, pk, action):
+    swap = get_object_or_404(
+        ShiftSwap, pk=pk, company=request.company
+    )
+    try:
+        action(swap)
+    except SwapError as error:
+        messages.error(request, str(error))
+        return False
+    return True
+
+
+@staff_required
+@require_POST
+def my_swap_respond(request, pk):
+    accept = request.POST.get("action") == "accept"
+    if _swap_action(
+        request, pk,
+        lambda swap: swaps.respond(swap, request.staff, accept),
+    ):
+        messages.success(
+            request,
+            "Hai accettato: ora decide il titolare." if accept
+            else "Hai rifiutato la proposta.",
+        )
+    return redirect("scheduling:my-swaps")
+
+
+@staff_required
+@require_POST
+def my_swap_cancel(request, pk):
+    if _swap_action(
+        request, pk, lambda swap: swaps.cancel(swap, request.staff)
+    ):
+        messages.success(request, "Proposta annullata.")
+    return redirect("scheduling:my-swaps")
+
+
+@company_required
+def swaps_list(request):
+    tz = request.company.tz
+    base = _swap_queryset(request.company.shift_swaps.all())
+    waiting = _swap_rows(
+        list(base.filter(status=ShiftSwap.WAITING_OWNER)), tz
+    )
+    for item in waiting:
+        item.alerts = swaps.warnings(item) + swaps.problems(item)
+    return render(request, "scheduling/swaps.html", {
+        "waiting": waiting,
+        "colleague_waiting": _swap_rows(list(base.filter(
+            status=ShiftSwap.WAITING_COLLEAGUE
+        )), tz),
+        "history": _swap_rows(list(base.exclude(
+            status__in=ShiftSwap.OPEN
+        )[:30]), tz),
+        "pending": leave.pending_count(request.company),
+    })
+
+
+@company_required
+@require_POST
+def swap_decide(request, pk):
+    note = request.POST.get("note", "").strip()[:255]
+    approve = request.POST.get("action") == "approve"
+
+    def run(swap):
+        if approve:
+            swaps.approve(swap, note)
+        else:
+            swaps.reject(swap, note)
+
+    if _swap_action(request, pk, run):
+        messages.success(
+            request,
+            "Scambio approvato: i turni sono stati aggiornati." if approve
+            else "Scambio rifiutato.",
+        )
+    return redirect("scheduling:swaps")

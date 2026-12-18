@@ -1,6 +1,7 @@
 {% extends "home/base.html" %}
 {% load django_bootstrap5 %}
 {% block title %}Registrati{% endblock title %}
+{% block captcha_js %}<script src="https://www.google.com/recaptcha/enterprise.js?render=6LddhCUsAAAAAEcl8qnQySsB13YerJqqh_jnAF6a"></script>{% endblock captcha_js %}
 {% block content %}
 <div class="container">
     <div class="card auth-card" style="max-width: 560px;"><div class="card-body p-4">

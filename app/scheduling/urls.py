@@ -18,6 +18,18 @@ urlpatterns = [
     path("shift/add/", views.shift_create, name="shift-add"),
     path("shift/<int:pk>/edit/", views.shift_edit, name="shift-edit"),
     path("shift/<int:pk>/delete/", views.shift_delete, name="shift-delete"),
+    path("me/swaps/", views.my_swaps, name="my-swaps"),
+    path("me/swaps/new/", views.my_swap_new, name="my-swap-new"),
+    path(
+        "me/swaps/<int:pk>/respond/", views.my_swap_respond,
+        name="my-swap-respond",
+    ),
+    path(
+        "me/swaps/<int:pk>/cancel/", views.my_swap_cancel,
+        name="my-swap-cancel",
+    ),
+    path("swaps/", views.swaps_list, name="swaps"),
+    path("swaps/<int:pk>/decide/", views.swap_decide, name="swap-decide"),
     path("tasks/", views.task_list, name="tasks"),
     path("tasks/<int:pk>/edit/", views.task_edit, name="task-edit"),
     path("tasks/<int:pk>/delete/", views.task_delete, name="task-delete"),

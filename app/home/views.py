@@ -16,6 +16,11 @@ FEATURES = [
 
 def home(request):
     return render(request, "home/index.html", {"features": FEATURES})
+def cookies(request):
+    """Informativa sui cookie e scelta del consenso."""
+    return render(request, "home/cookies.html")
+
+
 def load_provincie(request):
     regione_id = request.GET.get("regione")
     provincie = models.Provincia.objects.filter(regione_id=regione_id).order_by("nome")

@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from app import tasks
 
-from .models import Notification, TimeOffRequest
+from .models import Notification, ShiftSwap, TimeOffRequest
 
 log = logging.getLogger(__name__)
 
@@ -119,3 +119,78 @@ def schedule_changed(company, person, day):
         return
     notify(user, company, Notification.SCHEDULE, title,
            "Controlla i tuoi turni.", url)
+
+
+# --- scambi di turno ------------------------------------------------------
+
+def _swap_text(swap):
+    from . import swaps
+    tz = swap.company.tz
+    text = swaps.label(swap.shift, tz)
+    if swap.kind == ShiftSwap.SWAP and swap.colleague_shift_id:
+        return f"{text} ⇄ {swaps.label(swap.colleague_shift, tz)}"
+    return f"{text} (cessione)"
+
+
+def swap_proposed(swap):
+    """Avvisa il collega che ha ricevuto una proposta."""
+    user = staff_user(swap.colleague)
+    notify(
+        user, swap.company, Notification.REQUEST,
+        f"{swap.requester} ti propone uno scambio di turno",
+        _swap_text(swap) + (f" · {swap.message}" if swap.message else ""),
+        reverse("scheduling:my-swaps"),
+    )
+
+
+def swap_answered(swap, accepted):
+    """Il collega ha risposto: avvisa chi ha proposto (e, se accettata,
+    il titolare)."""
+    user = staff_user(swap.requester)
+    if accepted:
+        notify(
+            user, swap.company, Notification.DECISION,
+            f"{swap.colleague} ha accettato lo scambio",
+            _swap_text(swap) + " · Ora serve l'approvazione del titolare.",
+            reverse("scheduling:my-swaps"),
+        )
+        notify(
+            owner_user(swap.company), swap.company, Notification.REQUEST,
+            f"Scambio turno da approvare: {swap.requester} e "
+            f"{swap.colleague}",
+            _swap_text(swap), reverse("scheduling:swaps"),
+        )
+    else:
+        notify(
+            user, swap.company, Notification.DECISION,
+            f"{swap.colleague} ha rifiutato lo scambio",
+            _swap_text(swap), reverse("scheduling:my-swaps"),
+        )
+
+
+def swap_cancelled(swap):
+    """Chi proponeva ha annullato: avvisa chi doveva rispondere."""
+    if swap.status != ShiftSwap.CANCELLED:
+        return
+    notify(
+        staff_user(swap.colleague), swap.company, Notification.DECISION,
+        f"{swap.requester} ha annullato la proposta di scambio",
+        _swap_text(swap), reverse("scheduling:my-swaps"),
+    )
+
+
+def swap_decided(swap, approved):
+    """Decisione del titolare: avvisa i due colleghi."""
+    if approved:
+        title = "Scambio turno approvato"
+        body = _swap_text(swap) + " · I turni sono stati aggiornati."
+    else:
+        title = "Scambio turno non approvato"
+        body = _swap_text(swap)
+        if swap.decision_note:
+            body += f" · {swap.decision_note}"
+    for person in (swap.requester, swap.colleague):
+        notify(
+            staff_user(person), swap.company, Notification.DECISION,
+            title, body, reverse("scheduling:me"),
+        )

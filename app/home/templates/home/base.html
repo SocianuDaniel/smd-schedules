@@ -9,11 +9,13 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-EVSTQN3/azprG1Anm3QDgpJLIm9Nao0Yz1ztcQTwFspd3yD65VohhpuuCOmLASjC" crossorigin="anonymous">
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-MrcW6ZMFYlzcLA8Nl+NtUVF0sA7MsXsP1UyJoMp4YLEuNSfAP+JcXn/tWtIaxVXM" crossorigin="anonymous"></script>
 
+    {% if cookie_external %}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <script src="https://www.google.com/recaptcha/enterprise.js?render=6LddhCUsAAAAAEcl8qnQySsB13YerJqqh_jnAF6a"></script>
     <script src="https://kit.fontawesome.com/a0cc324604.js" crossorigin="anonymous"></script>
+    {% endif %}
+    {% block captcha_js %}{% endblock captcha_js %}
 
     <link href="{% static 'home/css/theme.css' %}" rel="stylesheet">
     <style>.error { color: red; font-size: large; }</style>
@@ -54,6 +56,10 @@
 {% block content %}
 {% endblock %}
 
+<footer class="site-footer">
+    <a href="{% url 'home:cookies' %}" class="text-muted">Informativa sui cookie</a>
+</footer>
+{% include 'home/cookie_banner.html' %}
 {% block extra_js %}{% endblock extra_js %}
 </body>
 </html>

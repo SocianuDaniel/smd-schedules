@@ -1,0 +1,52 @@
+{% extends "home/base.html" %}
+{% block title %}Scambi turno{% endblock title %}
+{% block content %}
+<div class="container py-4" style="max-width: 980px;">
+    <a href="{% url 'smd-dash:dash' %}" class="back-link">&larr; Dashboard</a>
+    <h2 class="page-title my-3">Richieste dei dipendenti</h2>
+    <ul class="nav nav-pills mb-3">
+        <li class="nav-item"><a class="nav-link" href="{% url 'scheduling:requests' %}">Assenze{% if pending %} <span class="badge bg-danger">{{ pending }}</span>{% endif %}</a></li>
+        <li class="nav-item"><a class="nav-link active" href="{% url 'scheduling:swaps' %}">Scambi turno{% if waiting %} <span class="badge bg-danger">{{ waiting|length }}</span>{% endif %}</a></li>
+    </ul>
+
+    <h5>Da approvare</h5>
+    {% for item in waiting %}
+    <div class="card mb-2"><div class="card-body">
+        <div><strong>{{ item.requester }}</strong> &rarr; <strong>{{ item.colleague }}</strong> (il collega ha accettato)</div>
+        <div class="my-1">{{ item.shift_label }}{% if item.other_label %} <span class="text-muted">&#8644;</span> {{ item.other_label }}{% else %} <span class="badge bg-info text-dark">cessione</span>{% endif %}</div>
+        {% if item.message %}<div class="small text-muted">&laquo;{{ item.message }}&raquo;</div>{% endif %}
+        {% for alert in item.alerts %}<div class="alert alert-warning py-1 my-2 small">{{ alert }}</div>{% endfor %}
+        <form method="post" action="{% url 'scheduling:swap-decide' item.pk %}" class="d-flex flex-wrap gap-2 mt-2">
+            {% csrf_token %}
+            <input type="text" name="note" class="form-control form-control-sm" style="max-width: 260px" maxlength="255" placeholder="Nota (facoltativa)">
+            <button name="action" value="approve" class="btn btn-success btn-sm">Approva e aggiorna i turni</button>
+            <button name="action" value="reject" class="btn btn-outline-danger btn-sm">Rifiuta</button>
+        </form>
+    </div></div>
+    {% empty %}
+    <p class="text-muted">Nessuno scambio da approvare.</p>
+    {% endfor %}
+
+    {% if colleague_waiting %}
+    <h5 class="mt-4">In attesa della risposta del collega</h5>
+    <ul class="list-group mb-3">
+        {% for item in colleague_waiting %}
+        <li class="list-group-item">{{ item.requester }} &rarr; {{ item.colleague }}: {{ item.shift_label }}{% if item.other_label %} &#8644; {{ item.other_label }}{% else %} (cessione){% endif %}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if history %}
+    <h5 class="mt-4">Storico</h5>
+    <ul class="list-group">
+        {% for item in history %}
+        <li class="list-group-item d-flex justify-content-between align-items-start gap-2">
+            <div>{{ item.requester }} &rarr; {{ item.colleague }}: {{ item.shift_label }}{% if item.other_label %} &#8644; {{ item.other_label }}{% else %} (cessione){% endif %}
+                {% if item.decision_note %}<div class="small text-muted">{{ item.decision_note }}</div>{% endif %}</div>
+            <span class="badge {% if item.status == 'approved' %}bg-success{% else %}bg-secondary{% endif %}">{{ item.get_status_display }}</span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</div>
+{% endblock content %}

@@ -1,0 +1,42 @@
+{% extends "home/base.html" %}
+{% block title %}Cookie{% endblock title %}
+{% block content %}
+<div class="container py-4" style="max-width: 820px;">
+    <h2 class="page-title">Informativa sui cookie</h2>
+    <p class="text-muted">Qui trovi quali cookie e servizi esterni usa il sito e puoi cambiare la tua scelta in qualsiasi momento.</p>
+
+    <div class="card mb-3"><div class="card-body">
+        <h5>La tua scelta</h5>
+        <p class="mb-2">
+            {% if not cookie_answered %}Non hai ancora scelto: sono attivi solo i cookie necessari.
+            {% elif cookie_external %}Hai accettato anche i servizi esterni.
+            {% else %}Hai scelto solo i cookie necessari.{% endif %}
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-primary btn-sm" data-cookie-choice="all">Accetta tutti</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-cookie-choice="essential">Solo necessari</button>
+        </div>
+    </div></div>
+
+    <h5>Cookie necessari (sempre attivi)</h5>
+    <div class="table-responsive"><table class="table table-sm align-middle">
+        <thead><tr><th>Nome</th><th>A cosa serve</th><th>Durata</th></tr></thead>
+        <tbody>
+            <tr><td><code>sessionid</code></td><td>Tiene attivo l'accesso dopo il login.</td><td>2 settimane</td></tr>
+            <tr><td><code>csrftoken</code></td><td>Protegge i moduli da invii non voluti.</td><td>1 anno</td></tr>
+            <tr><td><code>{{ cookie_name }}</code></td><td>Ricorda la scelta fatta su questa pagina.</td><td>6 mesi</td></tr>
+            <tr><td>reCAPTCHA (Google)</td><td>Protegge accesso e registrazione da accessi automatici. Si carica solo su quelle due pagine.</td><td>Secondo Google</td></tr>
+        </tbody>
+    </table></div>
+
+    <h5 class="mt-4">Servizi esterni (solo con il tuo consenso)</h5>
+    <div class="table-responsive"><table class="table table-sm align-middle">
+        <thead><tr><th>Servizio</th><th>A cosa serve</th></tr></thead>
+        <tbody>
+            <tr><td>Google Fonts</td><td>Carattere «Inter» del sito. Senza consenso si usa il carattere del tuo dispositivo.</td></tr>
+            <tr><td>Font Awesome</td><td>Alcune icone. Senza consenso non vengono mostrate.</td></tr>
+        </tbody>
+    </table></div>
+    <p class="small text-muted">Non usiamo cookie di pubblicità né di statistica. Questi servizi esterni ricevono il tuo indirizzo IP quando la pagina li carica.</p>
+</div>
+{% endblock content %}

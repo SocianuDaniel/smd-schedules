@@ -8,6 +8,10 @@
         <a href="{% url 'scheduling:request-add' %}" class="btn btn-primary btn-sm">Registra assenza per un dipendente</a>
     </div>
 
+    <ul class="nav nav-pills mb-2">
+        <li class="nav-item"><a class="nav-link active" href="{% url 'scheduling:requests' %}">Assenze</a></li>
+        <li class="nav-item"><a class="nav-link" href="{% url 'scheduling:swaps' %}">Scambi turno{% if pending_swaps %} <span class="badge bg-danger">{{ pending_swaps }}</span>{% endif %}</a></li>
+    </ul>
     <ul class="nav nav-pills mb-3">
         {% for code, label in statuses %}
         <li class="nav-item"><a class="nav-link{% if status == code %} active{% endif %}" href="?status={{ code }}">{{ label }}{% if code == "pending" and pending %} <span class="badge bg-danger">{{ pending }}</span>{% endif %}</a></li>
