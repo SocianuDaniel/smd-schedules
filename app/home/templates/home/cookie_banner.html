@@ -10,7 +10,7 @@
     </div>
 </div>
 {% endif %}
-<script>
+<script nonce="{{ csp_nonce }}">
 (function () {
   function save(choice) {
     var secure = location.protocol === 'https:' ? '; Secure' : '';

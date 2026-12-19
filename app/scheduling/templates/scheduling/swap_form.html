@@ -66,7 +66,7 @@
 </div>
 {% endblock content %}
 {% block extra_js %}
-<script>
+<script nonce="{{ csp_nonce }}">
 (function () {
   const colleague = document.getElementById('id_colleague');
   const other = document.getElementById('id_colleague_shift');

@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.forms',
     'django_recaptcha',
     'django_bootstrap5',
     'localflavor',
@@ -76,6 +77,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'home.middleware.CSPMiddleware',
 ]
 
 ROOT_URLCONF = 'app.urls'
@@ -93,6 +95,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'scheduling.context.notifications',
                 'home.context.cookie_consent',
+                'home.context.csp',
             ],
         },
     },
@@ -205,6 +208,9 @@ CELERY_RESULT_BACKEND = 'redis://redis:6379/1'
 # set the celery timezone
 CELERY_TIMEZONE = 'UTC'
 
+# Content-Security-Policy solo in segnalazione (diagnosi): CSP_REPORT_ONLY=1
+CSP_REPORT_ONLY = bool(int(os.environ.get('CSP_REPORT_ONLY', 0)))
+
 # Origini fidate per i form (https://dominio), separate da virgola.
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
@@ -221,3 +227,7 @@ if bool(int(os.environ.get('HTTPS', 0))):
     CSRF_COOKIE_SECURE = True
     SESSION_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = int(os.environ.get('HSTS_SECONDS', 0))
+
+# I template dei widget (es. reCAPTCHA) vengono cercati anche in ./templates:
+# serve per togliere lo script inline che la Content-Security-Policy non ammette.
+FORM_RENDERER = 'django.forms.renderers.TemplatesSetting'

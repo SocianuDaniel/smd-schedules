@@ -1,0 +1,2 @@
+{# Come quello del pacchetto, senza lo script scritto nella pagina (la Content-Security-Policy non lo ammette): serve solo il caricamento di api.js. #}
+<script src="https://{{ recaptcha_domain }}/recaptcha/api.js{% if api_params %}?{{ api_params }}{% endif %}"></script>

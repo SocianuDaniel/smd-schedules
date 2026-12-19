@@ -462,7 +462,7 @@ class DayPrintTests(TestCase):
         self.assertContains(page, "22:00–02:00")
         self.assertContains(page, "Totale ore")
         self.assertContains(page, "Assenti / in off:</strong> Sara")
-        self.assertContains(page, "window.print()")
+        self.assertContains(page, "data-print")
         self.assertContains(page, "mezz'ore")
         self.assertContains(page, "var(--hrs) * 4")  # quarti d'ora
 

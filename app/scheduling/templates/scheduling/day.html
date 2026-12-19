@@ -24,7 +24,7 @@
             {% if show_locations %}
             <form method="get" class="d-flex gap-2">
                 <input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}">
-                <select name="location" class="form-select" onchange="this.form.submit()" aria-label="Sede">
+                <select name="location" class="form-select" data-autosubmit aria-label="Sede">
                     {% for item in locations %}
                         <option value="{{ item.pk }}"{% if item.pk == location.pk %} selected{% endif %}>{{ item.name }}</option>
                     {% endfor %}

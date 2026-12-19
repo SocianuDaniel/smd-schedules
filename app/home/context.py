@@ -12,3 +12,7 @@ def cookie_consent(request):
         "cookie_external": value == ALL,
         "cookie_name": COOKIE_NAME,
     }
+
+
+def csp(request):
+    return {"csp_nonce": getattr(request, "csp_nonce", "")}

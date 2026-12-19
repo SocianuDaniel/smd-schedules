@@ -69,7 +69,7 @@ sudo systemctl reload caddy
 docker compose -f docker-compose-deploy.yml up -d
 ```
 
-Quando tutto funziona metti `HSTS_SECONDS=31536000` nel `.env` (header HSTS: i browser useranno solo https). Il proxy invia anche `Content-Security-Policy` e `Permissions-Policy`; se una pagina o un'icona esterna non carica, metti `CSP_HEADER=Content-Security-Policy-Report-Only` nel `.env` e guarda gli errori nella console del browser.
+Quando tutto funziona metti `HSTS_SECONDS=31536000` nel `.env` (header HSTS: i browser useranno solo https). Il sito invia anche `Content-Security-Policy` (con nonce: gli script nelle pagine girano solo se autorizzati) e `Permissions-Policy`; se una pagina o un'icona esterna non carica, metti `CSP_REPORT_ONLY=1` nel `.env` (la policy segnala soltanto) e guarda gli errori nella console del browser.
 
 ## 5. Aggiornare
 
