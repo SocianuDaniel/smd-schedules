@@ -104,6 +104,7 @@ services:
       APP_HOST: app
       APP_PORT: 9000
       DOMAIN: ${DOMAIN}
+      CSP_HEADER: ${CSP_HEADER:-Content-Security-Policy}
     networks:
       - smd-network
 
