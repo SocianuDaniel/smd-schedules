@@ -17,6 +17,7 @@ from django.http import HttpResponseBadRequest, HttpResponseRedirect
 from django.utils.http import   urlsafe_base64_encode
 from core.views import MyUpdateClass, MyDetailView, MyBaseDashboard
 import core
+from . import throttle
 from datetime import timedelta
 
 from django.utils import timezone
@@ -117,10 +118,25 @@ class UpdateProfileInfoView(MyUpdateClass):
 
 
 class MyLoginView(LoginView):
-    """Custom login view"""
+    """Custom login view, con blocco temporaneo dopo troppi errori."""
 
     template_name = 'registration/login.html'
     form_class = core.forms.MyLoginForm
+
+    def post(self, request, *args, **kwargs):
+        if throttle.is_blocked(request):
+            form = self.get_form()
+            form.add_error(None, throttle.MESSAGE)
+            return self.render_to_response(self.get_context_data(form=form), status=429)
+        return super().post(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        throttle.record_failure(self.request)
+        return super().form_invalid(form)
+
+    def form_valid(self, form):
+        throttle.reset(self.request)
+        return super().form_valid(form)
 
     def get_success_url(self):
         # I dipendenti non hanno l'area del titolare: vanno ai propri orari.

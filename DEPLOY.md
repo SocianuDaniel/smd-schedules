@@ -141,3 +141,14 @@ Se hai un dominio DDNS che punta al tuo IP pubblico, il certificato HTTPS lo pre
 Se non funziona: il router potrebbe essere dietro CGNAT (l'IP WAN del router e' diverso da quello su https://ifconfig.me) o il provider bloccare la 80; in quel caso usa un tunnel. Il certificato richiede la 80 raggiungibile da fuori.
 
 I link nelle email di notifica usano `https://DOMAIN` (o `http://` se `HTTPS=0`); per cambiarli imposta `SITE_URL` nel `.env`.
+
+## Limiti di richieste e blocco login
+
+- **nginx** (`proxy/default.conf.tpl`): max 15 richieste/s per IP in generale e 10/minuto
+  su login, registrazione e reset password (risposta 429). L'IP reale arriva da Caddy
+  tramite `X-Forwarded-For`.
+- **Django** (`dash/throttle.py`): dopo 8 login sbagliati dallo stesso IP il login
+  resta bloccato per 15 minuti. I contatori stanno in Redis (`REDIS_CACHE_URL`,
+  gia' impostata in `docker-compose-deploy.yml`).
+- Dopo l'aggiornamento: `docker compose -f docker-compose-deploy.yml --profile https up -d --build`
+  e poi `restart proxy`.

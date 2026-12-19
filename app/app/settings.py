@@ -231,3 +231,12 @@ if bool(int(os.environ.get('HTTPS', 0))):
 # I template dei widget (es. reCAPTCHA) vengono cercati anche in ./templates:
 # serve per togliere lo script inline che la Content-Security-Policy non ammette.
 FORM_RENDERER = 'django.forms.renderers.TemplatesSetting'
+
+# Cache: Redis in produzione (condivisa tra i processi), memoria locale altrove.
+if os.environ.get('REDIS_CACHE_URL'):
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'LOCATION': os.environ['REDIS_CACHE_URL'],
+        }
+    }
