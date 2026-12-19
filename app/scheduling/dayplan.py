@@ -10,6 +10,7 @@ from datetime import datetime, time, timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 
 from . import daytemplates, services
 from .models import DayHours, WorkShift
@@ -63,7 +64,6 @@ def day_data(company, day, location):
         location=location,
         start_at__gte=start,
         start_at__lt=end,
-        staff__is_active=True,
     ).order_by("start_at")
 
     off = services.staff_off_on(company, day)
@@ -90,7 +90,15 @@ def day_data(company, day, location):
     contracts = services.contracts_between(company, day, day)
     people = [
         person for person in company.staff.filter(is_active=True)
-        if person.pk not in off
+        if person.pk not in off and person.employed_on(day)
+    ]
+    # Chi ha lasciato l'azienda resta nello storico dei giorni in cui
+    # lavorava (con i suoi turni), ma non e' piu' disponibile.
+    listed = {person.pk for person in people}
+    former = [
+        person for person in company.staff.filter(pk__in=list(by_staff))
+        if person.pk not in listed and person.pk not in off
+        and person.end_date is not None and person.employed_on(day)
     ]
     covered = {
         person.pk for person in people
@@ -100,7 +108,7 @@ def day_data(company, day, location):
     employees = [
         person for person in people
         if person.pk in covered or person.pk in by_staff
-    ]
+    ] + former
 
     window = day_window(company, day, location, spans)
 
@@ -116,7 +124,9 @@ def day_data(company, day, location):
                 "name": person.full_name,
                 "job_title": person.job_title,
                 "shifts": by_staff.get(person.pk, []),
-                "no_contract": person.pk not in covered,
+                "no_contract": person.pk not in covered
+                and person not in former,
+                "former": person in former,
             }
             for person in employees
         ],
@@ -296,7 +306,11 @@ def _parse(company, day, location, payload):
     """
     first = services.DAY_START_HOUR
     last = first + WINDOW_HOURS
-    people = {p.pk: p for p in company.staff.filter(is_active=True)}
+    people = {
+        p.pk: p for p in company.staff.filter(
+            Q(is_active=True) | Q(end_date__gte=day)
+        )
+    }
     valid_tasks = set(location.tasks.values_list("pk", flat=True))
     off = services.staff_off_on(company, day)
 
@@ -312,6 +326,12 @@ def _parse(company, day, location, payload):
             errors.append("Dipendente non valido.")
             continue
         seen.add(person.pk)
+        if not person.employed_on(day):
+            errors.append(
+                f"{person} ha concluso il rapporto il "
+                f"{person.end_date:%d/%m/%Y}."
+            )
+            continue
         if person.pk in off:
             errors.append(
                 f"{person} e' in off in questo giorno: ricarica la pagina."

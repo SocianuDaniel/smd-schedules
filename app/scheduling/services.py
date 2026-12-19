@@ -4,10 +4,14 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db.models import Q
+from django.utils import timezone
 
 from core.models import Location, Owner
 
-from .models import DAY_START_HOUR, Company, Contract, DayOff, WorkShift
+from .models import (
+    DAY_START_HOUR, Company, Contract, DayOff, ShiftToReassign, StaffMember,
+    WorkShift,
+)
 
 DAY_NAMES = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"]
 DEFAULT_LOCATION_NAME = "Sede principale"
@@ -129,6 +133,33 @@ def set_day_off(company, person, day, off):
         company=company, staff=person, date=day
     )
     return None
+
+
+def end_employment(company, person, end_date):
+    """Chiude il rapporto: i turni dopo l'ultimo giorno di lavoro vengono
+    tolti e segnati da riassegnare. Restituisce quanti sono."""
+    after = day_bounds(end_date + timedelta(days=1), company.tz)[0]
+    shifts = list(person.shifts.filter(start_at__gte=after))
+    for shift in shifts:
+        ShiftToReassign.objects.create(
+            company=company, staff=person, location=shift.location,
+            start_at=shift.start_at, end_at=shift.end_at,
+            break_minutes=shift.break_minutes, job_title=shift.job_title,
+            task=shift.task,
+        )
+        shift.delete()
+    return len(shifts)
+
+
+def close_ended_staff(company_or_none=None, today=None):
+    """Chi ha superato l'ultimo giorno di lavoro non e' piu' attivo."""
+    today = today or timezone.localdate()
+    found = StaffMember.objects.filter(
+        is_active=True, end_date__isnull=False, end_date__lt=today
+    )
+    if company_or_none is not None:
+        found = found.filter(company=company_or_none)
+    return found.update(is_active=False)
 
 
 def contracts_between(company, first_day, last_day):
@@ -255,6 +286,13 @@ def week_grid(company, monday):
     everyone = list(company.staff.filter(
         Q(is_active=True) | Q(pk__in=list(cells.keys()))
     ))
+    # Chi ha finito il rapporto prima di questa settimana non compare,
+    # a meno che abbia turni: lo storico resta in quelle settimane.
+    everyone = [
+        person for person in everyone
+        if person.pk in cells
+        or person.end_date is None or person.end_date >= monday
+    ]
     people = [
         person for person in everyone
         if person.pk in cells or contracts.get(person.pk)
@@ -278,9 +316,12 @@ def week_grid(company, monday):
             worked = minutes[(person.pk, day)]
             weekly, rest, _ = terms_for_day(person_contracts, day)
             is_rest = False
+            ended = not person.employed_on(day)
+            if ended:
+                weekly = None
             if weekly is None:
                 # Senza contratto quel giorno: nessun conteggio, solo avviso.
-                uncovered = uncovered or worked > 0
+                uncovered = uncovered or (worked > 0 and not ended)
             else:
                 has_contract = True
                 contract_minutes += float(weekly) * 60 / 7
@@ -299,7 +340,8 @@ def week_grid(company, monday):
                 ),
                 "rest": is_rest,
                 "rest_worked": _hours(worked if is_rest else 0),
-                "no_contract": weekly is None and worked > 0,
+                "no_contract": weekly is None and worked > 0 and not ended,
+                "ended": ended,
             })
         # Straordinario: il totale della settimana oltre le ore di contratto
         # (un giorno lungo e uno corto si compensano) e, per intero, quello

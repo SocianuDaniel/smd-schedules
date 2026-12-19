@@ -19,7 +19,7 @@
     {% if stats.to_reassign %}
     <div class="alert alert-danger" id="da-riassegnare">
         <strong>Urgente: turni cancellati da riassegnare</strong>
-        <div class="small mb-2">Le assenze approvate hanno tolto questi turni dalla pianificazione.</div>
+        <div class="small mb-2">Assenze approvate o fine rapporto hanno tolto questi turni dalla pianificazione.</div>
         <ul class="list-unstyled mb-0">
         {% for item in stats.to_reassign %}
             <li class="d-flex justify-content-between align-items-center py-1">

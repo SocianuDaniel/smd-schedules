@@ -66,6 +66,12 @@ class StaffMember(models.Model):
     email = models.EmailField("email", blank=True)
     job_title = models.CharField("mansione", max_length=100, blank=True)
     is_active = models.BooleanField("attivo", default=True)
+    # Ultimo giorno di lavoro (fine rapporto): fino a quel giorno gli orari
+    # restano visibili e modificabili, dopo la persona non e' piu'
+    # disponibile e lo storico resta consultabile.
+    end_date = models.DateField(
+        "ultimo giorno di lavoro", null=True, blank=True
+    )
     # Accesso alla propria area: creato dal titolare con l'invito.
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -87,6 +93,9 @@ class StaffMember(models.Model):
     @property
     def full_name(self):
         return f"{self.first_name} {self.last_name}".strip()
+
+    def employed_on(self, day):
+        return self.end_date is None or day <= self.end_date
 
     def clean(self):
         # Il limite del piano conta solo quando si crea o si riattiva.
@@ -244,6 +253,14 @@ class WorkShift(models.Model):
 
         local_start = self.start_at.astimezone(self.company.tz)
         work_day = (local_start - timedelta(hours=DAY_START_HOUR)).date()
+        if not self.staff.employed_on(work_day):
+            raise ValidationError(
+                "%(name)s ha concluso il rapporto il %(day)s.",
+                params={
+                    "name": self.staff,
+                    "day": f"{self.staff.end_date:%d/%m/%Y}",
+                },
+            )
         if DayOff.objects.filter(
             staff_id=self.staff_id, date=work_day
         ).exists():

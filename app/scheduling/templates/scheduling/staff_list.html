@@ -54,6 +54,7 @@
                 <td>
                     {% if person.is_active %}<span class="badge bg-success">attivo</span>
                     {% else %}<span class="badge bg-secondary">non attivo</span>{% endif %}
+                    {% if person.end_date %}<div class="small text-muted">{% if person.is_active %}fino al{% else %}ultimo giorno{% endif %} {{ person.end_date|date:"d/m/Y" }}</div>{% endif %}
                 </td>
                 <td>
                     {% if person.user_id and person.user.has_usable_password %}

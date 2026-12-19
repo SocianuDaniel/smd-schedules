@@ -64,7 +64,7 @@
 
     {% if to_reassign %}
         <div class="alert alert-danger">
-            <strong>Urgente:</strong> {{ to_reassign }} turn{{ to_reassign|pluralize:"o,i" }} cancellat{{ to_reassign|pluralize:"o,i" }} per assenze approvate, da riassegnare.
+            <strong>Urgente:</strong> {{ to_reassign }} turn{{ to_reassign|pluralize:"o,i" }} cancellat{{ to_reassign|pluralize:"o,i" }} per assenze o fine rapporto, da riassegnare.
             <a href="{% url 'smd-dash:dash' %}#da-riassegnare" class="alert-link">Vedi l'elenco</a>
         </div>
     {% endif %}
@@ -132,6 +132,8 @@
                                 <button type="submit" class="btn btn-link btn-sm p-0 off-btn" title="Togli l'off">togli</button>
                             </form>
                             {% endif %}
+                        {% elif cell.ended %}
+                            {% if not cell.shifts %}<small class="text-muted" title="Rapporto concluso il {{ row.staff.end_date|date:'d/m/Y' }}">&mdash;</small>{% endif %}
                         {% elif row.staff.is_active %}
                             <a class="add-link" href="{% url 'scheduling:shift-add' %}?staff={{ row.staff.pk }}&amp;date={{ cell.date|date:'Y-m-d' }}">+ turno</a>
                             {% if not cell.shifts %}

@@ -3,6 +3,7 @@ from datetime import datetime, time, timedelta
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db.models import Q
+from django.utils import timezone
 
 from core.forms import AddCSSClassToFormFields
 
@@ -16,7 +17,44 @@ from .models import (
 class StaffForm(AddCSSClassToFormFields, forms.ModelForm):
     class Meta:
         model = StaffMember
-        fields = ["first_name", "last_name", "email", "job_title", "is_active"]
+        fields = [
+            "first_name", "last_name", "email", "job_title", "is_active",
+            "end_date",
+        ]
+        widgets = {
+            "end_date": forms.DateInput(
+                attrs={"type": "date"}, format="%Y-%m-%d"),
+        }
+        help_texts = {
+            "end_date": "Se la persona lascia l'azienda: fino a questo "
+                        "giorno compare negli orari, dopo no. I turni "
+                        "successivi vengono tolti e segnati da "
+                        "riassegnare. Lo storico resta consultabile.",
+        }
+
+    def clean(self):
+        cleaned = super().clean()
+        today = timezone.localdate(timezone=self.company.tz)
+        end_date = cleaned.get("end_date")
+        if cleaned.get("is_active") is False and not end_date:
+            # Disattivare senza data vale come "da oggi".
+            cleaned["end_date"] = today
+        elif cleaned.get("is_active") and end_date and end_date < today:
+            self.add_error(
+                "end_date",
+                "La data e' passata: togli la data per riattivare la "
+                "persona, oppure disattivala.",
+            )
+        return cleaned
+
+    def save(self, commit=True):
+        person = super().save(commit=commit)
+        self.moved_shifts = 0
+        if commit and person.end_date:
+            self.moved_shifts = services.end_employment(
+                self.company, person, person.end_date
+            )
+        return person
 
     def __init__(self, *args, company, **kwargs):
         super().__init__(*args, **kwargs)

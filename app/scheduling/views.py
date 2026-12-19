@@ -43,6 +43,7 @@ def company_required(view):
             messages.error(request, "Questo account non gestisce un'azienda.")
             return redirect("home:home")
         request.company = company
+        services.close_ended_staff(company)
         return view(request, *args, **kwargs)
     return wrapper
 
@@ -56,6 +57,7 @@ def staff_required(view):
     @wraps(view)
     @login_required
     def wrapper(request, *args, **kwargs):
+        services.close_ended_staff()
         person = StaffMember.objects.filter(
             user=request.user, is_active=True
         ).select_related("company").first()
@@ -535,6 +537,14 @@ def staff_edit(request, pk):
     )
     if request.method == "POST" and form.is_valid():
         form.save()
+        if form.moved_shifts:
+            count = form.moved_shifts
+            messages.warning(
+                request,
+                f"{count} turn{'o' if count == 1 else 'i'} dopo l'ultimo "
+                "giorno di lavoro: tolti e segnati da riassegnare nella "
+                "dashboard.",
+            )
         messages.success(request, "Dipendente aggiornato.")
         return redirect("scheduling:staff-list")
     return render(request, "scheduling/form.html", {
