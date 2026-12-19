@@ -34,3 +34,10 @@ class LoginThrottleTests(TestCase):
         for _ in range(throttle.MAX_FAILURES + 1):
             self.attempt()
         self.assertEqual(self.client.get(self.url).status_code, 200)
+
+
+class AdminUrlTests(TestCase):
+    def test_admin_lives_at_configured_url(self):
+        from django.conf import settings
+        response = self.client.get("/" + settings.ADMIN_URL)
+        self.assertEqual(response.status_code, 302)  # verso il login admin

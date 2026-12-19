@@ -240,3 +240,6 @@ if os.environ.get('REDIS_CACHE_URL'):
             'LOCATION': os.environ['REDIS_CACHE_URL'],
         }
     }
+
+# Indirizzo del pannello admin (cambialo in produzione, es. "gestione-x7k2/").
+ADMIN_URL = os.environ.get('ADMIN_URL', 'admin/').strip('/') + '/'

@@ -152,3 +152,9 @@ I link nelle email di notifica usano `https://DOMAIN` (o `http://` se `HTTPS=0`)
   gia' impostata in `docker-compose-deploy.yml`).
 - Dopo l'aggiornamento: `docker compose -f docker-compose-deploy.yml --profile https up -d --build`
   e poi `restart proxy`.
+
+## Indirizzo del pannello admin
+
+Il pannello Django non sta piu' per forza su `/admin/`: l'indirizzo e' la variabile
+`ADMIN_URL` del `.env` (es. `ADMIN_URL=gestione-x7k2q/` → `https://dominio/gestione-x7k2q/`).
+Scegli una stringa lunga e casuale; se la variabile manca resta `admin/`.
