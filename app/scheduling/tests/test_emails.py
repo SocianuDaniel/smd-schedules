@@ -34,3 +34,16 @@ class AccountEmailTests(TestCase):
         html = self.render("account_activation_email.html",
                            protocol="http", port=":8000", domain="localhost")
         self.assertIn("http://localhost:8000/", html)
+
+
+class EscapingTests(TestCase):
+    def test_notification_escapes_user_text(self):
+        from types import SimpleNamespace
+        html = render_to_string("scheduling/email/notification.html", {
+            "company": SimpleNamespace(name="<b>Bar</b>"),
+            "title": "<script>alert(1)</script>",
+            "body": "<img src=x onerror=1>", "link": "", "site_url": "",
+        })
+        self.assertNotIn("<script>alert", html)
+        self.assertNotIn("<img src=x", html)
+        self.assertIn("&lt;script&gt;", html)

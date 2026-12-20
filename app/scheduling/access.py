@@ -70,6 +70,7 @@ def _send(request, person, user):
         "person": person,
         "company": person.company,
         "link": link,
+        "site_url": link.split("/", 3)[0] + "//" + link.split("/", 3)[2] + "/",
     })
     tasks.send_html_email.delay(
         f"{person.company.name}: accesso ai tuoi orari",

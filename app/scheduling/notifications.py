@@ -23,6 +23,7 @@ def _send_email(user, company, title, body, url):
     message = render_to_string("scheduling/email/notification.html", {
         "company": company, "title": title, "body": body,
         "link": absolute(url) if settings.SITE_URL else "",
+        "site_url": settings.SITE_URL,
     })
     try:
         tasks.send_html_email.delay(
