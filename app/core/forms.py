@@ -5,6 +5,7 @@ from django.contrib.auth.forms import UserCreationForm, PasswordChangeForm, Auth
 
 
 from django_recaptcha.fields import ReCaptchaField
+from django_recaptcha.widgets import ReCaptchaBase
 
 from django import forms
 import core.models
@@ -29,6 +30,10 @@ class AddCSSClassToFormFields:
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             widget = field.widget
+            if isinstance(widget, ReCaptchaBase):
+                # Google riconosce il widget dalla sua classe "g-recaptcha":
+                # non va sostituita con "form-control".
+                continue
             if isinstance(widget, forms.CheckboxInput):
                 widget.attrs.setdefault("class", self.default_checkbox_classes)
             elif isinstance(widget, forms.Select):

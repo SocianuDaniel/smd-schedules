@@ -41,3 +41,10 @@ class AdminUrlTests(TestCase):
         from django.conf import settings
         response = self.client.get("/" + settings.ADMIN_URL)
         self.assertEqual(response.status_code, 302)  # verso il login admin
+
+
+class CaptchaWidgetTests(TestCase):
+    def test_widget_keeps_the_google_class(self):
+        for name in ("smd-dash:user-password-reset", "owner:register"):
+            page = self.client.get(reverse(name))
+            self.assertContains(page, 'class="g-recaptcha"', msg_prefix=name)
