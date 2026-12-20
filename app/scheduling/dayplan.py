@@ -100,6 +100,13 @@ def day_data(company, day, location):
         if person.pk not in listed and person.pk not in off
         and person.end_date is not None and person.employed_on(day)
     ]
+    # Giorno di riposo da contratto: si puo' comunque pianificare (le ore
+    # contano come straordinari), ma la riga lo segnala.
+    resting = {
+        person.pk for person in people
+        if day.weekday()
+        in services.terms_for_day(contracts.get(person.pk, []), day)[1]
+    }
     covered = {
         person.pk for person in people
         if services.terms_for_day(contracts.get(person.pk, []), day)[0]
@@ -121,7 +128,10 @@ def day_data(company, day, location):
         "employees": [
             {
                 "id": person.pk,
-                "name": person.full_name,
+                "name": person.full_name + (
+                    " (riposo)" if person.pk in resting else ""
+                ),
+                "rest_day": person.pk in resting,
                 "job_title": person.job_title,
                 "shifts": by_staff.get(person.pk, []),
                 "no_contract": person.pk not in covered
