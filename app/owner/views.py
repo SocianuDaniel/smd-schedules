@@ -43,6 +43,7 @@ def owner_register(request):
                 message = render_to_string('registration/account_activation_email.html', {
                     'user': user,
                     'domain': current_site.domain,
+                    'protocol': 'https' if request.is_secure() else 'http',
                     'port': port,
                     'uid': urlsafe_base64_encode(force_bytes(user.pk)),
                     'token': token,

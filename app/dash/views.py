@@ -86,6 +86,7 @@ def activate(request, uidb64, token):
         message = render_to_string('registration/activation_complete_email.html', {
             'user': user,
             'port': port,
+            'protocol': 'https' if request.is_secure() else 'http',
             'domain': current_site.domain,
         })
 
@@ -189,7 +190,7 @@ class MyPasswordResetView(PasswordResetView):
                     "token": token,
                     "port": port,
                     "protocol": protocol,
-                    "domain": current_site,
+                    "domain": current_site.domain,
                     "site_name": current_site.name
             })
             tasks.send_html_email.delay(subject,
