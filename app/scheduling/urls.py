@@ -37,6 +37,8 @@ urlpatterns = [
     path("copy-week/", views.copy_week, name="copy-week"),
     path("me/", views.me, name="me"),
     path("me/profile/", views.my_profile, name="my-profile"),
+    path("me/team/", views.my_team, name="my-team"),
+    path("team-visibility/", views.team_visibility, name="team-visibility"),
     path("me/requests/new/", views.my_request_new, name="my-request-new"),
     path(
         "me/requests/<int:pk>/cancel/", views.my_request_cancel,

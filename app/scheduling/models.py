@@ -41,6 +41,9 @@ class Company(models.Model):
         max_length=20, choices=Plan.choices, default=DEFAULT_PLAN
     )
     timezone = models.CharField(max_length=50, default="Europe/Rome")
+    staff_see_team = models.BooleanField(
+        "i dipendenti vedono i turni dei colleghi", default=False
+    )
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:

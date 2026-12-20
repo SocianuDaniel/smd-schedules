@@ -1,5 +1,6 @@
 {% with view=request.resolver_match.view_name %}
 <li class="nav-item"><a class="nav-link{% if view == 'scheduling:me' %} active{% endif %}" href="{% url 'scheduling:me' %}">I miei orari</a></li>
+{% if request.company.staff_see_team %}<li class="nav-item"><a class="nav-link{% if view == 'scheduling:my-team' %} active{% endif %}" href="{% url 'scheduling:my-team' %}">Team</a></li>{% endif %}
 <li class="nav-item"><a class="nav-link{% if view == 'scheduling:my-request-new' %} active{% endif %}" href="{% url 'scheduling:my-request-new' %}">Nuova richiesta</a></li>
 <li class="nav-item"><a class="nav-link{% if view == 'scheduling:my-swaps' or view == 'scheduling:my-swap-new' %} active{% endif %}" href="{% url 'scheduling:my-swaps' %}">Scambi{% if incoming_swaps %} <span class="badge bg-danger">{{ incoming_swaps }}</span>{% endif %}</a></li>
 <li class="nav-item">

@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.staticfiles import finders
 from django.core.exceptions import ValidationError
 from django.db.models import Q
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -471,6 +471,7 @@ def staff_list(request):
     services.staff_contracts(company, staff, today)
     return render(request, "scheduling/staff_list.html", {
         "staff": staff,
+        "company": company,
         "active_count": sum(1 for person in staff if person.is_active),
         "max_staff": plans.limit(company, "max_staff"),
         "plan_label": plans.PLANS[company.plan]["label"],
@@ -1040,3 +1041,58 @@ def swap_decide(request, pk):
             else "Scambio rifiutato.",
         )
     return redirect("scheduling:swaps")
+
+
+@staff_required
+def my_team(request):
+    """Turni dei colleghi della settimana, in sola lettura.
+
+    Solo se il titolare ha attivato l'opzione. Si mostrano orari, mansione
+    e sede: niente ore di contratto, straordinari o motivi delle assenze.
+    """
+    if not request.company.staff_see_team:
+        raise Http404
+    today = timezone.localdate(timezone=request.company.tz)
+    monday = services.parse_week(request.GET.get("week"), today)
+    grid = services.week_grid(request.company, monday)
+    rows = []
+    for row in grid["rows"]:
+        rows.append({
+            "name": row["staff"].full_name,
+            "mine": row["staff"].pk == request.staff.pk,
+            "cells": [
+                {
+                    "date": cell["date"],
+                    "shifts": cell["shifts"],
+                    "away": cell["off"] or cell.get("ended"),
+                }
+                for cell in row["cells"]
+            ],
+        })
+    rows.sort(key=lambda r: (not r["mine"], r["name"].lower()))
+    return render(request, "scheduling/team.html", {
+        "company": request.company,
+        "monday": monday,
+        "days": grid["days"],
+        "today": today,
+        "rows": rows,
+        "prev_week": monday - timedelta(days=7),
+        "next_week": monday + timedelta(days=7),
+        "this_week": services.monday_of(today),
+    })
+
+
+@company_required
+@require_POST
+def team_visibility(request):
+    """Il titolare decide se i dipendenti vedono i turni dei colleghi."""
+    company = request.company
+    company.staff_see_team = request.POST.get("staff_see_team") == "1"
+    company.save(update_fields=["staff_see_team"])
+    messages.success(
+        request,
+        "I dipendenti ora vedono i turni dei colleghi."
+        if company.staff_see_team
+        else "I dipendenti vedono solo i propri turni.",
+    )
+    return redirect("scheduling:staff-list")

@@ -7,7 +7,10 @@
             <h2 class="page-title">Ciao {{ person.first_name }}</h2>
             <div class="text-muted">{{ company.name }}</div>
         </div>
-        <a class="btn btn-outline-secondary btn-sm" href="{% url 'scheduling:my-profile' %}">Il mio profilo</a>
+        <div class="d-flex gap-2">
+            {% if company.staff_see_team %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'scheduling:my-team' %}">Turni dei colleghi</a>{% endif %}
+            <a class="btn btn-outline-secondary btn-sm" href="{% url 'scheduling:my-profile' %}">Il mio profilo</a>
+        </div>
     </div>
 
     {% if next_shift %}
