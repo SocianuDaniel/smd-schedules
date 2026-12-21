@@ -30,3 +30,16 @@ class RestDayFlagTests(TestCase):
         person = self.person(date(2030, 1, 7))  # lunedi'
         self.assertFalse(person["rest_day"])
         self.assertNotIn("riposo", person["name"])
+
+
+class PlannerToolbarTests(TestCase):
+    def test_toolbar_has_all_tools(self):
+        from django.urls import reverse
+        owner, company = make_company("b@example.com", "Azienda B")
+        self.client.force_login(owner)
+        page = self.client.get(reverse("scheduling:day"))
+        for ident in ("day-save", "day-sort", "day-print", "day-clear",
+                      "day-hours-form", "task-default", "template-select"):
+            self.assertContains(page, f'id="{ident}"')
+        # "Aggiungi riga" non e' piu' nella barra: lo crea la timeline in fondo
+        self.assertNotContains(page, 'id="day-add-row"')

@@ -7,6 +7,13 @@
   const clearButton = document.getElementById('day-clear');
   const statusBox = document.getElementById('day-status');
   const messageBox = document.getElementById('day-messages');
+  const sortButton = document.getElementById('day-sort');
+
+  // La barra strumenti resta sotto il menu in alto, qualunque sia la sua altezza.
+  const nav = document.querySelector('.app-nav');
+  if (nav) {
+    document.documentElement.style.setProperty('--nav-h', `${nav.offsetHeight}px`);
+  }
 
   let saved = initial; // ultima versione salvata, per "Annulla modifiche"
   let dirty = false;
@@ -150,6 +157,19 @@
       event.preventDefault();
     }
   });
+
+  // Se l'utente ha riordinato le righe, l'ordine resta anche dopo "Salva".
+  let sorted = false;
+  sortButton.addEventListener('click', () => {
+    master.sortRows();
+    sorted = true;
+    showMessages(['Righe riordinate per orario di inizio.'], 'info');
+  });
+  const reload = master.loadData.bind(master);
+  master.loadData = (data, options) => {
+    reload(data, options);
+    if (sorted) master.sortRows();
+  };
 
   document.getElementById('day-add-row').addEventListener('click', () => {
     const row = master.addBlankRow();

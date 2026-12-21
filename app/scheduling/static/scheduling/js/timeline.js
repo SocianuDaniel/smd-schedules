@@ -861,6 +861,20 @@ class MasterTimeline {
     this.rowsContainer.style.flexDirection = 'column';
     this.root.appendChild(this.rowsContainer);
 
+    // "Aggiungi riga": in basso a sinistra, subito dopo l'ultima riga.
+    this.footer = document.createElement('div');
+    this.footer.className = 'timeline-footer';
+    this.footer.style.position = 'sticky';
+    this.footer.style.left = '0';
+    this.footer.style.alignSelf = 'flex-start';
+    this.addRowButton = document.createElement('button');
+    this.addRowButton.type = 'button';
+    this.addRowButton.id = 'day-add-row';
+    this.addRowButton.className = 'btn btn-outline-primary btn-sm';
+    this.addRowButton.textContent = '+ Aggiungi riga';
+    this.footer.appendChild(this.addRowButton);
+    this.root.appendChild(this.footer);
+
     this.totalBox = document.createElement('div');
     this.totalBox.style.fontSize = '18px';
     this.totalBox.style.fontWeight = 'bold';
@@ -1039,6 +1053,48 @@ class MasterTimeline {
   refreshSelects() {
     this.employeeRows.forEach((row) => row.refreshPeople());
     this.openRows.forEach((row) => { row.fillOptions(); });
+  }
+
+  /* Primo inizio dei turni di una riga (in ore dalla mezzanotte), oppure
+     null se non ne ha. */
+  firstStart(row) {
+    const starts = row.turni.map((t) => row.timeline.getTurnoTimeInfo(t).startAbs);
+    return starts.length ? Math.min(...starts) : null;
+  }
+
+  /* Riordina le righe per orario di inizio del primo turno; a parita'
+     di inizio per fine e poi per nome. Le righe senza turni restano in
+     fondo, nel loro ordine. Non e' una modifica da salvare. */
+  sortRows() {
+    const key = (row) => {
+      const start = this.firstStart(row);
+      if (start === null) return null;
+      const end = Math.min(...row.turni.map((t) => row.timeline.getTurnoTimeInfo(t).endAbs));
+      return [start, end];
+    };
+    const compare = (a, b) => {
+      const ka = a.key;
+      const kb = b.key;
+      if (ka === null && kb === null) return a.index - b.index;
+      if (ka === null) return 1;
+      if (kb === null) return -1;
+      return (ka[0] - kb[0]) || (ka[1] - kb[1])
+        || String(a.row.name).localeCompare(String(b.row.name), 'it')
+        || (a.index - b.index);
+    };
+    const order = (rows) => rows
+      .map((row, index) => ({ row, index, key: key(row) }))
+      .sort(compare)
+      .map((item) => item.row);
+
+    this.employeeRows = order(this.employeeRows);
+    this.employeeRows.forEach((row) => this.rowsContainer.appendChild(row.root));
+    this.openRows = this.openRows.slice().sort((a, b) => {
+      const ia = a.timeline.getTurnoTimeInfo(a.turno).startAbs;
+      const ib = b.timeline.getTurnoTimeInfo(b.turno).startAbs;
+      return ia - ib;
+    });
+    this.openRows.forEach((row) => this.openContainer.appendChild(row.root));
   }
 
   /* Riga vuota: si sceglie la persona dal suo menu. */

@@ -61,7 +61,7 @@ class OwnerDashboardTests(TestCase):
         self.assertEqual(stats["no_contract"], [self.sara])
         self.assertEqual(stats["unscheduled"], [self.sara])
         make_contract(self.company, self.sara, 12, date(2026, 12, 1),
-                      date(2026, 12, 20), kind="variation")
+                      date(2030, 12, 20), kind="variation")
         _, stats = self.stats()
         self.assertEqual(stats["no_contract"], [])
 

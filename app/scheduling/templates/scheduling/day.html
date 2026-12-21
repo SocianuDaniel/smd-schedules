@@ -58,48 +58,52 @@
         </div>
     {% endif %}
 
-    <div class="planner-tools d-flex flex-wrap align-items-center gap-2 mb-3">
-        <button type="button" id="day-save" class="btn btn-primary" disabled>Salva</button>
-        <button type="button" id="day-discard" class="btn btn-outline-secondary" disabled>Annulla modifiche</button>
-        <a id="day-print" class="btn btn-outline-secondary" href="{{ print_url }}" target="_blank" rel="noopener">Stampa</a>
-        <button type="button" id="day-add-row" class="btn btn-outline-primary">Aggiungi riga</button>
-        <button type="button" id="day-clear" class="btn btn-outline-danger">Svuota giorno</button>
-        <span id="day-status" class="text-muted ms-2"></span>
+    <div class="planner-toolbar mb-3" id="planner-toolbar" role="toolbar" aria-label="Strumenti del planner">
+        <div class="tb-group">
+            <button type="button" id="day-save" class="btn btn-primary btn-sm" disabled>Salva</button>
+            <button type="button" id="day-discard" class="btn btn-outline-secondary btn-sm" disabled>Annulla modifiche</button>
+            <span id="day-status" class="text-muted small"></span>
+        </div>
+        <div class="tb-group">
+            <button type="button" id="day-sort" class="btn btn-outline-secondary btn-sm" title="Ordina le righe per orario di inizio del primo turno">Riordina per inizio</button>
+            <a id="day-print" class="btn btn-outline-secondary btn-sm" href="{{ print_url }}" target="_blank" rel="noopener">Stampa</a>
+            <button type="button" id="day-clear" class="btn btn-outline-danger btn-sm">Svuota giorno</button>
+        </div>
+        <form id="day-hours-form" method="post" action="{{ hours_url }}" class="tb-group">
+            {% csrf_token %}
+            <input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}">
+            {% if show_locations %}<input type="hidden" name="location" value="{{ location.pk }}">{% endif %}
+            <span class="tool-label">Orario</span>
+            <label class="visually-hidden" for="hours-open">Dalle</label>
+            <select id="hours-open" name="open" class="form-select form-select-sm w-auto">
+                {% for hour in open_choices %}<option value="{{ hour }}"{% if hour == plan.window.open %} selected{% endif %}>{{ hour|stringformat:"02d" }}:00</option>{% endfor %}
+            </select>
+            <span class="tool-label">–</span>
+            <label class="visually-hidden" for="hours-close">Alle</label>
+            <select id="hours-close" name="close" class="form-select form-select-sm w-auto">
+                {% for hour, label in close_choices %}<option value="{{ hour }}"{% if hour == plan.window.close %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+            <button type="submit" class="btn btn-sm btn-outline-primary">Imposta</button>
+            {% if not plan.window.default %}<button type="submit" name="action" value="reset" class="btn btn-sm btn-outline-secondary" title="Torna all'orario di 24 ore">Ripristina 24 ore</button>{% endif %}
+        </form>
+        <div class="tb-group" id="task-bar">
+            <label for="task-default" class="mb-0 tool-label">Mansione nuovi blocchi</label>
+            <select id="task-default" class="form-select form-select-sm w-auto"></select>
+            <a href="{% url 'scheduling:tasks' %}" class="small" title="Crea e modifica le mansioni">Gestisci</a>
+        </div>
+        <div class="tb-group" id="template-bar">
+            <label for="template-select" class="mb-0 tool-label">Template</label>
+            <select id="template-select" class="form-select form-select-sm w-auto"></select>
+            <button type="button" id="template-load" class="btn btn-outline-primary btn-sm">Carica</button>
+            <button type="button" id="template-delete" class="btn btn-outline-danger btn-sm">Elimina</button>
+            <button type="button" id="template-save" class="btn btn-outline-secondary btn-sm"
+                    title="Crea un template dai turni salvati di questo giorno">Salva giorno come template</button>
+        </div>
     </div>
-    <form id="day-hours-form" method="post" action="{{ hours_url }}" class="d-flex flex-wrap align-items-center gap-2 mb-2 small planner-tools">
-        {% csrf_token %}
-        <input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}">
-        {% if show_locations %}<input type="hidden" name="location" value="{{ location.pk }}">{% endif %}
-        <span class="tool-label">Orario del giorno:</span>
-        <label class="mb-0" for="hours-open">dalle</label>
-        <select id="hours-open" name="open" class="form-select form-select-sm w-auto">
-            {% for hour in open_choices %}<option value="{{ hour }}"{% if hour == plan.window.open %} selected{% endif %}>{{ hour|stringformat:"02d" }}:00</option>{% endfor %}
-        </select>
-        <label class="mb-0" for="hours-close">alle</label>
-        <select id="hours-close" name="close" class="form-select form-select-sm w-auto">
-            {% for hour, label in close_choices %}<option value="{{ hour }}"{% if hour == plan.window.close %} selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select>
-        <button type="submit" class="btn btn-sm btn-outline-primary">Imposta</button>
-        {% if not plan.window.default %}<button type="submit" name="action" value="reset" class="btn btn-sm btn-outline-secondary">Ripristina 24 ore</button>{% endif %}
-    </form>
 
     <div id="day-messages"></div>
 
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-2 planner-tools" id="task-bar">
-        <label for="task-default" class="mb-0 tool-label">Mansione dei nuovi blocchi:</label>
-        <select id="task-default" class="form-select" style="width: auto; min-width: 12rem;"></select>
-        <span id="task-legend" class="d-flex flex-wrap gap-2 small"></span>
-        <a href="{% url 'scheduling:tasks' %}" class="small ms-auto">Gestisci mansioni</a>
-    </div>
-
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-3 planner-tools" id="template-bar">
-        <label for="template-select" class="mb-0 tool-label">Template:</label>
-        <select id="template-select" class="form-select" style="width: auto; min-width: 12rem;"></select>
-        <button type="button" id="template-load" class="btn btn-outline-primary">Carica</button>
-        <button type="button" id="template-delete" class="btn btn-outline-danger">Elimina</button>
-        <button type="button" id="template-save" class="btn btn-outline-secondary"
-                title="Crea un template dai turni salvati di questo giorno">Salva giorno come template</button>
-    </div>
+    <div id="task-legend" class="d-flex flex-wrap gap-2 small mb-2"></div>
 
     <p class="hint mb-2">
         Doppio clic su una riga o &laquo;+ turno&raquo; per aggiungere &middot; trascina per spostare

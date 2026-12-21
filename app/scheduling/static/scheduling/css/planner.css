@@ -24,3 +24,25 @@
 #timeline-root .add-turno, #timeline-root .open-remove {
     white-space: nowrap; padding: .25rem .3rem; font-size: .8rem;
 }
+
+/* Barra strumenti: raggruppa salva, ordina, stampa, orario, mansione e template. */
+.planner-toolbar {
+    position: sticky; top: var(--nav-h, 64px); z-index: 40;
+    display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 0;
+    background: #fff; border: 1px solid var(--line, #e2e8f0);
+    border-radius: 14px; box-shadow: var(--shadow, 0 1px 3px rgba(0, 0, 0, .08));
+    padding: .5rem .75rem;
+}
+.planner-toolbar .tb-group {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .4rem;
+    padding: 0 .75rem; margin: 0;
+    border-left: 1px solid var(--line, #e2e8f0);
+}
+.planner-toolbar .tb-group:first-child { border-left: 0; padding-left: 0; }
+.planner-toolbar .tool-label { color: var(--muted, #64748b); font-size: .8rem; white-space: nowrap; }
+.planner-toolbar .form-select-sm { max-width: 11rem; }
+@media (max-width: 767px) {
+    .planner-toolbar { position: static; }
+    .planner-toolbar .tb-group { border-left: 0; padding: 0; width: 100%; }
+}
+.timeline-footer { padding: 2px 0 6px; }
