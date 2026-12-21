@@ -205,7 +205,7 @@ class OwnerEntryTests(Base):
 
 
 class ScheduleChangeTests(Base):
-    def test_shift_create_notifies_once_per_week(self):
+    def test_draft_shifts_do_not_notify_until_confirmed(self):
         self.client.force_login(self.owner)
         location = self.company.owner.locations.first()
         day = future()
@@ -216,6 +216,9 @@ class ScheduleChangeTests(Base):
                 "end_time": f"{hour + 3:02d}:00"})
         from scheduling.models import WorkShift
         self.assertEqual(WorkShift.objects.count(), 2)
+        self.assertEqual(self.notes(self.anna_user).count(), 0)
+        self.post(reverse("scheduling:day-confirm"), {
+            "date": day.isoformat(), "location": location.pk})
         self.assertEqual(self.notes(self.anna_user).count(), 1)
         self.assertEqual(len(mail.outbox), 1)
 
@@ -224,43 +227,27 @@ class ScheduleChangeTests(Base):
         notifications.schedule_changed(self.company, self.anna, future(-3))
         self.assertEqual(Notification.objects.count(), 0)
 
-    def test_delete_and_off_notify(self):
+    def test_day_off_notifies(self):
         day = future()
-        shift = make_shift(self.company, self.anna, at(day, 9), at(day, 12))
         self.client.force_login(self.owner)
-        self.post(reverse("scheduling:shift-delete", args=[shift.pk]))
-        self.assertEqual(self.notes(self.anna_user).count(), 1)
-        self.notes(self.anna_user).update(read_at=timezone.now())
         self.post(reverse("scheduling:day-off"), {
             "staff": self.anna.pk, "date": day.isoformat(), "action": "set"})
         self.assertEqual(self.notes(self.anna_user).filter(
             read_at__isnull=True).count(), 1)
 
-    def test_day_save_notifies_changed_people_only(self):
-        import json
+    def test_confirm_notifies_people_with_shifts_only(self):
         luca = make_staff(self.company, "Luca", weekly_hours=20)
         luca.user = User.objects.create_user(
             email="luca@example.com", password=PASSWORD, is_active=True)
         luca.save()
         day = future()
-        saved = make_shift(self.company, luca, at(day, 9), at(day, 12))
+        make_shift(self.company, luca, at(day, 9), at(day, 12), confirm=False)
         location = self.company.owner.locations.first()
         self.client.force_login(self.owner)
-        payload = {
-            "date": day.isoformat(), "location": location.pk,
-            "employees": [
-                {"id": luca.pk, "deleted": [], "shifts": [{
-                    "id": saved.pk, "start": 9, "end": 12}]},
-                {"id": self.anna.pk, "deleted": [], "shifts": [{
-                    "start": 14, "end": 18}]},
-            ],
-        }
-        resp = self.post(
-            reverse("scheduling:day-save"), json.dumps(payload),
-            content_type="application/json")
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(self.notes(self.anna_user).count(), 1)
-        self.assertEqual(self.notes(luca.user).count(), 0)
+        self.post(reverse("scheduling:day-confirm"), {
+            "date": day.isoformat(), "location": location.pk})
+        self.assertEqual(self.notes(luca.user).count(), 1)
+        self.assertEqual(self.notes(self.anna_user).count(), 0)
 
 
 class BellTests(Base):

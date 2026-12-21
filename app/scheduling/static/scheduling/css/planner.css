@@ -68,3 +68,7 @@
 .planner-toolbar #hours-open { min-width: 6.2rem; }
 .planner-toolbar #hours-close { min-width: 11rem; }
 .planner-toolbar #task-default { min-width: 7.5rem; }
+
+/* Giorno confermato: si guarda ma non si tocca (si scorre ancora la timeline). */
+#timeline-root.is-confirmed > div { pointer-events: none; opacity: .75; }
+.planner-toolbar #confirm-bar .btn { white-space: nowrap; }

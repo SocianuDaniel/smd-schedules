@@ -62,7 +62,8 @@ def staff_charts(company, person, today, weeks=6):
     series = []
     for monday in _mondays(today, weeks):
         row = next(
-            (r for r in services.week_grid(company, monday)["rows"]
+            (r for r in services.week_grid(
+                 company, monday, confirmed_only=True)["rows"]
              if r["staff"].pk == person.pk), None,
         )
         series.append({

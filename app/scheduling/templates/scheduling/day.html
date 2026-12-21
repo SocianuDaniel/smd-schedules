@@ -93,10 +93,30 @@
                 {% if not plan.window.default %}<button type="submit" name="action" value="reset" class="btn btn-sm btn-outline-secondary" title="Torna all'orario di 24 ore">Ripristina 24 ore</button>{% endif %}
             </div>
         </form>
-        <div class="tb-group" id="task-bar">
-            <div class="tb-cap"><label for="task-default" class="mb-0">Mansione dei blocchi</label> &middot; <a href="{% url 'scheduling:tasks' %}">gestisci</a></div>
+        <div class="tb-group" id="confirm-bar">
+            <div class="tb-cap">
+                Stato:
+                {% if confirmation %}<span class="badge bg-success">confermato</span>{% else %}<span class="badge bg-secondary">bozza</span>{% endif %}
+                &middot; <a href="{{ log_url }}">registro</a>
+            </div>
             <div class="tb-row">
-                <select id="task-default" class="form-select form-select-sm w-auto"></select>
+                {% if confirmation %}
+                <form method="post" action="{{ reopen_url }}" class="d-flex" id="day-reopen-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}">
+                    {% if show_locations %}<input type="hidden" name="location" value="{{ location.pk }}">{% endif %}
+                    <button type="submit" id="day-reopen" class="btn btn-warning btn-sm"
+                            title="I dipendenti non vedranno questo giorno finché non lo confermi di nuovo">Riapri per modificare</button>
+                </form>
+                {% else %}
+                <form method="post" action="{{ confirm_url }}" class="d-flex" id="day-confirm-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}">
+                    {% if show_locations %}<input type="hidden" name="location" value="{{ location.pk }}">{% endif %}
+                    <button type="submit" id="day-confirm" class="btn btn-success btn-sm"
+                            title="I dipendenti vedono gli orari solo dopo la conferma">Conferma orari</button>
+                </form>
+                {% endif %}
             </div>
         </div>
         <div class="tb-group tb-last">
@@ -119,6 +139,18 @@
         </div>
     </div>
 
+    {% if confirmation %}
+        <div class="alert alert-success py-2" id="confirmed-banner">
+            Orari confermati{% if confirmation.confirmed_by %} da <strong>{{ confirmation.confirmed_by.email }}</strong>{% endif %}
+            il {{ confirmation.confirmed_at|date:"d/m/Y H:i" }}: i dipendenti li vedono.
+            Per modificarli usa &laquo;Riapri per modificare&raquo;.
+        </div>
+    {% else %}
+        <div class="alert alert-secondary py-2" id="draft-banner">
+            Bozza: i dipendenti non vedono ancora questi orari. Quando sono pronti usa &laquo;Conferma orari&raquo;.
+        </div>
+    {% endif %}
+
     <div id="day-messages"></div>
 
     <div id="task-legend" class="d-flex flex-wrap gap-2 small mb-2"></div>
@@ -138,6 +170,7 @@
      data-save-url="{{ save_url }}"
      data-csrf="{{ csrf_token }}"
      data-day-url="{% url 'scheduling:day' %}"
+     {% if confirmation %}data-confirmed="1"{% endif %}
      data-template-save-url="{{ template_save_url }}"
      data-template-delete-url="{{ template_delete_url }}"
      {% if show_locations %}data-show-locations="1"{% endif %}></div>

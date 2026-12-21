@@ -51,6 +51,13 @@
                 <a class="btn btn-outline-secondary" href="{{ today_url }}">Oggi</a>
                 <a class="btn btn-outline-secondary" href="{{ next_url }}">&rarr;</a>
             </div>
+            {% if grid.has_drafts %}
+            <form method="post" action="{% url 'scheduling:week-confirm' %}" class="d-inline" data-confirm="Confermare tutti i giorni della settimana con turni? I dipendenti li vedranno e riceveranno un avviso.">
+                {% csrf_token %}
+                <input type="hidden" name="week" value="{{ monday|date:'Y-m-d' }}">
+                <button type="submit" class="btn btn-success">Conferma settimana</button>
+            </form>
+            {% endif %}
             <a class="btn btn-primary" href="{% url 'scheduling:day' %}">Pianifica giorno</a>
             <a class="btn btn-outline-primary" href="{% url 'scheduling:shift-add' %}">Nuovo turno</a>
             <form method="post" action="{% url 'scheduling:copy-week' %}" class="d-inline">
@@ -89,7 +96,7 @@
                     <th class="staff-col">Dipendente</th>
                     {% for day in grid.days %}
                         <th{% if day.date == today %} class="today-col"{% endif %}>
-                            <a href="{% url 'scheduling:day' %}?date={{ day.date|date:'Y-m-d' }}" class="text-decoration-none" title="Pianifica questo giorno">{{ day.name }} {{ day.date|date:"d/m" }}</a>
+                            <a href="{% url 'scheduling:day' %}?date={{ day.date|date:'Y-m-d' }}" class="text-decoration-none" title="Pianifica questo giorno">{{ day.name }} {{ day.date|date:"d/m" }}</a>{% if day.draft %}<div><span class="badge bg-secondary no-print" title="I dipendenti non vedono ancora questi orari">bozza</span></div>{% endif %}
                         </th>
                     {% endfor %}
                     <th>Ore</th>

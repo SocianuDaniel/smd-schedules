@@ -380,6 +380,12 @@ class SwapForm(forms.Form):
     def __init__(self, *args, company, person, shifts, colleagues, others,
                  **kwargs):
         super().__init__(*args, **kwargs)
+        # `shifts` e `others` sono liste di turni gia' filtrate (solo giorni
+        # confermati): qui servono come insiemi di scelte valide.
+        shifts = WorkShift.objects.filter(pk__in=[x.pk for x in shifts])
+        others = WorkShift.objects.filter(
+            pk__in=[x.pk for x in others]
+        ).select_related("staff", "task").order_by("start_at")
         self.fields["shift"].queryset = shifts
         self.fields["colleague"].queryset = StaffMember.objects.filter(
             pk__in=[c.pk for c in colleagues]

@@ -874,3 +874,71 @@ class ShiftSwap(models.Model):
     @property
     def is_open(self):
         return self.status in self.OPEN
+
+
+class DayConfirmation(models.Model):
+    """Giorno di una sede con gli orari confermati.
+
+    I dipendenti vedono i turni di un giorno solo quando e' confermato;
+    finche' non lo e' (o se viene riaperto) per loro non esistono.
+    """
+
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name="confirmations"
+    )
+    location = models.ForeignKey(
+        "core.Location", on_delete=models.CASCADE,
+        related_name="confirmations",
+    )
+    date = models.DateField("giorno")
+    confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    confirmed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "giorno confermato"
+        verbose_name_plural = "giorni confermati"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["location", "date"], name="unique_confirmation_day"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.location} {self.date}"
+
+
+class ScheduleLog(models.Model):
+    """Registro di chi conferma o riapre la pianificazione."""
+
+    CONFIRM = "confirm"
+    REOPEN = "reopen"
+    ACTIONS = [(CONFIRM, "Confermata"), (REOPEN, "Riaperta")]
+
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name="schedule_logs"
+    )
+    location = models.ForeignKey(
+        "core.Location", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    location_name = models.CharField(max_length=200, blank=True)
+    date = models.DateField("giorno")
+    action = models.CharField(max_length=10, choices=ACTIONS)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    user_label = models.CharField(max_length=254, blank=True)
+    note = models.CharField(max_length=200, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "registro pianificazione"
+        verbose_name_plural = "registro pianificazione"
+        ordering = ["-created", "-id"]
+
+    def __str__(self):
+        return f"{self.get_action_display()} {self.date}"

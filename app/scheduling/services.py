@@ -234,8 +234,14 @@ def _hours(minutes):
     return (Decimal(minutes) / 60).quantize(Decimal("0.1"))
 
 
-def week_grid(company, monday):
-    """Dati per il calendario: una riga per persona, una cella per giorno."""
+def week_grid(company, monday, confirmed_only=False):
+    """Dati per il calendario: una riga per persona, una cella per giorno.
+
+    Con `confirmed_only` (vista dei dipendenti) ci sono solo i turni dei
+    giorni confermati. Per il titolare ogni giorno dice se e' in bozza.
+    """
+    from . import publishing
+
     tz = company.tz
     start = day_bounds(monday, tz)[0]
     end = day_bounds(monday + timedelta(days=7), tz)[0]
@@ -245,6 +251,16 @@ def week_grid(company, monday):
         .select_related("location", "task")
         .order_by("start_at")
     )
+    confirmed = publishing.confirmed_set(
+        company, monday, monday + timedelta(days=6)
+    )
+    drafts = {
+        business_day(shift.start_at, tz) for shift in shifts
+        if (shift.location_id, business_day(shift.start_at, tz))
+        not in confirmed
+    }
+    if confirmed_only:
+        shifts = publishing.visible(company, shifts, confirmed)
     show_location = company.owner.locations.count() > 1
     off = days_off(company, monday, monday + timedelta(days=6))
     off_kinds = {
@@ -365,8 +381,10 @@ def week_grid(company, monday):
 
     return {
         "days": [
-            {"date": day, "name": DAY_NAMES[i]} for i, day in enumerate(days)
+            {"date": day, "name": DAY_NAMES[i], "draft": day in drafts}
+            for i, day in enumerate(days)
         ],
+        "has_drafts": bool(drafts),
         "rows": rows,
         "hidden": hidden,
         "total_hours": sum(hours.values(), Decimal(0)),

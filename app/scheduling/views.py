@@ -16,15 +16,16 @@ from django.views.decorators.http import require_POST
 
 from . import (
     access, charts, dayplan, daytemplates, leave, notifications, plans,
-    services, swaps,
+    publishing, services, swaps,
 )
 from .forms import (
     ContractForm, LeaveBalanceForm, OwnerTimeOffForm, ShiftForm, StaffForm,
     SwapForm, TaskForm, TimeOffForm,
 )
 from .models import (
-    WEEKDAYS, Contract, LeaveBalance, Notification, ShiftToReassign,
-    ShiftSwap, StaffMember, Task, TimeOffRequest, WorkShift,
+    WEEKDAYS, Contract, DayConfirmation, LeaveBalance, Notification,
+    ScheduleLog, ShiftToReassign, ShiftSwap, StaffMember, Task,
+    TimeOffRequest, WorkShift,
 )
 from .swaps import SwapError
 
@@ -115,23 +116,18 @@ def _initial_from_query(request):
     return initial
 
 
-def _notify_shift(company, person, moment):
-    """Avvisa la persona che i suoi orari di quel giorno sono cambiati."""
-    notifications.schedule_changed(
-        company, person, services.business_day(moment, company.tz)
-    )
+LOCKED = (
+    "Gli orari di questo giorno sono confermati: riaprili dal planner "
+    "giornaliero per modificarli."
+)
 
 
-def _day_signature(company, day):
-    """Turni del giorno per persona: serve a capire chi e' cambiato."""
-    start, end = services.day_bounds(day, company.tz)
-    found = {}
-    for shift in company.shifts.filter(start_at__gte=start, start_at__lt=end):
-        found.setdefault(shift.staff_id, set()).add((
-            shift.start_at, shift.end_at, shift.location_id,
-            shift.break_minutes, shift.job_title, shift.task_id,
-        ))
-    return found
+def _locked(company, location_id, moment):
+    """True se il giorno di lavoro di quell'istante e' gia' confermato."""
+    day = services.business_day(moment, company.tz)
+    return DayConfirmation.objects.filter(
+        company=company, location_id=location_id, date=day
+    ).exists()
 
 
 @company_required
@@ -142,10 +138,13 @@ def shift_create(request):
         initial=_initial_from_query(request),
     )
     if request.method == "POST" and form.is_valid():
-        shift = form.save()
-        _notify_shift(request.company, shift.staff, shift.start_at)
-        messages.success(request, "Turno salvato.")
-        return redirect(_shift_week_url(shift, request.company))
+        new = form.instance
+        if _locked(request.company, new.location_id, new.start_at):
+            form.add_error(None, LOCKED)
+        else:
+            shift = form.save()
+            messages.success(request, "Turno salvato.")
+            return redirect(_shift_week_url(shift, request.company))
     return render(request, "scheduling/form.html", {
         "form": form,
         "title": "Nuovo turno",
@@ -156,17 +155,19 @@ def shift_create(request):
 @company_required
 def shift_edit(request, pk):
     shift = get_object_or_404(WorkShift, pk=pk, company=request.company)
-    before = (shift.staff, shift.start_at)
+    old = (shift.location_id, shift.start_at)
     form = ShiftForm(
         request.POST or None, company=request.company, instance=shift
     )
     if request.method == "POST" and form.is_valid():
-        shift = form.save()
-        _notify_shift(request.company, shift.staff, shift.start_at)
-        if before[0].pk != shift.staff_id:
-            _notify_shift(request.company, *before)
-        messages.success(request, "Turno aggiornato.")
-        return redirect(_shift_week_url(shift, request.company))
+        new = form.instance
+        if (_locked(request.company, *old)
+                or _locked(request.company, new.location_id, new.start_at)):
+            form.add_error(None, LOCKED)
+        else:
+            shift = form.save()
+            messages.success(request, "Turno aggiornato.")
+            return redirect(_shift_week_url(shift, request.company))
     return render(request, "scheduling/form.html", {
         "form": form,
         "title": "Modifica turno",
@@ -181,9 +182,10 @@ def shift_delete(request, pk):
     start = shift.start_at.astimezone(request.company.tz)
     back = _shift_week_url(shift, request.company)
     if request.method == "POST":
-        person, moment = shift.staff, shift.start_at
+        if _locked(request.company, shift.location_id, shift.start_at):
+            messages.error(request, LOCKED)
+            return redirect(back)
         shift.delete()
-        _notify_shift(request.company, person, moment)
         messages.success(request, "Turno eliminato.")
         return redirect(back)
     return render(request, "scheduling/confirm_delete.html", {
@@ -225,21 +227,17 @@ def day_off(request):
 @require_POST
 def copy_week(request):
     monday = services.parse_week(request.POST.get("week"))
+    target = monday + timedelta(days=7)
+    if publishing.confirmed_set(
+        request.company, target, target + timedelta(days=6)
+    ):
+        messages.error(
+            request,
+            "La settimana successiva ha giorni gia' confermati: riaprili "
+            "prima di copiare i turni.",
+        )
+        return redirect(_week_url(monday))
     copied, skipped = services.copy_week(request.company, monday)
-    if copied:
-        next_monday = monday + timedelta(days=7)
-        start = services.day_bounds(next_monday, request.company.tz)[0]
-        end = services.day_bounds(
-            next_monday + timedelta(days=7), request.company.tz
-        )[0]
-        people = StaffMember.objects.filter(
-            company=request.company, shifts__start_at__gte=start,
-            shifts__start_at__lt=end,
-        ).distinct()
-        for person in people:
-            notifications.schedule_changed(
-                request.company, person, next_monday
-            )
     if copied:
         messages.success(
             request, f"Copiati {copied} turni sulla settimana successiva."
@@ -301,6 +299,12 @@ def day(request):
         "print_url": _day_url(chosen, location).replace(
             reverse("scheduling:day"), reverse("scheduling:day-print"), 1),
         "has_staff": company.staff.filter(is_active=True).exists(),
+        "confirmation": DayConfirmation.objects.filter(
+            company=company, location=location, date=chosen
+        ).select_related("confirmed_by").first(),
+        "confirm_url": reverse("scheduling:day-confirm"),
+        "reopen_url": reverse("scheduling:day-reopen"),
+        "log_url": reverse("scheduling:schedule-log"),
     })
 
 
@@ -387,19 +391,86 @@ def day_save(request):
     if location is None:
         return fail("Sede non valida.", status=404)
 
-    before = _day_signature(company, chosen)
+    try:
+        publishing.ensure_editable(company, location, chosen)
+    except publishing.PublishError as error:
+        return fail(str(error), status=409)
     try:
         data = dayplan.save_day(company, chosen, location, payload)
     except dayplan.PlanError as error:
         return JsonResponse({"errors": error.errors}, status=400)
-    after = _day_signature(company, chosen)
-    changed = [
-        pk for pk in set(before) | set(after)
-        if before.get(pk) != after.get(pk)
-    ]
-    for person in company.staff.filter(pk__in=changed):
-        notifications.schedule_changed(company, person, chosen)
     return JsonResponse(data)
+
+
+def _day_target(request):
+    """Giorno e sede di un POST dal planner: (giorno, sede) o (None, None)."""
+    company = request.company
+    try:
+        chosen = date.fromisoformat(request.POST.get("date", ""))
+    except ValueError:
+        return None, None
+    locations = list(company.owner.locations.order_by("name", "id"))
+    return chosen, _pick_location(locations, request.POST.get("location"))
+
+
+@company_required
+@require_POST
+def day_confirm(request):
+    """Conferma gli orari del giorno: da ora i dipendenti li vedono."""
+    chosen, location = _day_target(request)
+    if chosen is None:
+        messages.error(request, "Giorno non valido.")
+        return redirect("scheduling:day")
+    if publishing.confirm(request.company, location, chosen, request.user):
+        messages.success(
+            request,
+            "Orari confermati: i dipendenti li vedono e sono stati avvisati.",
+        )
+    return redirect(_day_url(chosen, location))
+
+
+@company_required
+@require_POST
+def day_reopen(request):
+    """Riapre il giorno per modificarlo: i dipendenti non lo vedono finche'
+    non viene confermato di nuovo."""
+    chosen, location = _day_target(request)
+    if chosen is None:
+        messages.error(request, "Giorno non valido.")
+        return redirect("scheduling:day")
+    if publishing.reopen(request.company, location, chosen, request.user):
+        messages.info(
+            request,
+            "Pianificazione riaperta: i dipendenti non vedono questo giorno "
+            "finche' non lo confermi di nuovo.",
+        )
+    return redirect(_day_url(chosen, location))
+
+
+@company_required
+@require_POST
+def week_confirm(request):
+    """Conferma tutti i giorni della settimana che hanno dei turni."""
+    monday = services.parse_week(request.POST.get("week"))
+    count = publishing.confirm_week(request.company, monday, request.user)
+    if count:
+        messages.success(
+            request,
+            f"Confermati {count} giorni: i dipendenti sono stati avvisati.",
+        )
+    else:
+        messages.info(request, "Non ci sono giorni da confermare.")
+    return redirect(_week_url(monday))
+
+
+@company_required
+def schedule_log(request):
+    """Registro delle conferme e delle riaperture."""
+    entries = ScheduleLog.objects.filter(company=request.company)[:300]
+    return render(request, "scheduling/schedule_log.html", {
+        "company": request.company, "entries": entries,
+        "show_locations": request.company.owner.locations.count() > 1,
+    })
 
 
 def _asset_version():
@@ -597,9 +668,10 @@ def my_profile(request):
 
 def _next_shift(person, tz):
     """Il prossimo turno della persona, con orari gia' nel fuso azienda."""
-    shift = person.shifts.filter(end_at__gte=timezone.now()).select_related(
+    upcoming = person.shifts.filter(end_at__gte=timezone.now()).select_related(
         "location", "task"
-    ).order_by("start_at").first()
+    ).order_by("start_at")[:30]
+    shift = next(iter(publishing.visible(person.company, upcoming)), None)
     if shift is None:
         return None
     start, end = shift.start_at.astimezone(tz), shift.end_at.astimezone(tz)
@@ -617,7 +689,7 @@ def me(request):
     """I miei orari: la settimana della persona che ha fatto l'accesso."""
     today = timezone.localdate(timezone=request.company.tz)
     monday = services.parse_week(request.GET.get("week"), today)
-    grid = services.week_grid(request.company, monday)
+    grid = services.week_grid(request.company, monday, confirmed_only=True)
     row = next(r for r in grid["rows"] if r["staff"].pk == request.staff.pk)
     return render(request, "scheduling/me.html", {
         "person": request.staff,
@@ -927,10 +999,10 @@ def my_swap_new(request):
     company, person, tz = request.company, request.staff, request.company.tz
     colleagues = swaps.colleagues(company, person)
     shifts = swaps.future_shifts(person)
-    others = WorkShift.objects.filter(
+    others = publishing.visible(company, WorkShift.objects.filter(
         company=company, staff__in=colleagues,
         start_at__gt=timezone.now(),
-    ).select_related("staff", "task").order_by("start_at")
+    ).select_related("staff", "task", "location").order_by("start_at"))
     initial = {}
     if request.GET.get("shift", "").isdigit():
         initial["shift"] = int(request.GET["shift"])
@@ -1054,7 +1126,7 @@ def my_team(request):
         raise Http404
     today = timezone.localdate(timezone=request.company.tz)
     monday = services.parse_week(request.GET.get("week"), today)
-    grid = services.week_grid(request.company, monday)
+    grid = services.week_grid(request.company, monday, confirmed_only=True)
     rows = []
     for row in grid["rows"]:
         rows.append({

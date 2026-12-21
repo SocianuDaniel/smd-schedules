@@ -54,9 +54,20 @@ def dt(year, month, day, hour=0, minute=0):
     return datetime(year, month, day, hour, minute, tzinfo=ROME)
 
 
-def make_shift(company, staff, start, end, location=None, **kwargs):
+def make_shift(company, staff, start, end, location=None, confirm=True,
+               **kwargs):
+    """Turno di prova. Di norma il giorno risulta gia' confermato (cosi' i
+    dipendenti lo vedono); con `confirm=False` resta in bozza."""
+    from scheduling.models import DayConfirmation
+
     location = location or company.owner.locations.first()
-    return WorkShift.objects.create(
+    shift = WorkShift.objects.create(
         company=company, staff=staff, location=location,
         start_at=start, end_at=end, **kwargs
     )
+    if confirm:
+        DayConfirmation.objects.get_or_create(
+            company=company, location=location,
+            date=services.business_day(start, company.tz),
+        )
+    return shift

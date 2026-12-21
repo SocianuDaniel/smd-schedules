@@ -39,10 +39,11 @@ class PlannerToolbarTests(TestCase):
         self.client.force_login(owner)
         page = self.client.get(reverse("scheduling:day"))
         for ident in ("day-save", "day-sort", "day-print", "day-clear",
-                      "day-hours-form", "task-default", "template-select"):
+                      "day-hours-form", "day-confirm", "template-select"):
             self.assertContains(page, f'id="{ident}"')
         # "Aggiungi riga" non e' piu' nella barra: lo crea la timeline in fondo
         self.assertNotContains(page, 'id="day-add-row"')
+        self.assertNotContains(page, 'id="task-default"')
 
 
 class DayOrderTests(TestCase):

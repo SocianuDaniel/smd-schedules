@@ -63,31 +63,17 @@
   );
   master.mount(document.getElementById('timeline-root'));
 
-  // Mansioni della sede: scelta per i nuovi blocchi e legenda dei colori.
-  const taskDefault = document.getElementById('task-default');
+  // Mansioni della sede: legenda dei colori (si sceglie per blocco con ▾).
   const taskLegend = document.getElementById('task-legend');
-  master.onTasks = (tasks, current) => {
-    taskDefault.textContent = '';
-    const none = document.createElement('option');
-    none.value = '';
-    none.textContent = 'Nessuna';
-    taskDefault.appendChild(none);
+  master.onTasks = (tasks) => {
     taskLegend.textContent = '';
     tasks.forEach((task) => {
-      const option = document.createElement('option');
-      option.value = task.id;
-      option.textContent = task.name;
-      taskDefault.appendChild(option);
       const chip = document.createElement('span');
       chip.textContent = task.name;
       chip.style.cssText = `background:${task.color};color:#fff;border-radius:999px;padding:1px 9px;font-weight:600`;
       taskLegend.appendChild(chip);
     });
-    taskDefault.value = current === null || current === undefined ? '' : String(current);
   };
-  taskDefault.addEventListener('change', () => {
-    master.defaultTaskId = taskDefault.value ? Number(taskDefault.value) : null;
-  });
   master.loadData(initial);
   setDirty(false);
 
@@ -138,6 +124,40 @@
   }
 
   saveButton.addEventListener('click', saveDay);
+
+  /* Conferma orari: prima si salvano le modifiche, poi si conferma. */
+  const confirmForm = document.getElementById('day-confirm-form');
+  if (confirmForm) {
+    confirmForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (dirty) {
+        if (!(await saveDay())) return;
+      }
+      if (!window.confirm(
+        'Confermare gli orari di questo giorno? I dipendenti li vedranno e riceveranno un avviso.'
+      )) return;
+      dirty = false;
+      confirmForm.submit();
+    });
+  }
+  const reopenForm = document.getElementById('day-reopen-form');
+  if (reopenForm) {
+    reopenForm.addEventListener('submit', (event) => {
+      if (!window.confirm(
+        'Riaprire la pianificazione? I dipendenti non vedranno questo giorno finché non lo confermi di nuovo.'
+      )) event.preventDefault();
+    });
+  }
+
+  /* Giorno confermato: la timeline e gli strumenti di modifica sono bloccati. */
+  if (config.dataset.confirmed) {
+    document.getElementById('timeline-root').classList.add('is-confirmed');
+    ['day-sort', 'day-clear', 'template-load', 'template-delete', 'template-save',
+      'template-select', 'day-add-row'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.disabled = true;
+    });
+  }
 
   const hoursForm = document.getElementById('day-hours-form');
   if (hoursForm) {

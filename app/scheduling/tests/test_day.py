@@ -341,7 +341,7 @@ class DayViewTests(TestCase):
         self.assertTrue(shift["id"])
 
     def test_errors_come_back_as_json(self):
-        make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 12))
+        make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 12), confirm=False)
         response = self.post(self.body([]))
         self.assertEqual(response.status_code, 400)
         self.assertIn("cambiati", response.json()["errors"][0])

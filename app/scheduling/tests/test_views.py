@@ -167,7 +167,7 @@ class ShiftViewTests(TestCase):
         self.assertContains(response, 'value="2026-12-09"')
 
     def test_edit_shows_local_times_and_updates(self):
-        shift = make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17))
+        shift = make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17), confirm=False)
         url = reverse("scheduling:shift-edit", args=[shift.pk])
         self.assertContains(self.client.get(url), 'value="09:00"')
 
@@ -176,7 +176,7 @@ class ShiftViewTests(TestCase):
         self.assertEqual(shift.start_at.astimezone(ROME), dt(2026, 12, 7, 10))
 
     def test_edit_does_not_conflict_with_itself(self):
-        shift = make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17))
+        shift = make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17), confirm=False)
         response = self.client.post(
             reverse("scheduling:shift-edit", args=[shift.pk]),
             self.payload(job_title="Cucina"),
@@ -186,7 +186,7 @@ class ShiftViewTests(TestCase):
         self.assertEqual(shift.job_title, "Cucina")
 
     def test_delete_asks_then_deletes(self):
-        shift = make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17))
+        shift = make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17), confirm=False)
         url = reverse("scheduling:shift-delete", args=[shift.pk])
         self.assertEqual(self.client.get(url).status_code, 200)
         self.assertEqual(WorkShift.objects.count(), 1)

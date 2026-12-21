@@ -7,7 +7,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from . import notifications, services
+from . import notifications, publishing, services
 from .models import ShiftSwap, StaffMember, WEEKDAY_SHORT, WorkShift
 
 
@@ -38,10 +38,12 @@ def colleagues(company, person):
 
 
 def future_shifts(person, now=None):
+    """Turni futuri della persona nei giorni confermati."""
     now = now or timezone.now()
-    return person.shifts.filter(start_at__gt=now).select_related(
+    found = person.shifts.filter(start_at__gt=now).select_related(
         "location", "task"
     ).order_by("start_at")
+    return publishing.visible(person.company, found)
 
 
 def _busy(shift):
