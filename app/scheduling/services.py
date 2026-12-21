@@ -385,6 +385,7 @@ def week_grid(company, monday, confirmed_only=False):
             for i, day in enumerate(days)
         ],
         "has_drafts": bool(drafts),
+        "has_confirmed": bool(confirmed),
         "rows": rows,
         "hidden": hidden,
         "total_hours": sum(hours.values(), Decimal(0)),

@@ -40,6 +40,7 @@ urlpatterns = [
     path("day/confirm/", views.day_confirm, name="day-confirm"),
     path("day/reopen/", views.day_reopen, name="day-reopen"),
     path("week/confirm/", views.week_confirm, name="week-confirm"),
+    path("week/reopen/", views.week_reopen, name="week-reopen"),
     path("log/", views.schedule_log, name="schedule-log"),
     path("me/team/", views.my_team, name="my-team"),
     path("team-visibility/", views.team_visibility, name="team-visibility"),

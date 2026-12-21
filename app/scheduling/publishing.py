@@ -113,6 +113,20 @@ def confirm_week(company, monday, user):
     return count
 
 
+def reopen_week(company, monday, user):
+    """Riapre tutti i giorni confermati della settimana (quelli in bozza
+    restano come sono)."""
+    count = 0
+    for confirmation in DayConfirmation.objects.filter(
+        company=company, date__gte=monday,
+        date__lte=monday + timedelta(days=6),
+    ).select_related("location"):
+        if reopen(company, confirmation.location, confirmation.date, user,
+                  note="riapertura settimana"):
+            count += 1
+    return count
+
+
 def ensure_editable(company, location, day):
     """Un giorno confermato non si modifica: prima va riaperto."""
     if is_confirmed(company, location, day):

@@ -464,6 +464,23 @@ def week_confirm(request):
 
 
 @company_required
+@require_POST
+def week_reopen(request):
+    """Riapre tutti i giorni confermati della settimana."""
+    monday = services.parse_week(request.POST.get("week"))
+    count = publishing.reopen_week(request.company, monday, request.user)
+    if count:
+        messages.info(
+            request,
+            f"Riaperti {count} giorni: i dipendenti non li vedono finche' "
+            "non li confermi di nuovo.",
+        )
+    else:
+        messages.info(request, "Non ci sono giorni confermati da riaprire.")
+    return redirect(_week_url(monday))
+
+
+@company_required
 def schedule_log(request):
     """Registro delle conferme e delle riaperture."""
     entries = ScheduleLog.objects.filter(company=request.company)[:300]

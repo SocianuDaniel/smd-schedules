@@ -181,3 +181,51 @@ class LogTests(PublishBase):
         page = self.client.get(url, {"date": self.day.isoformat()})
         self.assertContains(page, 'id="day-reopen"')
         self.assertContains(page, 'data-confirmed="1"')
+
+
+class WeekButtonsTests(PublishBase):
+    def monday(self):
+        import datetime
+        return self.day - datetime.timedelta(days=self.day.weekday())
+
+    def test_confirm_week_keeps_confirmed_and_confirms_the_rest(self):
+        import datetime
+        other = self.day + datetime.timedelta(days=1)
+        if other.weekday() == 0:  # resta nella stessa settimana
+            other = self.day - datetime.timedelta(days=1)
+        make_shift(self.company, self.luca,
+                   at((other - self.day).days + 9, 9),
+                   at((other - self.day).days + 9, 12), confirm=False)
+        self.confirm(other)
+        before = ScheduleLog.objects.count()
+        self.client.post(reverse("scheduling:week-confirm"),
+                         {"week": self.monday().isoformat()})
+        self.assertTrue(publishing.is_confirmed(
+            self.company, self.location, self.day))
+        self.assertTrue(publishing.is_confirmed(
+            self.company, self.location, other))
+        # una sola nuova voce: il giorno gia' confermato non si ripete
+        self.assertEqual(ScheduleLog.objects.count(), before + 1)
+
+    def test_reopen_week_reopens_only_confirmed_days(self):
+        self.confirm()
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("scheduling:week"),
+                               {"week": self.monday().isoformat()})
+        self.assertContains(page, "Riapri settimana")
+        self.client.post(reverse("scheduling:week-reopen"),
+                         {"week": self.monday().isoformat()})
+        self.assertFalse(publishing.is_confirmed(
+            self.company, self.location, self.day))
+        last = ScheduleLog.objects.first()
+        self.assertEqual(last.action, "reopen")
+        self.assertEqual(last.note, "riapertura settimana")
+        self.assertEqual(last.user, self.owner)
+
+    def test_draft_days_stay_drafts_when_reopening(self):
+        # nessun giorno confermato in quella settimana: niente da riaprire
+        self.client.force_login(self.owner)
+        before = ScheduleLog.objects.count()
+        self.client.post(reverse("scheduling:week-reopen"),
+                         {"week": self.monday().isoformat()})
+        self.assertEqual(ScheduleLog.objects.count(), before)
