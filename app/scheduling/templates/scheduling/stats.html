@@ -1,0 +1,103 @@
+{% extends "home/base.html" %}
+{% block title %}Statistiche dipendenti{% endblock title %}
+{% block extra_style %}
+<style>
+    .rank-row { display: flex; align-items: center; gap: .6rem; margin-bottom: .45rem; font-size: .9rem; }
+    .rank-name { flex: 0 0 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rank-bar { flex: 1; height: 8px; background: #eef2ff; border-radius: 99px; overflow: hidden; }
+    .rank-bar > span { display: block; height: 100%; border-radius: 99px; }
+    .rank-value { flex: 0 0 4.2rem; text-align: right; }
+    .stats-table th { white-space: nowrap; font-size: .8rem; }
+    .stats-table td { white-space: nowrap; }
+    .stats-table .num { text-align: right; }
+    .stat-alert { border-left: 4px solid #f59e0b; }
+    .stat-alert.danger { border-left-color: #ef4444; }
+</style>
+{% endblock extra_style %}
+{% block content %}
+<div class="container-fluid px-4 py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+        <div>
+            <h2 class="page-title mb-1">Statistiche dipendenti</h2>
+            <div class="text-muted">
+                {{ company.name }} &middot; dal {{ stats.first|date:"d/m/Y" }} al {{ stats.last|date:"d/m/Y" }}
+                ({{ stats.weeks }} settimane, ore pianificate)
+            </div>
+        </div>
+        <div class="btn-group" role="group" aria-label="Periodo">
+            {% for n in stats.periods %}
+            <a class="btn btn-sm {% if n == stats.weeks %}btn-primary{% else %}btn-outline-secondary{% endif %}" href="?weeks={{ n }}">{{ n }} settimane</a>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="card mb-4"><div class="card-body">
+        <h6 class="mb-3">Da tenere d'occhio</h6>
+        {% for item in stats.alerts %}
+        <div class="stat-alert {{ item.level }} ps-3 py-1 mb-2">
+            <strong>{{ item.name }}</strong>: {{ item.text }}
+        </div>
+        {% empty %}
+        <div class="text-muted">Nessun avviso nel periodo: nessuno supera le soglie.</div>
+        {% endfor %}
+        <div class="small text-muted mt-3">
+            Soglie: pi&ugrave; di {{ stats.sunday_alert }} domeniche di fila lavorate, 7 giorni di fila senza riposo,
+            circa 4 h di straordinario a settimana, richieste di malattia o di off almeno 3 e pari al doppio della media dei colleghi.
+        </div>
+    </div></div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-6 col-xl-4">{% include "scheduling/_rank_card.html" with title="Straordinari" hint="Ore oltre il contratto, nel periodo" items=stats.rank_overtime unit="h" color="#6366f1" %}</div>
+        <div class="col-md-6 col-xl-4">{% include "scheduling/_rank_card.html" with title="Domeniche di fila lavorate" hint="Da quanto non hanno una domenica libera" items=stats.rank_sundays unit="" color="#f59e0b" %}</div>
+        <div class="col-md-6 col-xl-4">{% include "scheduling/_rank_card.html" with title="Giorni di fila senza riposo" hint="Serie pi&ugrave; lunga nel periodo" items=stats.rank_days unit="gg" color="#ef4444" %}</div>
+        <div class="col-md-6 col-xl-4">{% include "scheduling/_rank_card.html" with title="Richieste di malattia" hint="Numero di richieste nel periodo" items=stats.rank_sick unit="" color="#0ea5e9" %}</div>
+        <div class="col-md-6 col-xl-4">{% include "scheduling/_rank_card.html" with title="Richieste di off e permessi" hint="Numero di richieste nel periodo" items=stats.rank_off unit="" color="#8b5cf6" %}</div>
+    </div>
+
+    <div class="card"><div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 stats-table">
+        <thead class="table-light">
+            <tr>
+                <th>Dipendente</th>
+                <th class="num">Ore</th>
+                <th class="num" title="Ore di contratto nelle settimane pianificate">Contratto</th>
+                <th class="num">Saldo</th>
+                <th class="num">Straord.</th>
+                <th class="num">Dom. di fila</th>
+                <th>Ultima dom. libera</th>
+                <th class="num">Giorni di fila</th>
+                <th class="num" title="richieste / giorni approvati">Malattia</th>
+                <th class="num" title="richieste / giorni approvati">Off</th>
+                <th class="num">Permessi</th>
+                <th class="num" title="richieste / giorni approvati">Ferie</th>
+                <th>Avvisi</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in stats.rows %}
+            <tr>
+                <td><strong>{{ row.name }}</strong></td>
+                <td class="num">{{ row.hours|floatformat:"-1" }}</td>
+                <td class="num">{{ row.contract_hours|floatformat:"-1" }}</td>
+                <td class="num {% if row.balance > 0 %}text-danger{% elif row.balance < 0 %}text-muted{% endif %}">{% if row.balance > 0 %}+{% endif %}{{ row.balance|floatformat:"-1" }}</td>
+                <td class="num">{{ row.overtime|floatformat:"-1" }}</td>
+                <td class="num{% if row.sunday_streak > stats.sunday_alert %} text-danger fw-bold{% endif %}">{{ row.sunday_streak }}</td>
+                <td>{% if row.last_free_sunday %}{{ row.last_free_sunday|date:"d/m/Y" }}{% elif row.sunday_streak %}nessuna nel periodo{% else %}&mdash;{% endif %}</td>
+                <td class="num">{{ row.days_in_a_row }}</td>
+                <td class="num">{{ row.sick.requests }} / {{ row.sick.days }}</td>
+                <td class="num">{{ row.off.requests }} / {{ row.off.days }}</td>
+                <td class="num">{{ row.permission.requests }}</td>
+                <td class="num">{{ row.vacation.requests }} / {{ row.vacation.days }}</td>
+                <td>{% for text in row.alerts %}<span class="badge bg-warning text-dark" title="{{ text }}">!</span> {% endfor %}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="13" class="text-center text-muted py-4">Nessun dipendente attivo.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div></div>
+    <div class="small text-muted mt-2">
+        Contratto e saldo contano solo le settimane in cui la persona ha dei turni; saldo = ore pianificate meno ore di contratto. Malattia, off e ferie: richieste non annullate / giorni delle richieste approvate.
+    </div>
+</div>
+{% endblock content %}

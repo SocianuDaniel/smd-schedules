@@ -6,6 +6,7 @@
 <li class="nav-item">
     <a class="nav-link{% if view == 'scheduling:requests' or view == 'scheduling:swaps' %} active{% endif %}" href="{% url 'scheduling:requests' %}">Richieste{% if pending_requests or pending_swaps %} <span class="badge bg-danger">{{ pending_requests|add:pending_swaps }}</span>{% endif %}</a>
 </li>
+<li class="nav-item"><a class="nav-link{% if view == 'scheduling:stats' %} active{% endif %}" href="{% url 'scheduling:stats' %}">Statistiche</a></li>
 <li class="nav-item"><a class="nav-link{% if view == 'scheduling:tasks' %} active{% endif %}" href="{% url 'scheduling:tasks' %}">Mansioni</a></li>
 <li class="nav-item"><a class="nav-link{% if view == 'location:dash' %} active{% endif %}" href="{% url 'location:dash' %}">Sedi</a></li>
 <li class="nav-item">

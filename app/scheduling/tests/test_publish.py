@@ -224,6 +224,7 @@ class WeekButtonsTests(PublishBase):
 
     def test_draft_days_stay_drafts_when_reopening(self):
         # nessun giorno confermato in quella settimana: niente da riaprire
+        DayConfirmation.objects.all().delete()
         self.client.force_login(self.owner)
         before = ScheduleLog.objects.count()
         self.client.post(reverse("scheduling:week-reopen"),

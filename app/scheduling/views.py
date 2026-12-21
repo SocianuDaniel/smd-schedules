@@ -481,6 +481,20 @@ def week_reopen(request):
 
 
 @company_required
+def staff_stats(request):
+    """Statistiche sui dipendenti: straordinari, domeniche, assenze."""
+    from . import stats
+
+    company = request.company
+    today = timezone.localdate(timezone=company.tz)
+    weeks = stats.parse_weeks(request.GET.get("weeks"))
+    return render(request, "scheduling/stats.html", {
+        "company": company,
+        "stats": stats.staff_stats(company, today, weeks),
+    })
+
+
+@company_required
 def schedule_log(request):
     """Registro delle conferme e delle riaperture."""
     entries = ScheduleLog.objects.filter(company=request.company)[:300]
