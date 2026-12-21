@@ -43,3 +43,23 @@ class PlannerToolbarTests(TestCase):
             self.assertContains(page, f'id="{ident}"')
         # "Aggiungi riga" non e' piu' nella barra: lo crea la timeline in fondo
         self.assertNotContains(page, 'id="day-add-row"')
+
+
+class DayOrderTests(TestCase):
+    def test_rows_come_sorted_by_first_start(self):
+        from .helpers import make_shift, dt
+        _, company = make_company("c@example.com", "Azienda C")
+        location = company.owner.locations.first()
+        zoe = make_staff(company, "Zoe", weekly_hours=40)
+        abel = make_staff(company, "Abel", weekly_hours=40)
+        carla = make_staff(company, "Carla", weekly_hours=40)
+        make_staff(company, "Dario", weekly_hours=40)  # senza turni
+        make_shift(company, abel, dt(2030, 1, 8, 14), dt(2030, 1, 8, 20),
+                   location=location)
+        make_shift(company, zoe, dt(2030, 1, 8, 8), dt(2030, 1, 8, 12),
+                   location=location)
+        make_shift(company, carla, dt(2030, 1, 8, 8), dt(2030, 1, 8, 10),
+                   location=location)
+        data = dayplan.day_data(company, date(2030, 1, 8), location)
+        self.assertEqual([e["name"] for e in data["employees"]],
+                         ["Carla", "Zoe", "Abel", "Dario"])

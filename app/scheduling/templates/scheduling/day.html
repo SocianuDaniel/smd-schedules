@@ -60,44 +60,62 @@
 
     <div class="planner-toolbar mb-3" id="planner-toolbar" role="toolbar" aria-label="Strumenti del planner">
         <div class="tb-group">
-            <button type="button" id="day-save" class="btn btn-primary btn-sm" disabled>Salva</button>
-            <button type="button" id="day-discard" class="btn btn-outline-secondary btn-sm" disabled>Annulla modifiche</button>
-            <span id="day-status" class="text-muted small"></span>
+            <div class="tb-cap">Pianificazione <span id="day-status" class="tb-status"></span></div>
+            <div class="tb-row">
+                <button type="button" id="day-save" class="btn btn-primary btn-sm" disabled>Salva</button>
+                <button type="button" id="day-discard" class="btn btn-outline-secondary btn-sm" disabled>Annulla</button>
+            </div>
         </div>
         <div class="tb-group">
-            <button type="button" id="day-sort" class="btn btn-outline-secondary btn-sm" title="Ordina le righe per orario di inizio del primo turno">Riordina per inizio</button>
-            <a id="day-print" class="btn btn-outline-secondary btn-sm" href="{{ print_url }}" target="_blank" rel="noopener">Stampa</a>
-            <button type="button" id="day-clear" class="btn btn-outline-danger btn-sm">Svuota giorno</button>
+            <div class="tb-cap">Righe</div>
+            <div class="tb-row">
+                <button type="button" id="day-sort" class="btn btn-outline-secondary btn-sm" title="Ordina le righe per orario di inizio del primo turno">Riordina per inizio</button>
+                <button type="button" id="day-clear" class="btn btn-outline-danger btn-sm">Svuota</button>
+                <a id="day-print" class="btn btn-outline-secondary btn-sm" href="{{ print_url }}" target="_blank" rel="noopener">Stampa</a>
+            </div>
         </div>
         <form id="day-hours-form" method="post" action="{{ hours_url }}" class="tb-group">
             {% csrf_token %}
             <input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}">
             {% if show_locations %}<input type="hidden" name="location" value="{{ location.pk }}">{% endif %}
-            <span class="tool-label">Orario</span>
-            <label class="visually-hidden" for="hours-open">Dalle</label>
-            <select id="hours-open" name="open" class="form-select form-select-sm w-auto">
-                {% for hour in open_choices %}<option value="{{ hour }}"{% if hour == plan.window.open %} selected{% endif %}>{{ hour|stringformat:"02d" }}:00</option>{% endfor %}
-            </select>
-            <span class="tool-label">–</span>
-            <label class="visually-hidden" for="hours-close">Alle</label>
-            <select id="hours-close" name="close" class="form-select form-select-sm w-auto">
-                {% for hour, label in close_choices %}<option value="{{ hour }}"{% if hour == plan.window.close %} selected{% endif %}>{{ label }}</option>{% endfor %}
-            </select>
-            <button type="submit" class="btn btn-sm btn-outline-primary">Imposta</button>
-            {% if not plan.window.default %}<button type="submit" name="action" value="reset" class="btn btn-sm btn-outline-secondary" title="Torna all'orario di 24 ore">Ripristina 24 ore</button>{% endif %}
+            <div class="tb-cap">Orario del giorno</div>
+            <div class="tb-row">
+                <label class="visually-hidden" for="hours-open">Dalle</label>
+                <select id="hours-open" name="open" class="form-select form-select-sm w-auto">
+                    {% for hour in open_choices %}<option value="{{ hour }}"{% if hour == plan.window.open %} selected{% endif %}>{{ hour|stringformat:"02d" }}:00</option>{% endfor %}
+                </select>
+                <span class="tool-label">–</span>
+                <label class="visually-hidden" for="hours-close">Alle</label>
+                <select id="hours-close" name="close" class="form-select form-select-sm w-auto">
+                    {% for hour, label in close_choices %}<option value="{{ hour }}"{% if hour == plan.window.close %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm btn-outline-primary">Imposta</button>
+                {% if not plan.window.default %}<button type="submit" name="action" value="reset" class="btn btn-sm btn-outline-secondary" title="Torna all'orario di 24 ore">Ripristina 24 ore</button>{% endif %}
+            </div>
         </form>
         <div class="tb-group" id="task-bar">
-            <label for="task-default" class="mb-0 tool-label">Mansione nuovi blocchi</label>
-            <select id="task-default" class="form-select form-select-sm w-auto"></select>
-            <a href="{% url 'scheduling:tasks' %}" class="small" title="Crea e modifica le mansioni">Gestisci</a>
+            <div class="tb-cap"><label for="task-default" class="mb-0">Mansione dei blocchi</label> &middot; <a href="{% url 'scheduling:tasks' %}">gestisci</a></div>
+            <div class="tb-row">
+                <select id="task-default" class="form-select form-select-sm w-auto"></select>
+            </div>
         </div>
-        <div class="tb-group" id="template-bar">
-            <label for="template-select" class="mb-0 tool-label">Template</label>
-            <select id="template-select" class="form-select form-select-sm w-auto"></select>
-            <button type="button" id="template-load" class="btn btn-outline-primary btn-sm">Carica</button>
-            <button type="button" id="template-delete" class="btn btn-outline-danger btn-sm">Elimina</button>
-            <button type="button" id="template-save" class="btn btn-outline-secondary btn-sm"
-                    title="Crea un template dai turni salvati di questo giorno">Salva giorno come template</button>
+        <div class="tb-group tb-last">
+            <div class="tb-cap">Template</div>
+            <div class="tb-row">
+                <details id="template-bar" class="tb-details">
+                    <summary class="btn btn-outline-secondary btn-sm">Template &#9662;</summary>
+                    <div class="tb-pop">
+                        <label for="template-select" class="tb-cap mb-1">Scegli un template</label>
+                        <select id="template-select" class="form-select form-select-sm mb-2"></select>
+                        <div class="d-flex flex-wrap gap-1">
+                            <button type="button" id="template-load" class="btn btn-outline-primary btn-sm">Carica</button>
+                            <button type="button" id="template-delete" class="btn btn-outline-danger btn-sm">Elimina</button>
+                            <button type="button" id="template-save" class="btn btn-outline-secondary btn-sm"
+                                    title="Crea un template dai turni salvati di questo giorno">Salva giorno come template</button>
+                        </div>
+                    </div>
+                </details>
+            </div>
         </div>
     </div>
 

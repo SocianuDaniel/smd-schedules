@@ -117,6 +117,19 @@ def day_data(company, day, location):
         if person.pk in covered or person.pk in by_staff
     ] + former
 
+    # Righe per orario di inizio del primo turno (a parita' la fine, poi il
+    # nome); chi non ha turni va in fondo, per nome.
+    def order(person):
+        mine = by_staff.get(person.pk)
+        if not mine:
+            return (1, 0, 0, person.full_name.lower())
+        first = min(
+            mine, key=lambda x: (x["start"], x["start"] + x["duration"]))
+        return (0, first["start"], first["start"] + first["duration"],
+                person.full_name.lower())
+
+    employees.sort(key=order)
+
     window = day_window(company, day, location, spans)
 
     return {

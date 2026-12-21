@@ -43,7 +43,7 @@
     dirty = value;
     saveButton.disabled = !value;
     discardButton.disabled = !value;
-    statusBox.textContent = value ? 'Modifiche non salvate' : '';
+    statusBox.textContent = value ? '● non salvato' : '';
   }
 
   const master = new MasterTimeline({
@@ -158,18 +158,12 @@
     }
   });
 
-  // Se l'utente ha riordinato le righe, l'ordine resta anche dopo "Salva".
-  let sorted = false;
+  // Il server manda gia' le righe per orario di inizio; il pulsante serve
+  // dopo aver spostato o aggiunto turni.
   sortButton.addEventListener('click', () => {
     master.sortRows();
-    sorted = true;
     showMessages(['Righe riordinate per orario di inizio.'], 'info');
   });
-  const reload = master.loadData.bind(master);
-  master.loadData = (data, options) => {
-    reload(data, options);
-    if (sorted) master.sortRows();
-  };
 
   document.getElementById('day-add-row').addEventListener('click', () => {
     const row = master.addBlankRow();
@@ -241,7 +235,16 @@
       : [`Operazione non riuscita (errore ${status || 'di rete'}).`]
   );
 
+  // Il menu dei template si chiude con un clic fuori o dopo aver caricato.
+  const templateMenu = document.getElementById('template-bar');
+  document.addEventListener('click', (event) => {
+    if (templateMenu && templateMenu.open && !templateMenu.contains(event.target)) {
+      templateMenu.open = false;
+    }
+  });
+
   loadButton.addEventListener('click', () => {
+    if (templateMenu) templateMenu.open = false;
     const tpl = templates.find((item) => String(item.id) === templateSelect.value);
     if (!tpl) return;
     const { removed, kept, clipped } = master.loadTemplate(tpl);
