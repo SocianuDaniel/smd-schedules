@@ -186,3 +186,47 @@ Scegli una stringa lunga e casuale; se la variabile manca resta `admin/`.
 
 Gli inviti e i link gia' mandati con il vecchio dominio funzionano finche' il vecchio
 nome resta in `EXTRA_DOMAINS` (vengono reindirizzati).
+
+
+## Spostare il sito su un VPS nel cloud (da casa)
+
+Per passare dal server di casa a un VPS (es. Aruba Cloud, 2 vCPU / 4 GB):
+
+1. **Crea il VPS** con Ubuntu 24.04 LTS, IPv4 pubblico e la tua chiave SSH
+   (dal pannello del provider). Annota l'IP.
+2. **Prepara il server** (come root, una volta):
+   ```bash
+   scp scripts/server-setup.sh root@IP:/root/
+   ssh root@IP "bash /root/server-setup.sh"
+   ```
+   Poi, da un altro terminale, verifica `ssh deploy@IP` prima di chiudere la
+   sessione root. Da qui in poi si lavora come `deploy`.
+3. **Scarica il codice** sul VPS:
+   ```bash
+   git clone https://github.com/SocianuDaniel/smd-schedules.git
+   cd smd-schedules && git checkout feature/scheduling-free
+   ```
+4. **Copia il `.env`** dal server di casa con `scp` (mai via chat o email) e controlla
+   che `DOMAIN`, `DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `HTTPS=1`,
+   `HTTP_BIND=127.0.0.1`, `HTTP_PORT=8080` siano corretti (vedi "Dominio proprio").
+   Con 2 GB di RAM metti anche `UWSGI_WORKERS=2` e `CELERY_CONCURRENCY=1`.
+5. **Porta i dati da casa**: sul server di casa
+   ```bash
+   sh scripts/backup.sh        # crea backups/db-....sql.gz
+   scp backups/db-....sql.gz deploy@IP:~/smd-schedules/backups/
+   ```
+   Sul VPS: avvia lo stack, poi ripristina
+   ```bash
+   docker compose -f docker-compose-deploy.yml --profile https up -d --build
+   sh scripts/restore.sh backups/db-....sql.gz
+   ```
+6. **Prova prima di spostare il DNS**: dal tuo PC aggiungi al file `hosts`
+   `IP  bacheko.it` oppure apri `http://IP:...` se hai `HTTP_BIND=0.0.0.0`
+   temporaneamente. Accedi e controlla turni e dipendenti.
+7. **Sposta il DNS**: i record `A` di `bacheko.it` e `bacheko.com` all'IP del VPS.
+   Caddy prende i certificati quando il DNS arriva al server nuovo
+   (`docker compose -f docker-compose-deploy.yml logs caddy`).
+8. **Backup automatico** nel crontab di `deploy` (vedi sezione 6) e, nel pannello
+   del provider, attiva i backup del server.
+9. Quando tutto funziona per qualche giorno, spegni lo stack a casa e chiudi le
+   porte del router. Aggiorna l'informativa privacy con il nome del fornitore.
