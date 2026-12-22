@@ -1,0 +1,9 @@
+{% extends "home/email/base.html" %}
+{% block title %}Richiesta di informazioni{% endblock %}
+{% block heading %}Richiesta di informazioni{% endblock %}
+{% block body %}
+<p style="margin:0 0 6px; font-size:15px; line-height:1.6; color:#475569;"><strong>{{ name }}</strong> &lt;{{ email }}&gt;{% if company %}<br>{{ company }}{% endif %}</p>
+<p style="margin:14px 0 0; font-size:15px; line-height:1.65; color:#1e293b; white-space:pre-wrap;">{{ text }}</p>
+<hr style="border:none; border-top:1px solid #e2e8f0; margin:22px 0 16px;">
+<p style="margin:0; font-size:12px; line-height:1.6; color:#94a3b8;">Inviata dal modulo della pagina demo. Rispondi a questa email per scrivere a {{ name }}.</p>
+{% endblock %}

@@ -1,0 +1,214 @@
+{% extends "home/base.html" %}
+{% load django_bootstrap5 %}
+{% block title %}Come funziona{% endblock title %}
+{% block captcha_js %}<script src="https://www.google.com/recaptcha/enterprise.js?render=6LddhCUsAAAAAEcl8qnQySsB13YerJqqh_jnAF6a"></script>{% endblock captcha_js %}
+{% block content %}
+<header class="demo-hero">
+  <div class="container" style="max-width: 760px;">
+    <span class="lp-pill">Guida illustrata</span>
+    <h1 class="lp-title">Dalla registrazione alla stampa dei turni, <span>in pochi passi</span></h1>
+    <p class="lp-lead mx-auto">Ecco come si usa Bacheko. Le schermate qui sotto sono esempi con dati di fantasia.</p>
+    <nav class="demo-toc" aria-label="Indice">
+      <a href="#registrazione">Registrazione</a><a href="#dipendenti">Dipendenti</a><a href="#contratti">Contratti</a>
+      <a href="#settimana">Settimana</a><a href="#giorno">Planner giornaliero</a><a href="#conferma">Conferma</a>
+      <a href="#stampa">Stampa</a><a href="#richieste">Ferie e scambi</a><a href="#contatti">Contatti</a>
+    </nav>
+  </div>
+</header>
+
+<div class="container" style="max-width: 1000px;">
+
+<section class="demo-step" id="registrazione"><div class="row g-4 align-items-center">
+  <div class="col-md-6">
+    <span class="demo-num">1</span>
+    <h2 class="h3">Registrati e attiva l'account</h2>
+    <ul>
+      <li>Premi <strong>Inizia gratis</strong> e inserisci email e password.</li>
+      <li>Ti arriva una email con il link di attivazione: aprilo e l'account è pronto.</li>
+      <li>Accedi e indica il nome dell'azienda e la tua sede.</li>
+      <li>Il piano gratuito comprende fino a 10 dipendenti, senza carta di credito.</li>
+    </ul>
+    <a href="{% url 'owner:register' %}" class="btn btn-primary">Crea l'account</a>
+  </div>
+  <div class="col-md-6"><div class="demo-shot" aria-hidden="true">
+    <div class="bar"><i></i><i></i><i></i></div>
+    <div class="demo-field"><b>Email</b>titolare@azienda.it</div>
+    <div class="demo-field"><b>Password</b>••••••••••</div>
+    <div class="demo-field"><b>Conferma password</b>••••••••••</div>
+    <span class="demo-btn">Registrati</span>
+  </div></div>
+</div></section>
+
+<section class="demo-step" id="dipendenti"><div class="row g-4 align-items-center">
+  <div class="col-md-6 order-md-2">
+    <span class="demo-num">2</span>
+    <h2 class="h3">Aggiungi i dipendenti</h2>
+    <ul>
+      <li>Dal menu <strong>Dipendenti</strong> aggiungi nome, cognome e email di ognuno.</li>
+      <li>Puoi invitarli: ricevono una email per creare il loro accesso e vedere i propri turni.</li>
+      <li>Chi lascia l'azienda si segna con una data di fine: da quel giorno non compare più nei turni.</li>
+      <li>Puoi assegnare le <strong>mansioni</strong> (sala, cucina, cassa…) per distinguere i turni con i colori.</li>
+    </ul>
+  </div>
+  <div class="col-md-6 order-md-1"><div class="demo-shot" aria-hidden="true">
+    <div class="d-flex justify-content-between align-items-center mb-2"><strong>Dipendenti</strong><span class="demo-btn">+ Aggiungi</span></div>
+    <div class="demo-row"><span class="av">AR</span><span class="grow">Anna Rossi<br><small class="text-muted">anna@azienda.it</small></span><span class="demo-tag ok">Invitata</span></div>
+    <div class="demo-row"><span class="av">MB</span><span class="grow">Marco Bianchi<br><small class="text-muted">marco@azienda.it</small></span><span class="demo-tag ok">Attivo</span></div>
+    <div class="demo-row"><span class="av">GV</span><span class="grow">Giulia Verdi<br><small class="text-muted">giulia@azienda.it</small></span><span class="demo-tag">Da invitare</span></div>
+  </div></div>
+</div></section>
+
+<section class="demo-step" id="contratti"><div class="row g-4 align-items-center">
+  <div class="col-md-6">
+    <span class="demo-num">3</span>
+    <h2 class="h3">Imposta i contratti</h2>
+    <ul>
+      <li>Per ogni dipendente indichi il tipo di contratto e le <strong>ore settimanali</strong>.</li>
+      <li>Se il contratto cambia, aggiungi una variazione con la data di inizio: lo storico resta corretto.</li>
+      <li>Gli straordinari si calcolano da soli, settimana per settimana, in base alle ore contrattuali.</li>
+      <li>Nel planner compaiono solo le persone con un contratto valido in quel giorno.</li>
+    </ul>
+  </div>
+  <div class="col-md-6"><div class="demo-shot" aria-hidden="true">
+    <div class="bar"><i></i><i></i><i></i></div>
+    <strong>Contratto di Anna Rossi</strong>
+    <div class="row g-2 mt-1">
+      <div class="col-6"><div class="demo-field"><b>Dal</b>01/09/2026</div></div>
+      <div class="col-6"><div class="demo-field"><b>Al</b>—</div></div>
+      <div class="col-6"><div class="demo-field"><b>Ore settimanali</b>40</div></div>
+      <div class="col-6"><div class="demo-field"><b>Tipo</b>Tempo pieno</div></div>
+    </div>
+    <span class="demo-btn light">+ Aggiungi variazione</span>
+  </div></div>
+</div></section>
+
+<section class="demo-step" id="settimana"><div class="row g-4 align-items-center">
+  <div class="col-md-6 order-md-2">
+    <span class="demo-num">4</span>
+    <h2 class="h3">Pianifica la settimana</h2>
+    <ul>
+      <li>La pagina <strong>Settimana</strong> mostra tutti i turni in una griglia, con le ore totali di ognuno.</li>
+      <li>Aggiungi un turno cliccando sul giorno, oppure copia la settimana precedente.</li>
+      <li>Ferie, malattie e giorni di riposo si segnano sul giorno e liberano il turno.</li>
+      <li>I conflitti e gli straordinari si vedono subito, senza fare conti.</li>
+    </ul>
+  </div>
+  <div class="col-md-6 order-md-1"><div class="lp-mock" aria-hidden="true">
+    <div class="lp-mock-head"><i></i><i></i><i></i><span>Settimana</span></div>
+    <div class="lp-mock-grid">
+      <b></b><b>Lun</b><b>Mar</b><b>Mer</b><b>Gio</b><b>Ven</b>
+      <em>Anna</em><u class="a">9–17</u><u class="a">9–17</u><u class="off">Ferie</u><u class="off">Ferie</u><u class="a">9–17</u>
+      <em>Marco</em><u class="b">14–22</u><u class="b">14–22</u><u class="b">14–22</u><u class="r">Riposo</u><u class="b">14–22</u>
+      <em>Giulia</em><u class="r">Riposo</u><u class="c">8–14</u><u class="c">8–14</u><u class="c">8–14</u><u class="c">8–14</u>
+    </div>
+  </div></div>
+</div></section>
+
+<section class="demo-step" id="giorno"><div class="row g-4 align-items-center">
+  <div class="col-md-6">
+    <span class="demo-num">5</span>
+    <h2 class="h3">Rifinisci nel planner giornaliero</h2>
+    <ul>
+      <li>La giornata è una linea del tempo: trascina i blocchi per spostare o allungare i turni.</li>
+      <li>Aggiungi una riga con <strong>+ Aggiungi riga</strong> e scegli la persona; <strong>Riordina per inizio</strong> mette le righe in ordine di entrata.</li>
+      <li>Puoi salvare un <strong>template</strong> di giornata e riapplicarlo ai giorni simili.</li>
+      <li>Imposti l'orario di apertura del giorno e le mansioni dei blocchi.</li>
+    </ul>
+  </div>
+  <div class="col-md-6"><div class="demo-shot" aria-hidden="true">
+    <div class="d-flex justify-content-between mb-2"><strong>Lunedì</strong><span><span class="demo-btn light">Riordina</span> <span class="demo-btn">Salva</span></span></div>
+    <small class="text-muted">Anna</small>
+    <div class="demo-time"><u style="left:12%; width:44%; background:#c7d2fe;"></u></div>
+    <small class="text-muted">Marco</small>
+    <div class="demo-time"><u style="left:40%; width:48%; background:#fed7aa;"></u></div>
+    <small class="text-muted">Giulia</small>
+    <div class="demo-time"><u style="left:4%; width:30%; background:#bbf7d0;"></u><u style="left:62%; width:26%; background:#bbf7d0;"></u></div>
+  </div></div>
+</div></section>
+
+<section class="demo-step" id="conferma"><div class="row g-4 align-items-center">
+  <div class="col-md-6 order-md-2">
+    <span class="demo-num">6</span>
+    <h2 class="h3">Conferma gli orari</h2>
+    <ul>
+      <li>Finché lavori sui turni restano in <strong>bozza</strong>: i dipendenti non li vedono.</li>
+      <li>Con <strong>Conferma</strong> pubblichi il giorno (o l'intera settimana) e i dipendenti vengono avvisati.</li>
+      <li>Un giorno confermato è protetto da modifiche accidentali; per cambiarlo premi <strong>Riapri</strong>.</li>
+      <li>Il <strong>registro della pianificazione</strong> ricorda chi ha confermato o riaperto, e quando.</li>
+    </ul>
+  </div>
+  <div class="col-md-6 order-md-1"><div class="demo-shot" aria-hidden="true">
+    <div class="d-flex justify-content-between align-items-center mb-2"><strong>Settimana</strong><span class="demo-btn">Conferma settimana</span></div>
+    <div class="demo-row"><span class="grow">Lunedì</span><span class="demo-tag ok">Confermato</span></div>
+    <div class="demo-row"><span class="grow">Martedì</span><span class="demo-tag ok">Confermato</span></div>
+    <div class="demo-row"><span class="grow">Mercoledì</span><span class="demo-tag draft">Bozza</span></div>
+    <div class="demo-row"><span class="grow">Giovedì</span><span class="demo-tag draft">Bozza</span></div>
+  </div></div>
+</div></section>
+
+<section class="demo-step" id="stampa"><div class="row g-4 align-items-center">
+  <div class="col-md-6">
+    <span class="demo-num">7</span>
+    <h2 class="h3">Stampa i turni</h2>
+    <ul>
+      <li>Premi <strong>Stampa</strong> nella settimana o nel giorno: menu e pulsanti spariscono e resta solo la tabella.</li>
+      <li>Dal dialogo di stampa del browser puoi anche scegliere "Salva come PDF" per inviare gli orari.</li>
+      <li>Appendi il foglio in bacheca, come si è sempre fatto, ma con gli orari sempre aggiornati.</li>
+    </ul>
+  </div>
+  <div class="col-md-6"><div class="demo-shot" aria-hidden="true">
+    <div class="d-flex gap-2 mb-3"><span class="demo-btn light">Copia settimana</span><span class="demo-btn light">Stampa</span></div>
+    <div style="border:1px dashed #cbd5e1; border-radius:8px; padding:.7rem;">
+      <strong>Turni · settimana</strong>
+      <div class="demo-row"><span class="grow">Anna</span><span>9–17 · 9–17 · Ferie</span></div>
+      <div class="demo-row"><span class="grow">Marco</span><span>14–22 · 14–22 · 14–22</span></div>
+    </div>
+  </div></div>
+</div></section>
+
+<section class="demo-step" id="richieste"><div class="row g-4 align-items-center">
+  <div class="col-md-6 order-md-2">
+    <span class="demo-num">8</span>
+    <h2 class="h3">Ferie, permessi e scambi turno</h2>
+    <ul>
+      <li>I dipendenti vedono i propri turni confermati dal telefono e inviano le richieste di ferie o permesso.</li>
+      <li>Tu le trovi in <strong>Richieste</strong> e approvi o rifiuti: i turni interessati si liberano da soli.</li>
+      <li>Due colleghi possono proporre uno scambio di turni, che diventa valido dopo la tua approvazione.</li>
+      <li>Dalla pagina <strong>Statistiche</strong> vedi straordinari, domeniche lavorate e chi chiede molte assenze.</li>
+    </ul>
+  </div>
+  <div class="col-md-6 order-md-1"><div class="demo-shot" aria-hidden="true">
+    <strong>Richieste da approvare</strong>
+    <div class="demo-row"><span class="av">AR</span><span class="grow">Anna · Ferie<br><small class="text-muted">dal 24 al 26</small></span><span class="demo-btn">Approva</span></div>
+    <div class="demo-row"><span class="av">MB</span><span class="grow">Marco · Scambio turno<br><small class="text-muted">con Giulia, giovedì</small></span><span class="demo-btn">Approva</span></div>
+  </div></div>
+</div></section>
+
+<section class="demo-step" id="contatti">
+  <div class="row g-4">
+    <div class="col-lg-5">
+      <h2 class="h3">Vuoi saperne di più?</h2>
+      <p class="text-muted">Scrivici cosa ti serve: ti rispondiamo via email. Vuoi provarlo subito? Il piano gratuito è sempre disponibile.</p>
+      <p class="mb-1"><strong>Contatti</strong></p>
+      <p>Email: <a href="mailto:{{ contact_email }}">{{ contact_email }}</a></p>
+      <a href="{% url 'owner:register' %}" class="btn btn-outline-primary">Prova gratis</a>
+    </div>
+    <div class="col-lg-7"><div class="demo-contact-card">
+      <form method="post" action="{% url 'home:demo' %}#contatti">
+        {% csrf_token %}
+        <div class="hp-field" aria-hidden="true"><label>Sito web {{ form.website }}</label></div>
+        {% bootstrap_field form.name %}
+        {% bootstrap_field form.email %}
+        {% bootstrap_field form.company %}
+        {% bootstrap_field form.message %}
+        {% bootstrap_field form.captcha %}
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+        <button type="submit" class="btn btn-primary w-100 mt-2">Invia la richiesta</button>
+        <p class="small text-muted mt-2 mb-0">Useremo i tuoi dati solo per risponderti.</p>
+      </form>
+    </div></div>
+  </div>
+</section>
+
+</div>
+{% endblock content %}

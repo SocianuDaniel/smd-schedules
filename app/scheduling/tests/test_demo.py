@@ -1,0 +1,66 @@
+from unittest import mock
+
+from django.core import mail
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+
+def _post(client, **extra):
+    data = {"name": "Mario", "email": "mario@example.com",
+            "company": "Bar Sole", "message": "Vorrei una demo <b>x</b>",
+            "website": "", "g-recaptcha-response": "ok"}
+    data.update(extra)
+    return client.post(reverse("home:demo"), data)
+
+
+@override_settings(CONTACT_EMAIL="info@bacheko.it")
+class DemoPageTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        p = mock.patch(
+            "django_recaptcha.fields.ReCaptchaField.validate",
+            lambda self, value: None,
+        )
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_page_shows_guide_and_contact(self):
+        page = self.client.get(reverse("home:demo"))
+        self.assertContains(page, "info@bacheko.it")
+        self.assertContains(page, 'id="contratti"')
+        self.assertContains(page, 'id="contatti"')
+        self.assertContains(page, 'class="g-recaptcha"')
+
+    def test_footer_links_to_demo(self):
+        page = self.client.get(reverse("home:home"))
+        self.assertContains(page, reverse("home:demo") + "#contatti")
+
+    def test_valid_request_is_emailed(self):
+        resp = _post(self.client)
+        self.assertRedirects(resp, reverse("home:demo"))
+        self.assertEqual(len(mail.outbox), 1)
+        msg = mail.outbox[0]
+        self.assertEqual(msg.to, ["info@bacheko.it"])
+        self.assertEqual(msg.reply_to, ["mario@example.com"])
+        self.assertIn("Mario", msg.subject)
+        # il testo dell'utente e' escapato nell'HTML
+        self.assertNotIn("<b>x</b>", msg.alternatives[0][0])
+        self.assertIn("&lt;b&gt;x&lt;/b&gt;", msg.alternatives[0][0])
+
+    def test_honeypot_blocks_bots(self):
+        _post(self.client, website="http://spam")
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_invalid_email_is_rejected(self):
+        resp = _post(self.client, email="no")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_rate_limit(self):
+        for _ in range(5):
+            _post(self.client)
+        resp = _post(self.client)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "troppe richieste")
+        self.assertEqual(len(mail.outbox), 5)
