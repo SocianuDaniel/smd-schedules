@@ -34,7 +34,7 @@ def owner_register(request):
                 # Send email confirmation
 
                 current_site = get_current_site(request)
-                subject = 'Attiva il tuo account su smdonline.net!'
+                subject = 'Attiva il tuo account su Bacheko!'
                 port = ""
                 if settings.DEBUG:
                     port = ":8000"

@@ -77,7 +77,7 @@ def activate(request, uidb64, token):
     if user is not None and account_activation_token.check_token(user, token):
         user.is_active = True
         user.save()
-        subject = 'Benvenuto su smdonline.net – il tuo account è attivo! !'
+        subject = 'Benvenuto su Bacheko – il tuo account è attivo!'
 
         current_site = get_current_site(request)
         port = ""
@@ -172,7 +172,7 @@ class MyPasswordResetView(PasswordResetView):
 
             current_site = get_current_site(self.request)
 
-            subject = 'Reset della password su smdonline.net'
+            subject = 'Reset della password su Bacheko'
 
             port = ""
             if settings.DEBUG:

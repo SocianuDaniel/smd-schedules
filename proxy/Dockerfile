@@ -1,5 +1,5 @@
 FROM nginx:alpine
-LABEL maintainer="smdonline.net"
+LABEL maintainer="bacheko.it"
 
 RUN apk add --no-cache bash netcat-openbsd
 
