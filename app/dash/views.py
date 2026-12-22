@@ -17,7 +17,12 @@ from django.http import HttpResponseBadRequest, HttpResponseRedirect
 from django.utils.http import   urlsafe_base64_encode
 from core.views import MyUpdateClass, MyDetailView, MyBaseDashboard
 import core
-from . import throttle
+import json
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+
+from . import gdpr, throttle
 from datetime import timedelta
 
 from django.utils import timezone
@@ -251,3 +256,76 @@ class MyProfileDetailView(MyDetailView):
             return super().dispatch(request, *args, **kwargs)
         logout(request)
         return redirect(reverse_lazy('home:home'))
+
+
+# --- dati personali (GDPR) -------------------------------------------------
+
+@login_required
+def privacy_data(request):
+    """Esporta i miei dati / elimina il mio account."""
+    from scheduling.models import StaffMember
+    is_staff_person = StaffMember.objects.filter(
+        user=request.user, is_active=True).exists()
+    return render(request, "dash/profile/privacy.html", {
+        "is_staff_person": is_staff_person,
+        "can_delete": gdpr.can_delete(request.user) and not is_staff_person,
+    })
+
+
+@login_required
+def data_export(request):
+    from django.http import HttpResponse
+    from scheduling import services
+    from scheduling.models import StaffMember
+
+    person = StaffMember.objects.filter(
+        user=request.user).select_related("company").first()
+    if person is not None:
+        data = gdpr.export_staff(request.user, person)
+    else:
+        company = services.get_or_create_company(request.user)
+        if company is None:
+            return redirect("home:home")
+        data = gdpr.export_owner(request.user, company)
+    body = json.dumps(data, ensure_ascii=False, indent=2, default=str)
+    response = HttpResponse(body, content_type="application/json")
+    day = timezone.now().strftime("%Y-%m-%d")
+    response["Content-Disposition"] = (
+        f'attachment; filename="bacheko-dati-{day}.json"')
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@login_required
+def account_delete(request):
+    from django.contrib.auth import logout
+    from scheduling import services
+    from scheduling.models import StaffMember
+
+    if StaffMember.objects.filter(user=request.user).exists():
+        messages.error(request, "L'account di un dipendente lo gestisce "
+                                "l'azienda: scrivi al tuo datore di lavoro.")
+        return redirect("smd-dash:privacy-data")
+    if not gdpr.can_delete(request.user):
+        messages.error(request, "Questo account non si può eliminare da qui.")
+        return redirect("smd-dash:privacy-data")
+    company = services.get_or_create_company(request.user)
+    if request.method != "POST" or company is None:
+        return redirect("smd-dash:privacy-data")
+    if throttle.is_blocked(request):
+        messages.error(request, throttle.MESSAGE)
+        return redirect("smd-dash:privacy-data")
+    password_ok = request.user.check_password(request.POST.get("password", ""))
+    typed_ok = request.POST.get("confirm", "").strip().upper() == "ELIMINA"
+    if not (password_ok and typed_ok):
+        if not password_ok:
+            throttle.record_failure(request)
+        messages.error(request, "Password o conferma non corrette: "
+                                "l'account non è stato eliminato.")
+        return redirect("smd-dash:privacy-data")
+    user = request.user
+    logout(request)
+    gdpr.delete_owner_account(user, company)
+    messages.success(request, "Account eliminato. Ti abbiamo scritto una "
+                              "email di conferma.")
+    return redirect("home:home")
