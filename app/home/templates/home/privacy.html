@@ -1,0 +1,77 @@
+{% extends "home/base.html" %}
+{% block title %}Informativa privacy{% endblock title %}
+{% block content %}
+<div class="container py-4" style="max-width: 860px;">
+<h2 class="page-title">Informativa sulla privacy</h2>
+<p class="text-muted">Ai sensi degli artt. 13 e 14 del Regolamento (UE) 2016/679 (GDPR). Ultimo aggiornamento: dicembre 2026.</p>
+
+<h5 class="mt-4">1. Chi tratta i tuoi dati</h5>
+<p>Bacheko è un servizio online per pianificare turni, ferie e permessi. Il gestore del servizio è:</p>
+<ul>
+    {% if legal_name %}<li><strong>{{ legal_name }}</strong></li>{% endif %}
+    {% if legal_address %}<li>{{ legal_address }}</li>{% endif %}
+    {% if legal_vat %}<li>P. IVA / C.F.: {{ legal_vat }}</li>{% endif %}
+    <li>Email per le questioni sulla privacy: <a href="mailto:{{ contact_email }}">{{ contact_email }}</a></li>
+</ul>
+<p>I ruoli cambiano secondo il tipo di dato:</p>
+<ul>
+    <li><strong>Dati del titolare dell'account</strong> (la persona che registra l'azienda): il gestore di Bacheko è <em>titolare del trattamento</em>.</li>
+    <li><strong>Dati dei dipendenti</strong> inseriti dall'azienda (nomi, turni, richieste): <em>titolare</em> è l'azienda che usa Bacheko, che decide quali dati inserire e perché. Bacheko li tratta per suo conto come <em>responsabile del trattamento</em> (art. 28 GDPR), solo per far funzionare il servizio e secondo le sue istruzioni. Un dipendente che vuole esercitare i propri diritti si rivolge in primo luogo al proprio datore di lavoro.</li>
+</ul>
+
+<h5 class="mt-4">2. Quali dati trattiamo, perché e su quale base</h5>
+<div class="table-responsive"><table class="table table-sm align-top">
+<thead><tr><th>Dati</th><th>Finalità</th><th>Base giuridica</th></tr></thead>
+<tbody>
+<tr><td>Titolare dell'account: email, password (conservata solo in forma cifrata), nome, nome azienda e, se li inserisci, indirizzo, telefono, partita IVA o codice fiscale</td><td>Creare e gestire l'account, erogare il servizio, comunicare con te (attivazione, reset password, avvisi)</td><td>Esecuzione del contratto (art. 6.1.b)</td></tr>
+<tr><td>Dipendenti: nome, cognome, email, mansione, ore e tipo di contratto, date di inizio e fine rapporto, accesso al proprio profilo</td><td>Pianificare i turni e calcolare ore e straordinari</td><td>Scelta dell'azienda titolare: di norma esecuzione del contratto di lavoro e obblighi del datore di lavoro (art. 6.1.b e 6.1.c)</td></tr>
+<tr><td>Turni, giorni di riposo, richieste di ferie, permessi, malattia e scambi turno, note associate, registro di conferma e riapertura degli orari</td><td>Gestire la pianificazione, le assenze e le approvazioni</td><td>Come sopra</td></tr>
+<tr><td>Notifiche e email di servizio (cambi di orario, decisioni sulle richieste)</td><td>Tenere informati i dipendenti e il titolare</td><td>Esecuzione del contratto; interesse legittimo a un servizio efficace (art. 6.1.f)</td></tr>
+<tr><td>Dati tecnici: indirizzo IP, data e ora, browser, tentativi di accesso, cookie di sessione</td><td>Sicurezza, prevenzione di abusi e accessi automatici, funzionamento del sito</td><td>Interesse legittimo alla sicurezza (art. 6.1.f); cookie tecnici senza consenso</td></tr>
+<tr><td>Richieste di informazioni dalla pagina «Come funziona»: nome, email, azienda, messaggio</td><td>Rispondere alla tua richiesta</td><td>Misure precontrattuali su tua richiesta (art. 6.1.b)</td></tr>
+<tr><td>Caratteri (Google Fonts) e icone (Font Awesome) caricati da servizi esterni</td><td>Aspetto grafico del sito</td><td>Il tuo consenso (art. 6.1.a), revocabile dalla pagina <a href="{% url 'home:cookies' %}">Cookie</a></td></tr>
+</tbody></table></div>
+<p>Non usiamo cookie pubblicitari né di profilazione, non vendiamo i dati e non prendiamo decisioni basate solo su trattamenti automatizzati.</p>
+
+<h5 class="mt-4">3. Assenze per malattia</h5>
+<p>L'indicazione che un dipendente è in malattia è un dato relativo alla salute (art. 9 GDPR). Bacheko serve a registrare <strong>solo il fatto dell'assenza</strong>: non inserire diagnosi, certificati o altri dettagli sanitari, né nelle note né altrove. L'azienda titolare deve limitare la visibilità di questi dati alle sole persone che ne hanno bisogno; in Bacheko un dipendente vede solo le proprie richieste.</p>
+
+<h5 class="mt-4">4. Chi può vedere i dati</h5>
+<ul>
+    <li>Ogni azienda vede solo i propri dati; i dati di aziende diverse sono separati.</li>
+    <li>Il titolare dell'azienda vede tutto ciò che riguarda la propria azienda. I dipendenti vedono i propri turni confermati, le proprie richieste e, se il titolare lo consente, i turni dei colleghi.</li>
+    <li>Il gestore del servizio accede ai dati solo se necessario per assistenza o sicurezza.</li>
+</ul>
+
+<h5 class="mt-4">5. Fornitori e trasferimenti</h5>
+<p>Per far funzionare il servizio ci avvaliamo di fornitori che trattano dati per nostro conto o li ricevono per le finalità sopra indicate:</p>
+<ul>
+    <li><strong>Server</strong> su cui è installato il servizio, gestito dal gestore di Bacheko.</li>
+    <li><strong>Servizio di posta elettronica</strong> (server SMTP) per inviare le email di attivazione, le notifiche e le risposte alle richieste.</li>
+    <li><strong>Google reCAPTCHA</strong>, solo sulle pagine di accesso, registrazione, recupero password e richiesta informazioni, per bloccare i programmi automatici. Google riceve l'indirizzo IP e dati sull'uso della pagina.</li>
+    <li><strong>Google Fonts e Font Awesome</strong>, solo con il tuo consenso.</li>
+</ul>
+<p>Google può trattare dati anche fuori dallo Spazio economico europeo: il trasferimento avviene sulla base delle garanzie previste dal GDPR (decisione di adeguatezza, clausole contrattuali standard).</p>
+
+<h5 class="mt-4">6. Per quanto tempo conserviamo i dati</h5>
+<ul>
+    <li>I dati dell'account e dell'azienda restano finché l'account è attivo. Alla richiesta di chiusura vengono cancellati, salvo ciò che la legge impone di conservare.</li>
+    <li>I dati dei dipendenti non più in servizio restano a disposizione dell'azienda per il periodo che essa ritiene necessario, nel rispetto degli obblighi di legge; può chiederne la cancellazione.</li>
+    <li>Le richieste inviate dal modulo contatti sono conservate per il tempo necessario a rispondere e a gestire l'eventuale rapporto che ne nasce.</li>
+    <li>I dati tecnici di sicurezza sono conservati per il tempo strettamente necessario a prevenire e accertare abusi.</li>
+</ul>
+
+<h5 class="mt-4">7. Come proteggiamo i dati</h5>
+<p>Connessione cifrata (HTTPS), password conservate con algoritmi di hash, protezione dai tentativi ripetuti di accesso, controllo degli accessi per azienda, intestazioni di sicurezza del sito e aggiornamenti periodici. Nessuna misura elimina ogni rischio: in caso di violazione dei dati avviseremo gli interessati e il Garante nei casi e nei tempi previsti dalla legge.</p>
+
+<h5 class="mt-4">8. I tuoi diritti</h5>
+<p>Puoi chiedere l'accesso ai tuoi dati, la rettifica, la cancellazione, la limitazione del trattamento, la portabilità e opporti al trattamento basato su interesse legittimo (artt. 15–22 GDPR). Dove il trattamento si basa sul consenso, puoi revocarlo in ogni momento senza effetti sul passato. Scrivi a <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>: rispondiamo entro un mese. Se i dati sono quelli di un dipendente, inoltreremo la richiesta all'azienda titolare.</p>
+<p>Hai inoltre il diritto di proporre reclamo al Garante per la protezione dei dati personali (<a href="https://www.garanteprivacy.it" rel="noopener">garanteprivacy.it</a>).</p>
+
+<h5 class="mt-4">9. Se sei un'azienda che usa Bacheko</h5>
+<p>Sei titolare dei dati dei tuoi dipendenti. Ti ricordiamo di informarli sul trattamento (art. 13 GDPR), di inserire solo i dati necessari, di tenere aggiornato il tuo registro dei trattamenti e di limitare i dati sulle assenze al solo fatto dell'assenza. Se ti serve un accordo scritto sul ruolo di responsabile (art. 28), scrivici a <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</p>
+
+<h5 class="mt-4">10. Modifiche</h5>
+<p>Se questa informativa cambia in modo rilevante, lo segnaliamo sul sito e, dove serve, via email. La data in alto indica l'ultima versione.</p>
+</div>
+{% endblock content %}

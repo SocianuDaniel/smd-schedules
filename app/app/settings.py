@@ -192,6 +192,12 @@ MESSAGE_TAGS = {message_constants.ERROR: 'danger'}
 # Indirizzo che riceve le richieste di informazioni dalla pagina demo.
 CONTACT_EMAIL = os.environ.get('CONTACT_EMAIL', 'info@bacheko.it')
 
+# Dati del titolare del trattamento mostrati nell'informativa privacy
+# (nome o ragione sociale, indirizzo, partita IVA / codice fiscale).
+LEGAL_NAME = os.environ.get('LEGAL_NAME', '')
+LEGAL_ADDRESS = os.environ.get('LEGAL_ADDRESS', '')
+LEGAL_VAT = os.environ.get('LEGAL_VAT', '')
+
 SITE_URL = os.environ.get('SITE_URL') or (
     '{}://{}'.format(
         'https' if bool(int(os.environ.get('HTTPS', 0))) else 'http',

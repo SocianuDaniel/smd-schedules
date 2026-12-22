@@ -12,7 +12,8 @@
             {% bootstrap_form form %}
             <button type="submit" class="btn btn-primary w-100 mt-2">Registrati</button>
         </form>
-        <p class="small text-center mt-3 mb-0">Hai già un account? <a href="{% url 'smd-dash:user-login' %}">Accedi</a></p>
+        <p class="small text-muted text-center mt-3">Registrandoti dichiari di aver letto l'<a href="{% url 'home:privacy' %}">informativa privacy</a>.</p>
+        <p class="small text-center mb-0">Hai già un account? <a href="{% url 'smd-dash:user-login' %}">Accedi</a></p>
     </div></div>
 </div>
 {% endblock content %}

@@ -64,3 +64,25 @@ class DemoPageTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "troppe richieste")
         self.assertEqual(len(mail.outbox), 5)
+
+
+@override_settings(LEGAL_NAME="Mario Rossi", LEGAL_ADDRESS="Via Roma 1, Milano",
+                   CONTACT_EMAIL="info@bacheko.it")
+class PrivacyPageTests(TestCase):
+    def test_privacy_page(self):
+        page = self.client.get(reverse("home:privacy"))
+        self.assertContains(page, "Mario Rossi")
+        self.assertContains(page, "Via Roma 1, Milano")
+        self.assertContains(page, "info@bacheko.it")
+        self.assertContains(page, "art. 28")
+
+    def test_links_to_privacy(self):
+        priv = reverse("home:privacy")
+        self.assertContains(self.client.get(reverse("home:home")), priv)
+        self.assertContains(self.client.get(reverse("owner:register")), priv)
+        self.assertContains(self.client.get(reverse("home:demo")), priv)
+
+    @override_settings(LEGAL_NAME="", LEGAL_ADDRESS="", LEGAL_VAT="")
+    def test_works_without_legal_details(self):
+        self.assertEqual(
+            self.client.get(reverse("home:privacy")).status_code, 200)

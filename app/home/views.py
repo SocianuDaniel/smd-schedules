@@ -82,3 +82,13 @@ def demo(request):
     return render(request, "home/demo.html", {
         "form": form, "contact_email": settings.CONTACT_EMAIL,
     })
+
+
+def privacy(request):
+    """Informativa sulla privacy (art. 13 GDPR)."""
+    return render(request, "home/privacy.html", {
+        "legal_name": settings.LEGAL_NAME,
+        "legal_address": settings.LEGAL_ADDRESS,
+        "legal_vat": settings.LEGAL_VAT,
+        "contact_email": settings.CONTACT_EMAIL,
+    })

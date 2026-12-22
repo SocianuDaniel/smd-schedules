@@ -204,7 +204,7 @@
         {% bootstrap_field form.captcha %}
         {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
         <button type="submit" class="btn btn-primary w-100 mt-2">Invia la richiesta</button>
-        <p class="small text-muted mt-2 mb-0">Useremo i tuoi dati solo per risponderti.</p>
+        <p class="small text-muted mt-2 mb-0">Useremo i tuoi dati solo per risponderti. <a href="{% url 'home:privacy' %}">Informativa privacy</a>.</p>
       </form>
     </div></div>
   </div>

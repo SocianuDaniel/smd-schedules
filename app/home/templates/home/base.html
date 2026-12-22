@@ -61,7 +61,8 @@
 <footer class="site-footer">
     <a href="{% url 'home:demo' %}" class="text-muted">Come funziona</a> &middot;
     <a href="{% url 'home:demo' %}#contatti" class="text-muted">Contatti</a> &middot;
-    <a href="{% url 'home:cookies' %}" class="text-muted">Informativa sui cookie</a>
+    <a href="{% url 'home:privacy' %}" class="text-muted">Privacy</a> &middot;
+    <a href="{% url 'home:cookies' %}" class="text-muted">Cookie</a>
 </footer>
 {% include 'home/cookie_banner.html' %}
 {% block extra_js %}{% endblock extra_js %}
