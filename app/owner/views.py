@@ -52,7 +52,7 @@ def owner_register(request):
                 owner.save()
                 tasks.send_html_email.delay(subject,
                                             message,
-                                            "admin@smdonline.net",
+                                            settings.DEFAULT_FROM_EMAIL,
                                             [user.email]
                                             )
 

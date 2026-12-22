@@ -92,7 +92,7 @@ def activate(request, uidb64, token):
 
         tasks.send_html_email.delay(subject,
                                     message,
-                                    "admin@smdonline.net",
+                                    settings.DEFAULT_FROM_EMAIL,
                                     [user.email]
                                     )
         return redirect('smd-dash:activation-complete')
@@ -195,7 +195,7 @@ class MyPasswordResetView(PasswordResetView):
             })
             tasks.send_html_email.delay(subject,
                                     message,
-                                    "admin@smdonline.net",
+                                    settings.DEFAULT_FROM_EMAIL,
                                     [user.email])
 
         return HttpResponseRedirect(self.get_success_url())

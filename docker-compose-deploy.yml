@@ -141,6 +141,7 @@ services:
     logging: *logging
     environment:
       DOMAIN: ${DOMAIN}
+      EXTRA_DOMAINS: ${EXTRA_DOMAINS:-}
     ports:
       - "80:80"
       - "443:443"

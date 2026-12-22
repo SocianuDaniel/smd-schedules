@@ -1,3 +1,12 @@
-{$DOMAIN} {
+# DOMAIN e' il dominio principale; EXTRA_DOMAINS (facoltativo, separati da
+# spazio) sono altri nomi che puntano a questo server: vengono reindirizzati
+# al principale con un redirect permanente. Tutti i nomi elencati devono
+# avere il record DNS verso questa macchina, per il certificato Let's Encrypt.
+{$DOMAIN} {$EXTRA_DOMAINS:} {
+	@altro not host {$DOMAIN}
+	redir @altro https://{$DOMAIN}{uri} permanent
+
+	# Il server non si presenta e non dichiara il programma usato.
+	header -Server
 	reverse_proxy proxy:80
 }

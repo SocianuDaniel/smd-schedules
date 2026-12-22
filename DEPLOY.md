@@ -158,3 +158,31 @@ I link nelle email di notifica usano `https://DOMAIN` (o `http://` se `HTTPS=0`)
 Il pannello Django non sta piu' per forza su `/admin/`: l'indirizzo e' la variabile
 `ADMIN_URL` del `.env` (es. `ADMIN_URL=gestione-x7k2q/` → `https://dominio/gestione-x7k2q/`).
 Scegli una stringa lunga e casuale; se la variabile manca resta `admin/`.
+
+## Dominio proprio (es. bacheko.it)
+
+1. **DNS** (dal pannello dove hai comprato il dominio), per ogni nome che vuoi usare:
+   un record `A` verso l'IP pubblico del server (`bacheko.it`, `www.bacheko.it`,
+   `bacheko.com`, `www.bacheko.com`). Se l'IP di casa cambia, resta il DDNS:
+   puoi mettere un `CNAME` dal nome verso `socianudaniel.ddns.net` (non per il
+   dominio "nudo", dove serve il record `A`).
+2. **Router:** porte 80 e 443 verso il server (servono a Let's Encrypt).
+3. **`.env`**, con il dominio principale `.it` e gli altri che reindirizzano:
+   ```
+   DOMAIN=bacheko.it
+   EXTRA_DOMAINS=www.bacheko.it bacheko.com www.bacheko.com socianudaniel.ddns.net
+   DJANGO_ALLOWED_HOSTS=bacheko.it
+   CSRF_TRUSTED_ORIGINS=https://bacheko.it
+   HTTPS=1
+   DEFAULT_FROM_EMAIL=indirizzo-di-cui-hai-la-casella@...
+   ```
+   `ALLOWED_HOSTS` e `CSRF_TRUSTED_ORIGINS` contengono solo il principale: gli altri
+   nomi vengono reindirizzati da Caddy prima di arrivare a Django.
+4. **reCAPTCHA:** nella console Google, nella chiave del sito aggiungi i domini
+   `bacheko.it` (e gli altri se vuoi il captcha anche li').
+5. Applica: `docker compose -f docker-compose-deploy.yml --profile https up -d --build`.
+   Caddy ottiene da solo i certificati; controlla con
+   `docker compose -f docker-compose-deploy.yml logs caddy`.
+
+Gli inviti e i link gia' mandati con il vecchio dominio funzionano finche' il vecchio
+nome resta in `EXTRA_DOMAINS` (vengono reindirizzati).
