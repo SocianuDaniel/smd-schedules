@@ -9,7 +9,7 @@ from django.urls import reverse
 def _post(client, **extra):
     data = {"name": "Mario", "email": "mario@example.com",
             "company": "Bar Sole", "message": "Vorrei una demo <b>x</b>",
-            "website": "", "g-recaptcha-response": "ok"}
+            "contact_ref": "", "g-recaptcha-response": "ok"}
     data.update(extra)
     return client.post(reverse("home:demo"), data)
 
@@ -49,7 +49,7 @@ class DemoPageTests(TestCase):
         self.assertIn("&lt;b&gt;x&lt;/b&gt;", msg.alternatives[0][0])
 
     def test_honeypot_blocks_bots(self):
-        _post(self.client, website="http://spam")
+        _post(self.client, contact_ref="http://spam")
         self.assertEqual(len(mail.outbox), 0)
 
     def test_invalid_email_is_rejected(self):
@@ -86,3 +86,20 @@ class PrivacyPageTests(TestCase):
     def test_works_without_legal_details(self):
         self.assertEqual(
             self.client.get(reverse("home:privacy")).status_code, 200)
+
+
+class ErrorVisibilityTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_errors_are_shown_in_a_summary(self):
+        resp = _post(self.client, email="no", **{"g-recaptcha-response": ""})
+        self.assertContains(resp, "Non è stato possibile inviare")
+        self.assertContains(resp, "Captcha")
+        self.assertContains(resp, "Email")
+
+    def test_honeypot_error_is_visible_not_silent(self):
+        with mock.patch("django_recaptcha.fields.ReCaptchaField.validate",
+                        lambda self, value: None):
+            resp = _post(self.client, contact_ref="x")
+        self.assertContains(resp, "Controllo anti-spam")

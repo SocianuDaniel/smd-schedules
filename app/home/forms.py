@@ -16,11 +16,11 @@ class ContactForm(AddCSSClassToFormFields, forms.Form):
         widget=forms.Textarea(attrs={"rows": 5}),
     )
     # Campo trappola: i visitatori non lo vedono, i bot lo compilano.
-    website = forms.CharField(required=False, widget=forms.TextInput(
+    contact_ref = forms.CharField(required=False, widget=forms.TextInput(
         attrs={"tabindex": "-1", "autocomplete": "off"}))
     captcha = ReCaptchaField()
 
-    def clean_website(self):
-        if self.cleaned_data.get("website"):
+    def clean_contact_ref(self):
+        if self.cleaned_data.get("contact_ref"):
             raise forms.ValidationError("Richiesta non valida.")
         return ""
