@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     'dash',
     'location',
     'scheduling',
+    'support',
 ]
 
 MIDDLEWARE = [

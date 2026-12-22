@@ -1,0 +1,17 @@
+{% extends "home/base.html" %}
+{% load django_bootstrap5 %}
+{% block title %}Nuovo ticket{% endblock title %}
+{% block content %}
+<div class="container py-4" style="max-width: 720px;">
+    <a href="{% url 'support:list' %}" class="text-decoration-none">&larr; Assistenza</a>
+    <h2 class="page-title mb-3">Apri un ticket</h2>
+    <div class="card"><div class="card-body p-4">
+        <form method="post">
+            {% csrf_token %}
+            {% bootstrap_form form %}
+            <button type="submit" class="btn btn-primary">Invia</button>
+            <a href="{% url 'support:list' %}" class="btn btn-link">Annulla</a>
+        </form>
+    </div></div>
+</div>
+{% endblock content %}

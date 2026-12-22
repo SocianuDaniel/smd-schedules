@@ -30,6 +30,7 @@ urlpatterns = [
     path('dash/', include(dash_urls)),
     path('location/', include(location_urls)),
     path('schedule/', include('scheduling.urls')),
+    path('assistenza/', include('support.urls')),
     path('', include(home_urls)),
 ]
 if settings.DEBUG:

@@ -1,0 +1,9 @@
+{% extends "home/email/base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block heading %}{{ heading }}: {{ ticket.subject }}{% endblock %}
+{% block body %}
+<p style="margin:0 0 6px; font-size:14px; line-height:1.6; color:#475569;"><strong>{{ ticket.company.name }}</strong> · {{ ticket.opened_by.email }} · {{ ticket.get_category_display }}</p>
+<p style="margin:14px 0 0; font-size:15px; line-height:1.65; color:#1e293b; white-space:pre-wrap;">{{ message.body }}</p>
+{% if link %}{% with url=link label='Apri nel pannello' %}{% include "home/email/button.html" %}{% endwith %}{% endif %}
+<p style="margin:18px 0 0; font-size:12px; color:#94a3b8;">Rispondere a questa email scrive al titolare, ma la risposta ufficiale va data dal pannello: così resta nel ticket.</p>
+{% endblock %}
