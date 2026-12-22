@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from app import tasks
 
-from .models import Notification, ShiftSwap, TimeOffRequest
+from .models import Notification, ShiftSwap, StaffMember, TimeOffRequest
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +34,22 @@ def _send_email(user, company, title, body, url):
         log.exception("Email di notifica non accodata per %s", user.pk)
 
 
+def wants_email(user, company, kind):
+    """Il titolare puo' spegnere per tipo le email ai dipendenti e ogni
+    dipendente puo' spegnerle del tutto dal suo profilo. Gli avvisi in app
+    ci sono comunque."""
+    person = StaffMember.objects.filter(company=company, user=user).first()
+    if person is None:  # titolare
+        return True
+    if not person.email_notifications:
+        return False
+    if kind == Notification.SCHEDULE:
+        return company.email_staff_schedule
+    if kind == Notification.DECISION:
+        return company.email_staff_decisions
+    return True
+
+
 def notify(user, company, kind, title, body="", url="", email=True):
     """Crea l'avviso e, se la persona ha un'email, la manda dopo il commit."""
     if user is None or not user.is_active:
@@ -42,7 +58,7 @@ def notify(user, company, kind, title, body="", url="", email=True):
         company=company, user=user, kind=kind, title=title[:200],
         body=body[:500], url=url[:300],
     )
-    if email and user.email:
+    if email and user.email and wants_email(user, company, kind):
         transaction.on_commit(
             lambda: _send_email(user, company, title, body, url)
         )

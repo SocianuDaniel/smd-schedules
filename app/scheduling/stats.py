@@ -12,11 +12,7 @@ from .models import TimeOffRequest
 PERIODS = (4, 8, 12, 26)
 DEFAULT_WEEKS = 12
 
-SUNDAY_STREAK_ALERT = 3        # avviso se le domeniche di fila sono > 3
-DAYS_IN_A_ROW_ALERT = 7        # avviso se lavora 7 giorni o piu' di fila
-OVERTIME_WEEKLY_ALERT = 4.0    # ore di straordinario a settimana (media)
-ABSENCE_MIN_REQUESTS = 3       # "troppe" richieste: almeno 3 ...
-ABSENCE_TIMES_AVERAGE = 2.0    # ... e il doppio della media del gruppo
+# Le soglie degli avvisi sono impostazioni dell'azienda (campi `stats_*`).
 
 
 def parse_weeks(value):
@@ -27,19 +23,19 @@ def parse_weeks(value):
     return weeks if weeks in PERIODS else DEFAULT_WEEKS
 
 
-def _is_outlier(value, values):
+def _is_outlier(value, values, minimum, times):
     """Valore alto rispetto ai colleghi (e non solo in assoluto).
 
     `values` sono i valori di tutto il gruppo, compreso `value`: il
     confronto e' con la media degli altri. Se si e' da soli non si confronta.
     """
-    if value < ABSENCE_MIN_REQUESTS:
+    if value < minimum:
         return False
     others = list(values)
     others.remove(value)
     if not others:
         return False
-    return value >= ABSENCE_TIMES_AVERAGE * (sum(others) / len(others))
+    return value >= times * (sum(others) / len(others))
 
 
 def _requests(company, first, last):
@@ -146,6 +142,11 @@ def staff_stats(company, today, weeks=DEFAULT_WEEKS):
         r["off"]["requests"] + r["permission"]["requests"] for r in rows
     ]
     alerts = []
+    sunday_limit = company.stats_sunday_streak
+    days_limit = company.stats_days_in_row
+    overtime_limit = float(company.stats_overtime_week)
+    absence_min = company.stats_absence_min
+    absence_times = float(company.stats_absence_times)
 
     def alert(row, level, text):
         row["alerts"].append(text)
@@ -153,22 +154,24 @@ def staff_stats(company, today, weeks=DEFAULT_WEEKS):
                        "level": level, "text": text})
 
     for row in rows:
-        if row["sunday_streak"] > SUNDAY_STREAK_ALERT:
+        if row["sunday_streak"] > sunday_limit:
             alert(row, "danger",
                   f"{row['sunday_streak']} domeniche di fila lavorate")
-        if row["days_in_a_row"] >= DAYS_IN_A_ROW_ALERT:
+        if row["days_in_a_row"] >= days_limit:
             alert(row, "danger",
                   f"{row['days_in_a_row']} giorni di fila senza riposo")
-        if row["overtime_week"] >= OVERTIME_WEEKLY_ALERT:
+        if row["overtime_week"] >= overtime_limit:
             alert(row, "warning",
                   f"{row['overtime']:g} h di straordinario "
                   f"(circa {row['overtime_week']:g} h a settimana)")
-        if _is_outlier(row["sick"]["requests"], sick_values):
+        if _is_outlier(
+                row["sick"]["requests"], sick_values, absence_min,
+                absence_times):
             alert(row, "warning",
                   f"{row['sick']['requests']} richieste di malattia, "
                   "molte rispetto al gruppo")
         count = row["off"]["requests"] + row["permission"]["requests"]
-        if _is_outlier(count, off_values):
+        if _is_outlier(count, off_values, absence_min, absence_times):
             alert(row, "warning",
                   f"{count} richieste di off o permessi, "
                   "molte rispetto al gruppo")
@@ -198,5 +201,10 @@ def staff_stats(company, today, weeks=DEFAULT_WEEKS):
         ),
         "rank_days": ranking(lambda r: r["days_in_a_row"], minimum=1),
         "periods": PERIODS,
-        "sunday_alert": SUNDAY_STREAK_ALERT,
+        "sunday_alert": sunday_limit,
+        "limits": {
+            "sunday": sunday_limit, "days": days_limit,
+            "overtime": overtime_limit, "absence_min": absence_min,
+            "absence_times": absence_times,
+        },
     }

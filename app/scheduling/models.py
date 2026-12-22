@@ -44,6 +44,38 @@ class Company(models.Model):
     staff_see_team = models.BooleanField(
         "i dipendenti vedono i turni dei colleghi", default=False
     )
+    # Email ai dipendenti (gli avvisi in app ci sono sempre).
+    email_staff_schedule = models.BooleanField(
+        "email quando confermo gli orari", default=True
+    )
+    email_staff_decisions = models.BooleanField(
+        "email per le risposte a richieste e scambi", default=True
+    )
+    # Soglie degli avvisi nelle statistiche.
+    stats_sunday_streak = models.PositiveSmallIntegerField(
+        "domeniche di fila: avviso oltre", default=3,
+        validators=[MinValueValidator(1), MaxValueValidator(12)],
+    )
+    stats_days_in_row = models.PositiveSmallIntegerField(
+        "giorni di fila senza riposo: avviso da", default=7,
+        validators=[MinValueValidator(3), MaxValueValidator(14)],
+    )
+    stats_overtime_week = models.DecimalField(
+        "straordinario medio a settimana: avviso da (ore)",
+        max_digits=4, decimal_places=1, default=Decimal("4.0"),
+        validators=[MinValueValidator(Decimal("0.5")),
+                    MaxValueValidator(Decimal("40"))],
+    )
+    stats_absence_min = models.PositiveSmallIntegerField(
+        "malattia e off: almeno questo numero di richieste", default=3,
+        validators=[MinValueValidator(1), MaxValueValidator(30)],
+    )
+    stats_absence_times = models.DecimalField(
+        "malattia e off: volte la media dei colleghi",
+        max_digits=3, decimal_places=1, default=Decimal("2.0"),
+        validators=[MinValueValidator(Decimal("1.0")),
+                    MaxValueValidator(Decimal("10"))],
+    )
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -69,6 +101,9 @@ class StaffMember(models.Model):
     email = models.EmailField("email", blank=True)
     job_title = models.CharField("mansione", max_length=100, blank=True)
     is_active = models.BooleanField("attivo", default=True)
+    email_notifications = models.BooleanField(
+        "ricevi gli avvisi anche per email", default=True
+    )
     # Ultimo giorno di lavoro (fine rapporto): fino a quel giorno gli orari
     # restano visibili e modificabili, dopo la persona non e' piu'
     # disponibile e lo storico resta consultabile.

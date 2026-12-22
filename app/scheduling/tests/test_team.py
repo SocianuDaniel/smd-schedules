@@ -1,7 +1,5 @@
-from django.test import TestCase
 from django.urls import reverse
 
-from .helpers import make_company, make_shift, make_staff
 from .test_swaps import Base, at
 
 
@@ -42,25 +40,3 @@ class TeamViewTests(Base):
         self.enable()
         self.client.force_login(self.owner)
         self.assertNotEqual(self.client.get(self.url).status_code, 200)
-
-
-class VisibilityToggleTests(TestCase):
-    def setUp(self):
-        self.owner, self.company = make_company()
-        self.client.force_login(self.owner)
-        self.url = reverse("scheduling:team-visibility")
-
-    def test_toggle_on_and_off(self):
-        self.client.post(self.url, {"staff_see_team": "1"})
-        self.company.refresh_from_db()
-        self.assertTrue(self.company.staff_see_team)
-        self.client.post(self.url, {"staff_see_team": "0"})
-        self.company.refresh_from_db()
-        self.assertFalse(self.company.staff_see_team)
-
-    def test_get_not_allowed(self):
-        self.assertEqual(self.client.get(self.url).status_code, 405)
-
-    def test_button_on_staff_list(self):
-        page = self.client.get(reverse("scheduling:staff-list"))
-        self.assertContains(page, "Mostra i turni dei colleghi")

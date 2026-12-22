@@ -686,6 +686,10 @@ def my_profile(request):
             person.first_name = user.first_name
             person.last_name = user.last_name
             person.save(update_fields=["first_name", "last_name"])
+        wants = request.POST.get("email_notifications") == "1"
+        if person.email_notifications != wants:
+            person.email_notifications = wants
+            person.save(update_fields=["email_notifications"])
         messages.success(request, "Profilo aggiornato.")
         return redirect("scheduling:my-profile")
     today = timezone.localdate(timezone=request.company.tz)
@@ -1186,16 +1190,15 @@ def my_team(request):
 
 
 @company_required
-@require_POST
-def team_visibility(request):
-    """Il titolare decide se i dipendenti vedono i turni dei colleghi."""
-    company = request.company
-    company.staff_see_team = request.POST.get("staff_see_team") == "1"
-    company.save(update_fields=["staff_see_team"])
-    messages.success(
-        request,
-        "I dipendenti ora vedono i turni dei colleghi."
-        if company.staff_see_team
-        else "I dipendenti vedono solo i propri turni.",
-    )
-    return redirect("scheduling:staff-list")
+def company_settings(request):
+    """Impostazioni del titolare: visibilita', email, soglie statistiche."""
+    from .forms import CompanySettingsForm
+
+    form = CompanySettingsForm(request.POST or None, instance=request.company)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Impostazioni salvate.")
+        return redirect("scheduling:settings")
+    return render(request, "scheduling/settings.html", {
+        "form": form, "company": request.company,
+    })

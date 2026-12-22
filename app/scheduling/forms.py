@@ -9,8 +9,8 @@ from core.forms import AddCSSClassToFormFields
 
 from . import services
 from .models import (
-    Contract, LeaveBalance, ShiftSwap, StaffMember, Task, TimeOffRequest,
-    WEEKDAYS, WorkShift,
+    Company, Contract, LeaveBalance, ShiftSwap, StaffMember, Task,
+    TimeOffRequest, WEEKDAYS, WorkShift,
 )
 
 
@@ -407,3 +407,49 @@ class SwapForm(forms.Form):
                 "colleague_shift", "Scegli il turno del collega da scambiare."
             )
         return cleaned
+
+
+class CompanySettingsForm(AddCSSClassToFormFields, forms.ModelForm):
+    """Impostazioni del titolare."""
+
+    class Meta:
+        model = Company
+        fields = [
+            "name", "staff_see_team",
+            "email_staff_schedule", "email_staff_decisions",
+            "stats_sunday_streak", "stats_days_in_row",
+            "stats_overtime_week", "stats_absence_min",
+            "stats_absence_times",
+        ]
+        labels = {
+            "name": "Nome dell'azienda",
+            "staff_see_team": "I dipendenti vedono i turni dei colleghi",
+            "email_staff_schedule":
+                "Email ai dipendenti quando confermo gli orari",
+            "email_staff_decisions":
+                "Email ai dipendenti per le risposte a richieste e scambi",
+            "stats_sunday_streak": "Domeniche di fila: avviso se oltre",
+            "stats_days_in_row": "Giorni di fila senza riposo: avviso da",
+            "stats_overtime_week":
+                "Straordinario medio a settimana: avviso da (ore)",
+            "stats_absence_min":
+                "Malattia e off: avviso da almeno (richieste)",
+            "stats_absence_times":
+                "Malattia e off: e almeno (volte la media dei colleghi)",
+        }
+        help_texts = {
+            "staff_see_team":
+                "Orari, mansioni e sede dei colleghi in sola lettura. Non "
+                "si vedono ore di contratto, straordinari o motivi delle "
+                "assenze.",
+            "email_staff_schedule":
+                "Gli avvisi in app ci sono sempre; qui si spegne solo "
+                "l'email. Ogni dipendente puo' comunque disattivare le "
+                "email dal proprio profilo.",
+        }
+
+    def clean_name(self):
+        name = self.cleaned_data["name"].strip()
+        if len(name) < 2:
+            raise forms.ValidationError("Scrivi il nome dell'azienda.")
+        return name

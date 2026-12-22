@@ -1,0 +1,54 @@
+{% extends "home/base.html" %}
+{% block title %}Impostazioni{% endblock title %}
+{% block content %}
+<div class="container py-4" style="max-width: 760px;">
+    <h2 class="page-title mb-1">Impostazioni</h2>
+    <div class="text-muted mb-4">{{ company.name }}</div>
+
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+
+        <div class="card mb-3"><div class="card-body p-4">
+            <h5 class="mb-3">Azienda</h5>
+            {% include "scheduling/_setting_row.html" with field=form.name %}
+        </div></div>
+
+        <div class="card mb-3"><div class="card-body p-4">
+            <h5 class="mb-3">Cosa vedono i dipendenti</h5>
+            {% include "scheduling/_setting_row.html" with field=form.staff_see_team %}
+            <div class="small text-muted">
+                I dipendenti vedono sempre i propri turni, ma solo dei giorni che confermi.
+            </div>
+        </div></div>
+
+        <div class="card mb-3"><div class="card-body p-4">
+            <h5 class="mb-3">Email ai dipendenti</h5>
+            {% include "scheduling/_setting_row.html" with field=form.email_staff_schedule %}
+            {% include "scheduling/_setting_row.html" with field=form.email_staff_decisions %}
+            <div class="small text-muted">
+                Inviti, attivazione e reset password partono sempre. Le richieste e le proposte di scambio tra colleghi
+                restano via email, salvo la scelta del singolo dipendente nel suo profilo.
+            </div>
+        </div></div>
+
+        <div class="card mb-3"><div class="card-body p-4">
+            <h5 class="mb-1">Soglie degli avvisi nelle statistiche</h5>
+            <div class="small text-muted mb-3">Quando una persona compare in &laquo;Da tenere d'occhio&raquo;.</div>
+            <div class="row g-3">
+                <div class="col-sm-6">{% include "scheduling/_setting_row.html" with field=form.stats_sunday_streak %}</div>
+                <div class="col-sm-6">{% include "scheduling/_setting_row.html" with field=form.stats_days_in_row %}</div>
+                <div class="col-sm-6">{% include "scheduling/_setting_row.html" with field=form.stats_overtime_week %}</div>
+                <div class="col-sm-6"></div>
+                <div class="col-sm-6">{% include "scheduling/_setting_row.html" with field=form.stats_absence_min %}</div>
+                <div class="col-sm-6">{% include "scheduling/_setting_row.html" with field=form.stats_absence_times %}</div>
+            </div>
+        </div></div>
+
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Salva le impostazioni</button>
+            <a href="{% url 'scheduling:stats' %}" class="btn btn-outline-secondary">Vedi le statistiche</a>
+        </div>
+    </form>
+</div>
+{% endblock content %}

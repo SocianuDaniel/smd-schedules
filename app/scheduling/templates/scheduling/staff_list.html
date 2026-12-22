@@ -13,19 +13,10 @@
         <a class="btn btn-primary" href="{% url 'scheduling:staff-add' %}">Aggiungi dipendente</a>
     </div>
 
-    <form method="post" action="{% url 'scheduling:team-visibility' %}" class="card card-body mb-3 d-flex flex-row align-items-center justify-content-between gap-3">
-        {% csrf_token %}
-        <div>
-            <strong>Turni dei colleghi</strong>
-            <div class="small text-muted">
-                {% if company.staff_see_team %}I dipendenti vedono orari, mansioni e sede dei colleghi (non ore di contratto né motivi delle assenze).
-                {% else %}I dipendenti vedono solo i propri turni.{% endif %}
-            </div>
-        </div>
-        <button name="staff_see_team" value="{% if company.staff_see_team %}0{% else %}1{% endif %}" class="btn btn-outline-secondary btn-sm text-nowrap">
-            {% if company.staff_see_team %}Nascondi i turni dei colleghi{% else %}Mostra i turni dei colleghi{% endif %}
-        </button>
-    </form>
+    <div class="small text-muted mb-3">
+        I dipendenti {% if company.staff_see_team %}vedono{% else %}non vedono{% endif %} i turni dei colleghi.
+        <a href="{% url 'scheduling:settings' %}">Cambia nelle impostazioni</a>
+    </div>
 
     <div class="card"><div class="table-responsive">
     <table class="table align-middle mb-0">

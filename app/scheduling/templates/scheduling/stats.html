@@ -41,8 +41,11 @@
         <div class="text-muted">Nessun avviso nel periodo: nessuno supera le soglie.</div>
         {% endfor %}
         <div class="small text-muted mt-3">
-            Soglie: pi&ugrave; di {{ stats.sunday_alert }} domeniche di fila lavorate, 7 giorni di fila senza riposo,
-            circa 4 h di straordinario a settimana, richieste di malattia o di off almeno 3 e pari al doppio della media dei colleghi.
+            Soglie: pi&ugrave; di {{ stats.limits.sunday }} domeniche di fila lavorate,
+            {{ stats.limits.days }} giorni di fila senza riposo,
+            {{ stats.limits.overtime|floatformat:"-1" }} h di straordinario a settimana (media),
+            richieste di malattia o di off almeno {{ stats.limits.absence_min }} e pari a {{ stats.limits.absence_times|floatformat:"-1" }} volte la media dei colleghi.
+            <a href="{% url 'scheduling:settings' %}">Cambia le soglie</a>
         </div>
     </div></div>
 
