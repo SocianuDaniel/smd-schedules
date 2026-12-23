@@ -103,3 +103,11 @@ class ErrorVisibilityTests(TestCase):
                         lambda self, value: None):
             resp = _post(self.client, contact_ref="x")
         self.assertContains(resp, "Controllo anti-spam")
+
+
+class LandingAboutTests(TestCase):
+    def test_landing_has_about_section(self):
+        page = self.client.get(reverse("home:home"))
+        self.assertContains(page, 'id="chi-siamo"')
+        self.assertContains(page, "ristorazione e nel retail")
+        self.assertContains(page, reverse("home:demo") + "#contatti")
