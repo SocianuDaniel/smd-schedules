@@ -11,12 +11,18 @@
 # non trova una chiave autorizzata, per non lasciarti fuori dal server.
 set -euo pipefail
 
-[ "$(id -u)" -eq 0 ] || { echo "Lancialo come root." >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || { echo "Lancialo con sudo: sudo bash server-setup.sh" >&2; exit 1; }
 USER_NAME="${1:-deploy}"
 SWAP_GB="${SWAP_GB:-2}"
 
-if [ ! -s /root/.ssh/authorized_keys ]; then
-    echo "Nessuna chiave SSH in /root/.ssh/authorized_keys." >&2
+# La chiave SSH autorizzata: quella di root, oppure dell'utente con cui
+# sei entrato (alcuni provider usano "ubuntu").
+KEYS=""
+for f in /root/.ssh/authorized_keys "/home/${SUDO_USER:-nessuno}/.ssh/authorized_keys"; do
+    if [ -s "$f" ]; then KEYS="$f"; break; fi
+done
+if [ -z "$KEYS" ]; then
+    echo "Nessuna chiave SSH autorizzata trovata." >&2
     echo "Aggiungi la tua chiave dal pannello del provider e riprova." >&2
     exit 1
 fi
@@ -33,7 +39,7 @@ fi
 usermod -aG sudo "$USER_NAME"
 install -d -m 700 -o "$USER_NAME" -g "$USER_NAME" "/home/$USER_NAME/.ssh"
 install -m 600 -o "$USER_NAME" -g "$USER_NAME" \
-    /root/.ssh/authorized_keys "/home/$USER_NAME/.ssh/authorized_keys"
+    "$KEYS" "/home/$USER_NAME/.ssh/authorized_keys"
 # sudo senza password solo per questo utente: l'accesso e' gia' protetto
 # dalla chiave, e senza password il login con chiave basta per amministrare.
 echo "$USER_NAME ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/90-$USER_NAME"
