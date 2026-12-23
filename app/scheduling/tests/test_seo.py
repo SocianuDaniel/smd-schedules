@@ -1,0 +1,52 @@
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from scheduling.tests.helpers import make_company
+
+
+@override_settings(SITE_URL="https://bacheko.it")
+class SeoTests(TestCase):
+    def test_robots_txt(self):
+        resp = self.client.get("/robots.txt")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["Content-Type"].split(";")[0], "text/plain")
+        text = resp.content.decode()
+        self.assertIn("Disallow: /dash/", text)
+        self.assertIn("Disallow: /schedule/", text)
+        self.assertIn("Sitemap: https://bacheko.it/sitemap.xml", text)
+
+    def test_robots_does_not_reveal_admin_url(self):
+        from django.conf import settings
+        text = self.client.get("/robots.txt").content.decode()
+        self.assertNotIn(settings.ADMIN_URL.strip("/"), text)
+
+    def test_sitemap_lists_public_pages_only(self):
+        resp = self.client.get("/sitemap.xml")
+        self.assertEqual(resp["Content-Type"].split(";")[0],
+                         "application/xml")
+        text = resp.content.decode()
+        for path in ("/", "/demo/", "/privacy/", "/owner/register/"):
+            self.assertIn(f"<loc>https://bacheko.it{path}</loc>", text)
+        self.assertNotIn("/dash/", text)
+        self.assertNotIn("/schedule/", text)
+
+    def test_public_pages_are_indexable_with_description(self):
+        for name in ("home:home", "home:demo", "home:privacy",
+                     "owner:register"):
+            page = self.client.get(reverse(name))
+            self.assertContains(page, 'content="index, follow"', msg_prefix=name)
+            self.assertContains(page, 'name="description"', msg_prefix=name)
+            self.assertContains(page, 'rel="canonical"', msg_prefix=name)
+
+    def test_login_and_private_pages_are_noindex(self):
+        self.assertContains(self.client.get(reverse("smd-dash:user-login")),
+                            'content="noindex, nofollow"')
+        owner, _ = make_company()
+        self.client.force_login(owner)
+        self.assertContains(self.client.get(reverse("scheduling:week")),
+                            'content="noindex, nofollow"')
+
+    def test_canonical_uses_main_domain(self):
+        page = self.client.get(reverse("home:demo"), HTTP_HOST="testserver")
+        self.assertContains(
+            page, '<link rel="canonical" href="https://bacheko.it/demo/">')

@@ -92,3 +92,41 @@ def privacy(request):
         "legal_vat": settings.LEGAL_VAT,
         "contact_email": settings.CONTACT_EMAIL,
     })
+
+
+def robots_txt(request):
+    """Indicazioni per i motori di ricerca: solo le pagine pubbliche."""
+    from django.http import HttpResponse
+    base = (settings.SITE_URL or "").rstrip("/")
+    lines = [
+        "User-agent: *",
+        "Allow: /$",
+        "Allow: /demo/",
+        "Allow: /privacy/",
+        "Allow: /owner/register/",
+        "Disallow: /dash/",
+        "Disallow: /schedule/",
+        "Disallow: /assistenza/",
+        "Disallow: /location/",
+        "Disallow: /owner/",
+    ]
+    if base:
+        lines += ["", f"Sitemap: {base}/sitemap.xml"]
+    return HttpResponse("\n".join(lines) + "\n",
+                        content_type="text/plain; charset=utf-8")
+
+
+def sitemap_xml(request):
+    """Elenco delle pagine pubbliche."""
+    from django.http import HttpResponse
+    from django.urls import reverse
+    from django.utils.html import escape
+    base = (settings.SITE_URL or "").rstrip("/")
+    names = ["home:home", "home:demo", "home:privacy", "owner:register"]
+    urls = "".join(
+        f"<url><loc>{escape(base + reverse(n))}</loc></url>" for n in names
+    )
+    body = ('<?xml version="1.0" encoding="UTF-8"?>'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            f"{urls}</urlset>")
+    return HttpResponse(body, content_type="application/xml")

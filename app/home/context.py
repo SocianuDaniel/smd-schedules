@@ -16,3 +16,10 @@ def cookie_consent(request):
 
 def csp(request):
     return {"csp_nonce": getattr(request, "csp_nonce", "")}
+
+
+def seo(request):
+    """Indirizzo ufficiale della pagina (per canonical e anteprime)."""
+    from django.conf import settings
+    base = (settings.SITE_URL or "").rstrip("/")
+    return {"site_base": base, "canonical_url": base + request.path}

@@ -1,6 +1,8 @@
 {% extends "home/base.html" %}
 {% load django_bootstrap5 %}
 {% block title %}Registrati{% endblock title %}
+{% block robots %}index, follow{% endblock %}
+{% block meta_description %}Crea gratis il tuo account Bacheko e pianifica i turni del tuo team: fino a 10 dipendenti senza costi.{% endblock %}
 {% block captcha_js %}<script src="https://www.google.com/recaptcha/enterprise.js?render=6LddhCUsAAAAAEcl8qnQySsB13YerJqqh_jnAF6a"></script>{% endblock captcha_js %}
 {% block content %}
 <div class="container">

@@ -1,6 +1,10 @@
 {% extends "home/base.html" %}
 {% load django_bootstrap5 %}
 {% block title %}Come funziona{% endblock title %}
+{% block robots %}index, follow{% endblock %}
+{% block meta_description %}Guida illustrata a Bacheko: registrazione, dipendenti, contratti, pianificazione dei turni, conferma e stampa degli orari.{% endblock %}
+{% block og_title %}Come funziona Bacheko{% endblock %}
+{% block og_description %}Dalla registrazione alla stampa dei turni in pochi passi.{% endblock %}
 {% block captcha_js %}<script src="https://www.google.com/recaptcha/enterprise.js?render=6LddhCUsAAAAAEcl8qnQySsB13YerJqqh_jnAF6a"></script>{% endblock captcha_js %}
 {% block content %}
 <header class="demo-hero">

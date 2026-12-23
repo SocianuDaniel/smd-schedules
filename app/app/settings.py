@@ -97,6 +97,7 @@ TEMPLATES = [
                 'scheduling.context.notifications',
                 'home.context.cookie_consent',
                 'home.context.csp',
+                'home.context.seo',
             ],
         },
     },
