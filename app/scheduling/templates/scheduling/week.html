@@ -31,7 +31,13 @@
         nav, .no-print, .alert, .add-link, .off-btn { display: none !important; }
         .off-badge { background: none; color: #000; border: 1px solid #999; }
         .shift-pill { background: none; border: 1px solid #999; color: #000; }
+        /* Scelte "Nella stampa": ore settimanali e straordinari */
+        .print-no-hours .hours-val, .print-no-hours tfoot { display: none !important; }
+        .print-no-overtime .ot-line, .print-no-overtime .ot-badge { display: none !important; }
+        .print-no-overtime .hours-cell { color: inherit !important; font-weight: normal !important; }
+        .print-no-hours.print-no-overtime .hours-col { display: none !important; }
     }
+    .print-opts { font-size: .85rem; }
 </style>
 {% endblock extra_style %}
 
@@ -72,6 +78,17 @@
                 <input type="hidden" name="week" value="{{ monday|date:'Y-m-d' }}">
                 <button type="submit" class="btn btn-outline-secondary">Copia sulla settimana dopo</button>
             </form>
+            <div class="print-opts d-flex align-items-center gap-3 border rounded px-3" title="Cosa mostrare nel foglio stampato">
+                <span class="text-muted">Nella stampa:</span>
+                <label class="form-check mb-0 d-flex align-items-center gap-1">
+                    <input type="checkbox" class="form-check-input mt-0" checked data-print-toggle="no-hours" data-print-target="#week-wrap">
+                    Ore settimanali
+                </label>
+                <label class="form-check mb-0 d-flex align-items-center gap-1">
+                    <input type="checkbox" class="form-check-input mt-0" checked data-print-toggle="no-overtime" data-print-target="#week-wrap">
+                    Straordinari
+                </label>
+            </div>
             <button type="button" class="btn btn-outline-secondary" data-print>Stampa</button>
         </div>
     </div>
@@ -96,7 +113,7 @@
         </div>
     {% endif %}
 
-    <div class="table-responsive">
+    <div class="table-responsive" id="week-wrap">
         <table class="table table-bordered week-table">
             <thead class="table-light">
                 <tr>
@@ -106,7 +123,7 @@
                             <a href="{% url 'scheduling:day' %}?date={{ day.date|date:'Y-m-d' }}" class="text-decoration-none" title="Pianifica questo giorno">{{ day.name }} {{ day.date|date:"d/m" }}</a>{% if day.draft %}<div><span class="badge bg-secondary no-print" title="I dipendenti non vedono ancora questi orari">bozza</span></div>{% endif %}
                         </th>
                     {% endfor %}
-                    <th>Ore</th>
+                    <th class="hours-col">Ore</th>
                 </tr>
             </thead>
             <tbody>
@@ -163,11 +180,13 @@
                         {% endif %}
                     </td>
                     {% endfor %}
-                    <td class="{% if row.over %}text-danger fw-bold{% endif %}">
-                        {{ row.hours|floatformat:1 }}
-                        {% if row.contract is not None %}/ {{ row.contract|floatformat:1 }}{% endif %}
-                        {% if row.overtime %}<div class="small text-danger">straord. {{ row.overtime|floatformat:1 }}</div>{% endif %}
-                        {% if row.change %}<span title="Variazione dal {{ row.change.start_date|date:'d/m/Y' }} al {{ row.change.end_date|date:'d/m/Y' }}{% if row.change.note %}: {{ row.change.note }}{% endif %}">*</span>{% endif %}
+                    <td class="hours-col hours-cell {% if row.over %}text-danger fw-bold{% endif %}">
+                        <span class="hours-val">
+                            {{ row.hours|floatformat:1 }}
+                            {% if row.contract is not None %}/ {{ row.contract|floatformat:1 }}{% endif %}
+                            {% if row.change %}<span title="Variazione dal {{ row.change.start_date|date:'d/m/Y' }} al {{ row.change.end_date|date:'d/m/Y' }}{% if row.change.note %}: {{ row.change.note }}{% endif %}">*</span>{% endif %}
+                        </span>
+                        {% if row.overtime %}<div class="small text-danger ot-line">straord. {{ row.overtime|floatformat:1 }}</div>{% endif %}
                     </td>
                 </tr>
                 {% empty %}
