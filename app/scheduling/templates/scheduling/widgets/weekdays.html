@@ -1,0 +1,8 @@
+<div class="weekday-checks"{% if widget.attrs.id %} id="{{ widget.attrs.id }}"{% endif %}>
+{% for group_name, group_choices, group_index in widget.optgroups %}{% for option in group_choices %}
+    <div class="form-check form-check-inline weekday-check">
+        <input type="{{ option.type }}" name="{{ option.name }}" value="{{ option.value|stringformat:'s' }}"{% include "django/forms/widgets/attrs.html" with widget=option %}>
+        <label class="form-check-label" for="{{ option.attrs.id }}" title="{{ option.label }}">{{ option.label|slice:":3" }}</label>
+    </div>
+{% endfor %}{% endfor %}
+</div>

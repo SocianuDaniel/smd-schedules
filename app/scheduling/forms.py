@@ -64,11 +64,16 @@ class StaffForm(AddCSSClassToFormFields, forms.ModelForm):
         self.instance.company = company
 
 
+class WeekdayCheckboxes(forms.CheckboxSelectMultiple):
+    """Giorni della settimana come caselle in fila, non in colonna."""
+    template_name = "scheduling/widgets/weekdays.html"
+
+
 class ContractForm(AddCSSClassToFormFields, forms.ModelForm):
     rest_days = forms.MultipleChoiceField(
         label="Giorni di riposo",
         choices=[(str(number), name) for number, name in WEEKDAYS],
-        widget=forms.CheckboxSelectMultiple,
+        widget=WeekdayCheckboxes,
         required=False,
         help_text=Contract._meta.get_field("rest_days").help_text,
     )

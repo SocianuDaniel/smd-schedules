@@ -296,3 +296,10 @@ a:hover { color: var(--brand-dark); }
 .demo-time u { position: absolute; top: 3px; bottom: 3px; border-radius: 5px; text-decoration: none; }
 .demo-contact-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 1.6rem; }
 .hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+/* Giorni della settimana in fila (contratti) */
+.weekday-checks { display: flex; flex-wrap: wrap; gap: .5rem; }
+.weekday-check { margin: 0; padding: .35rem .75rem .35rem 2.1rem; border: 1px solid var(--line);
+    border-radius: 8px; background: #fff; }
+.weekday-check .form-check-input { margin-left: -1.45rem; }
+.weekday-check:has(input:checked) { border-color: var(--brand); background: #eef2ff; }
