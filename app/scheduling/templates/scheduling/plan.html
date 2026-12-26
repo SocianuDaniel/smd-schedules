@@ -1,0 +1,83 @@
+{% extends "home/base.html" %}
+{% block title %}Il mio piano{% endblock title %}
+{% block content %}
+<div class="container py-4" style="max-width: 920px;">
+    <h2 class="mb-1">Il mio piano</h2>
+    <p class="text-muted">Il piano vale per tutta l'azienda ({{ company.name }}), non per ogni sede.</p>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                <div>
+                    <span class="badge bg-primary fs-6">Piano {{ plan.label }}</span>
+                    {% if days_left is not None %}
+                        <div class="mt-2">
+                            Valido fino al <strong>{{ company.plan_until|date:"d/m/Y" }}</strong>
+                            ({% if days_left == 0 %}ultimo giorno{% elif days_left == 1 %}manca 1 giorno{% else %}mancano {{ days_left }} giorni{% endif %}).
+                            Poi si torna al piano Gratuito: i dati restano.
+                        </div>
+                    {% endif %}
+                </div>
+                {% if trial_available %}
+                <form method="post" action="{% url 'scheduling:plan-trial' %}" data-confirm="Attivare la prova del piano {{ trial_plan }} per {{ trial_days }} giorni? Non serve nessun pagamento.">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-primary">Prova {{ trial_plan }} {{ trial_days }} giorni gratis</button>
+                    <div class="form-text">Senza carta e senza impegno. Si può usare una volta sola.</div>
+                </form>
+                {% endif %}
+            </div>
+
+            <div class="row g-3 mt-2">
+                <div class="col-sm-6">
+                    <div class="small text-muted">Dipendenti attivi</div>
+                    <div class="fs-5 {% if over_staff %}text-danger{% endif %}"><strong>{{ staff_used }}</strong> / {% if staff_max %}{{ staff_max }}{% else %}illimitati{% endif %}</div>
+                    {% if over_staff %}<div class="small text-danger">Sei sopra il limite del piano: i dipendenti restano, ma non puoi aggiungerne altri.</div>{% endif %}
+                </div>
+                <div class="col-sm-6">
+                    <div class="small text-muted">Sedi</div>
+                    <div class="fs-5 {% if over_locations %}text-danger{% endif %}"><strong>{{ locations_used }}</strong> / {% if locations_max %}{{ locations_max }}{% else %}illimitate{% endif %}</div>
+                    {% if over_locations %}<div class="small text-danger">Sei sopra il limite del piano: le sedi restano, ma non puoi aggiungerne altre.</div>{% endif %}
+                </div>
+            </div>
+            <hr>
+            <div class="small">
+                <strong>Timbrature (in arrivo):</strong>
+                {% if clock_in_extra %}servizio acquistato.
+                {% elif clock_in %}incluse nel tuo piano.
+                {% else %}non incluse; si potranno aggiungere a {{ clock_in_price }} € al mese.{% endif %}
+            </div>
+        </div>
+    </div>
+
+    <h5>Confronto dei piani</h5>
+    <div class="table-responsive">
+    <table class="table align-middle">
+        <thead class="table-light">
+            <tr>
+                <th></th>
+                {% for item in plans %}<th class="text-center{% if item.current %} table-primary{% endif %}">{{ item.label }}{% if item.current %}<div class="small fw-normal">il tuo</div>{% endif %}</th>{% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            <tr><th>Prezzo al mese <small class="text-muted fw-normal">(IVA esclusa)</small></th>
+                {% for item in plans %}<td class="text-center">{% if item.price_month %}<strong>{{ item.price_month }} €</strong>{% else %}<strong>Gratis</strong>{% endif %}</td>{% endfor %}</tr>
+            <tr><th>Pagando l'anno</th>
+                {% for item in plans %}<td class="text-center">{% if item.price_year %}{{ item.price_year }} € <small class="text-muted">(2 mesi in meno)</small>{% else %}&mdash;{% endif %}</td>{% endfor %}</tr>
+            <tr><th>Dipendenti attivi</th>
+                {% for item in plans %}<td class="text-center">{% if item.max_staff %}fino a {{ item.max_staff }}{% else %}illimitati{% endif %}</td>{% endfor %}</tr>
+            <tr><th>Sedi</th>
+                {% for item in plans %}<td class="text-center">{% if item.max_locations %}fino a {{ item.max_locations }}{% else %}illimitate{% endif %}</td>{% endfor %}</tr>
+            <tr><th>Timbrature <small class="text-muted fw-normal">(in arrivo)</small></th>
+                {% for item in plans %}<td class="text-center">{% if item.includes_clock_in %}incluse{% else %}extra {{ clock_in_price }} €/mese{% endif %}</td>{% endfor %}</tr>
+        </tbody>
+    </table>
+    </div>
+
+    <p class="text-muted small">
+        I prezzi sono per azienda e al mese, IVA esclusa. Per ora i piani a pagamento si attivano
+        scrivendoci dall'<a href="{% url 'support:new' %}">assistenza</a>: ti rispondiamo noi.
+        Se scade un piano o una prova, nulla viene cancellato: si torna al Gratuito e non si possono
+        aggiungere altri dipendenti o sedi finché non si rientra nei limiti.
+    </p>
+</div>
+{% endblock content %}

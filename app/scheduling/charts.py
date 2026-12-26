@@ -144,6 +144,5 @@ def owner_charts(company, today, weeks=6):
             (counts[TimeOffRequest.PENDING], AMBER),
             (counts[TimeOffRequest.REJECTED], RED),
         ]),
-        "plan": plans.PLANS.get(company.plan, plans.PLANS[plans.DEFAULT_PLAN])
-        ["label"],
+        "plan": plans.label(company),
     }

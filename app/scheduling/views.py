@@ -45,6 +45,7 @@ def company_required(view):
             return redirect("home:home")
         request.company = company
         services.close_ended_staff(company)
+        plans.check_expiry(company)
         return view(request, *args, **kwargs)
     return wrapper
 
@@ -576,7 +577,7 @@ def staff_list(request):
         "company": company,
         "active_count": sum(1 for person in staff if person.is_active),
         "max_staff": plans.limit(company, "max_staff"),
-        "plan_label": plans.PLANS[company.plan]["label"],
+        "plan_label": plans.label(company),
     })
 
 
@@ -1196,6 +1197,60 @@ def my_team(request):
         "next_week": monday + timedelta(days=7),
         "this_week": services.monday_of(today),
     })
+
+
+@company_required
+def plan_page(request):
+    """Il piano dell'azienda: limiti, uso, prova e confronto dei piani."""
+    company = request.company
+    active_plan = plans.effective(company)
+    staff_used = company.staff.filter(is_active=True).count()
+    locations_used = company.owner.locations.count()
+    rows = []
+    for key, data in plans.PLANS.items():
+        rows.append({
+            "key": key, **data,
+            "current": key == active_plan,
+            "includes_clock_in": data["clock_in"],
+        })
+    return render(request, "scheduling/plan.html", {
+        "company": company,
+        "plan": plans.PLANS[active_plan],
+        "plan_key": active_plan,
+        "days_left": plans.days_left(company),
+        "staff_used": staff_used,
+        "staff_max": plans.limit(company, "max_staff"),
+        "locations_used": locations_used,
+        "locations_max": plans.limit(company, "max_locations"),
+        "over_staff": plans.limit(company, "max_staff") is not None
+        and staff_used > plans.limit(company, "max_staff"),
+        "over_locations": plans.limit(company, "max_locations") is not None
+        and locations_used > plans.limit(company, "max_locations"),
+        "clock_in": plans.allows(company, "clock_in"),
+        "clock_in_extra": company.clock_in_extra,
+        "trial_available": plans.trial_available(company),
+        "trial_days": plans.TRIAL_DAYS,
+        "trial_plan": plans.PLANS[plans.TRIAL_PLAN]["label"],
+        "clock_in_price": plans.CLOCK_IN_PRICE,
+        "plans": rows,
+    })
+
+
+@company_required
+@require_POST
+def plan_trial(request):
+    if plans.start_trial(request.company):
+        messages.success(
+            request,
+            "Prova attiva: hai il piano "
+            f"{plans.PLANS[plans.TRIAL_PLAN]['label']} "
+            f"per {plans.TRIAL_DAYS} giorni.",
+        )
+    else:
+        messages.error(
+            request, "La prova non e' disponibile per la tua azienda."
+        )
+    return redirect("scheduling:plan")
 
 
 @company_required

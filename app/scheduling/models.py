@@ -76,6 +76,21 @@ class Company(models.Model):
         validators=[MinValueValidator(Decimal("1.0")),
                     MaxValueValidator(Decimal("10"))],
     )
+    plan_until = models.DateField(
+        "piano valido fino al", null=True, blank=True,
+        help_text=(
+            "Prova o piano a tempo: dopo questa data si torna al gratuito. "
+            "Vuoto = senza scadenza."
+        ),
+    )
+    trial_used = models.BooleanField("prova gia' usata", default=False)
+    clock_in_extra = models.BooleanField(
+        "servizio timbrature acquistato", default=False
+    )
+    plan_warned = models.PositiveSmallIntegerField(
+        "avviso di scadenza inviato", default=0, editable=False,
+        help_text="0 nessuno, 7 e 1 giorni prima, 99 gia' scaduto.",
+    )
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:

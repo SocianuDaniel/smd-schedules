@@ -45,6 +45,8 @@ urlpatterns = [
     path("stats/", views.staff_stats, name="stats"),
     path("me/team/", views.my_team, name="my-team"),
     path("settings/", views.company_settings, name="settings"),
+    path("piano/", views.plan_page, name="plan"),
+    path("piano/prova/", views.plan_trial, name="plan-trial"),
     path("me/requests/new/", views.my_request_new, name="my-request-new"),
     path(
         "me/requests/<int:pk>/cancel/", views.my_request_cancel,

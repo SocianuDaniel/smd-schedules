@@ -5,8 +5,17 @@ from .models import Company, StaffMember, WorkShift
 
 @admin.register(Company)
 class CompanyAdmin(admin.ModelAdmin):
-    list_display = ["name", "plan", "owner"]
-    list_filter = ["plan"]
+    list_display = [
+        "name", "plan", "plan_until", "trial_used", "clock_in_extra", "owner",
+    ]
+    list_filter = ["plan", "trial_used", "clock_in_extra"]
+    search_fields = ["name"]
+
+    def save_model(self, request, obj, form, change):
+        # Un piano o una scadenza nuovi ripartono dagli avvisi da zero.
+        if {"plan", "plan_until"} & set(form.changed_data):
+            obj.plan_warned = 0
+        super().save_model(request, obj, form, change)
 
 
 @admin.register(StaffMember)

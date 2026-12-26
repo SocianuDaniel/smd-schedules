@@ -56,7 +56,7 @@ class Dashboard(MyBaseDashboard):
             'this_week': scheduling_services.monday_of(today),
             'stats': scheduling_services.dashboard(company, monday, now),
             'max_staff': scheduling_plans.limit(company, 'max_staff'),
-            'plan_label': scheduling_plans.PLANS[company.plan]['label'],
+            'plan_label': scheduling_plans.label(company),
         })
         return context
 # @login_required
