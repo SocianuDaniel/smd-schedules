@@ -10,9 +10,41 @@ from .models import (
     DayOff, LeaveBalance, ShiftToReassign, TimeOffRequest, WorkShift,
 )
 
-OFF_KINDS = (
-    TimeOffRequest.OFF, TimeOffRequest.VACATION, TimeOffRequest.SICK,
-)
+
+def permission_hours(request):
+    """Ore di un permesso: quelle indicate, oppure (giorno intero) quelle
+    gia' contate all'approvazione o, in attesa, la stima di oggi."""
+    if request.hours:
+        return request.hours
+    if request.credit_hours is not None:
+        return request.credit_hours
+    return _whole_day_hours(request)
+
+
+def _whole_day_hours(request):
+    """Giorno intero: le ore dei turni gia' programmati, altrimenti le ore
+    di un giorno lavorativo del contratto."""
+    day = request.start_date
+    scheduled = sum(
+        (shift.net_hours for shift in shifts_in_day(request, day)),
+        Decimal(0),
+    )
+    if scheduled:
+        return scheduled
+    contracts = services.contracts_between(
+        request.company, day, day
+    ).get(request.staff_id, [])
+    return services.default_day_hours(contracts, day) or Decimal(0)
+
+
+def shifts_in_day(request, day):
+    start = services.day_bounds(day, request.company.tz)[0]
+    end = services.day_bounds(
+        day + timedelta(days=1), request.company.tz
+    )[0]
+    return WorkShift.objects.filter(
+        staff=request.staff, start_at__gte=start, start_at__lt=end
+    )
 
 
 def days_of(request):
@@ -49,7 +81,7 @@ def usage(person, year, statuses=(TimeOffRequest.APPROVED,)):
     hours = Decimal(0)
     for item in requests:
         if item.kind == TimeOffRequest.PERMISSION:
-            hours += item.hours or 0
+            hours += permission_hours(item)
         else:
             vacation += _working_days(
                 person, max(item.start_date, first), min(item.end_date, last)
@@ -82,7 +114,7 @@ def balance(person, year):
 
 def shifts_in_conflict(request):
     """Turni gia' pianificati nei giorni di un'assenza che toglie il lavoro."""
-    if request.kind not in OFF_KINDS:
+    if not request.removes_work:
         return WorkShift.objects.none()
     company = request.company
     start = services.day_bounds(request.start_date, company.tz)[0]
@@ -120,11 +152,13 @@ def warnings(request, with_shifts=True):
                     f"Ferie: richiesti {need:g} giorni, ne restano "
                     f"{info['vacation_left']:g}."
                 )
-        elif (request.hours or 0) > info["hours_left"]:
-            found.append(
-                f"Permessi: richieste {request.hours:g} ore, ne restano "
-                f"{info['hours_left']:g}."
-            )
+        else:
+            need = permission_hours(request)
+            if need > info["hours_left"]:
+                found.append(
+                    f"Permessi: richieste {float(need):g} ore, ne restano "
+                    f"{float(info['hours_left']):g}."
+                )
     return found
 
 
@@ -159,6 +193,9 @@ def approve(request, note="", by_owner_entry=False):
     if request.status != TimeOffRequest.PENDING:
         return None
     found = warnings(request, with_shifts=False)
+    if request.is_whole_day_permission:
+        # Le ore si fissano ora, prima che i turni del giorno vengano tolti.
+        request.credit_hours = _whole_day_hours(request)
     cancelled = _cancel_shifts(request)
     if cancelled:
         found.insert(0, (
@@ -169,7 +206,7 @@ def approve(request, note="", by_owner_entry=False):
     request.decision_note = note
     request.decided_at = timezone.now()
     request.save()
-    if request.kind in OFF_KINDS:
+    if request.removes_work:
         for day in days_of(request):
             DayOff.objects.get_or_create(
                 company=request.company, staff=request.staff, date=day,

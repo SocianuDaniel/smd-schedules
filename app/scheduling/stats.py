@@ -82,9 +82,9 @@ def staff_stats(company, today, weeks=DEFAULT_WEEKS):
                 overtime += float(row["overtime"])
                 # Il contratto conta solo nelle settimane pianificate, cosi'
                 # il saldo non si riempie di settimane ancora vuote.
-                if row["hours"]:
+                if row["hours"] or row["absence"]:
                     contract_hours += float(row["contract"] or 0)
-                    planned_hours += float(row["hours"])
+                    planned_hours += float(row["hours"] + row["absence"])
             for index in range(7):
                 day = monday + timedelta(days=index)
                 if day > today:

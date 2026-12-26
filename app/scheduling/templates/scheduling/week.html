@@ -140,6 +140,7 @@
                             {% if cell.rest_worked %}<span class="ot-badge" title="Lavorato nel giorno di riposo: tutto straordinario">riposo +{{ cell.rest_worked|floatformat:1 }}h</span>
                             {% else %}<small class="text-muted">riposo</small>{% endif %}
                         {% endif %}
+                        {% if cell.credit %}<small class="text-muted d-block" title="Ore di assenza: si sommano alle ore lavorate">+{{ cell.credit|floatformat:1 }} h {{ cell.credit_label }}</small>{% endif %}
                         {% if cell.no_contract %}<span class="ot-badge" style="background:#fd7e14" title="Nessun contratto in vigore in questo giorno">senza contratto</span>{% endif %}
                         {% for shift in cell.shifts %}
                             <a class="shift-pill" href="{% url 'scheduling:shift-edit' shift.id %}">
@@ -181,8 +182,8 @@
                     </td>
                     {% endfor %}
                     <td class="hours-col hours-cell {% if row.over %}text-danger fw-bold{% endif %}">
-                        <span class="hours-val">
-                            {{ row.hours|floatformat:1 }}
+                        <span class="hours-val text-nowrap">
+                            {{ row.hours|floatformat:1 }}{% if row.absence %} <span class="text-muted" title="Ore di assenza (malattia, ferie, permessi)">+ {{ row.absence|floatformat:1 }}</span>{% endif %}
                             {% if row.contract is not None %}/ {{ row.contract|floatformat:1 }}{% endif %}
                             {% if row.change %}<span title="Variazione dal {{ row.change.start_date|date:'d/m/Y' }} al {{ row.change.end_date|date:'d/m/Y' }}{% if row.change.note %}: {{ row.change.note }}{% endif %}">*</span>{% endif %}
                         </span>

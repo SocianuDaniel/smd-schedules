@@ -611,6 +611,15 @@ def staff_contracts(request, pk, contract_pk=None):
         )
         return redirect("scheduling:staff-contracts", pk=person.pk)
     contracts = list(person.contracts.all())
+    bases = [c for c in contracts if not c.is_variation]
+    for contract in contracts:
+        rest = contract.rest_day_set
+        if not rest and contract.is_variation:
+            base = next(
+                (b for b in bases if b.covers(contract.start_date)), None
+            )
+            rest = base.rest_day_set if base else set()
+        contract.day_hours = contract.daily_hours(rest)
     return render(request, "scheduling/contracts.html", {
         "person": person,
         "contracts": [c for c in contracts if not c.is_variation],

@@ -10,11 +10,18 @@
         tornano le ore del contratto. Lo <strong>straordinario</strong> è il totale della settimana oltre
         le ore di contratto, più tutto ciò che si lavora nei giorni di riposo.
     </p>
+    <p class="text-muted">
+        <strong>Malattia, ferie e permessi.</strong> Le ore settimanali restano quelle del contratto: le ore di
+        assenza si <em>sommano</em> a quelle lavorate. Un giorno di malattia o di ferie vale le <strong>ore
+        del giorno</strong> (ore settimanali ÷ giorni lavorativi, cioè i giorni non di riposo: 20 h su 5 giorni = 4 h).
+        Un permesso a ore vale le ore indicate; un permesso di un giorno intero vale i turni già programmati
+        quel giorno, oppure le ore del giorno. I giorni di riposo non contano.
+    </p>
 
     <h5 class="mt-4">Contratti</h5>
     <table class="table align-middle">
         <thead class="table-light">
-            <tr><th>Dal</th><th>Al</th><th>Ore sett.</th><th>Riposo</th><th>Nota</th><th></th></tr>
+            <tr><th>Dal</th><th>Al</th><th>Ore sett.</th><th>Ore/giorno</th><th>Riposo</th><th>Nota</th><th></th></tr>
         </thead>
         <tbody>
             {% for contract in contracts %}
@@ -22,6 +29,7 @@
                 <td>{{ contract.start_date|date:"d/m/Y" }}</td>
                 <td>{% if contract.end_date %}{{ contract.end_date|date:"d/m/Y" }}{% else %}<span class="text-muted">senza fine</span>{% endif %}</td>
                 <td>{{ contract.weekly_hours|floatformat:1 }}</td>
+                <td>{{ contract.day_hours|floatformat:1 }}</td>
                 <td>{{ contract.rest_days_label }}</td>
                 <td>{{ contract.note }}</td>
                 <td class="text-end text-nowrap">
@@ -34,7 +42,7 @@
                 </td>
             </tr>
             {% empty %}
-            <tr><td colspan="6" class="text-center text-muted py-3">Nessun contratto: senza contratto non si calcolano gli straordinari.</td></tr>
+            <tr><td colspan="7" class="text-center text-muted py-3">Nessun contratto: senza contratto non si calcolano gli straordinari.</td></tr>
             {% endfor %}
         </tbody>
     </table>
@@ -42,7 +50,7 @@
     <h5 class="mt-4">Variazioni</h5>
     <table class="table align-middle">
         <thead class="table-light">
-            <tr><th>Dal</th><th>Al</th><th>Ore sett.</th><th>Riposo</th><th>Nota</th><th></th></tr>
+            <tr><th>Dal</th><th>Al</th><th>Ore sett.</th><th>Ore/giorno</th><th>Riposo</th><th>Nota</th><th></th></tr>
         </thead>
         <tbody>
             {% for contract in variations %}
@@ -50,6 +58,7 @@
                 <td>{{ contract.start_date|date:"d/m/Y" }}</td>
                 <td>{{ contract.end_date|date:"d/m/Y" }}</td>
                 <td>{{ contract.weekly_hours|floatformat:1 }}</td>
+                <td>{{ contract.day_hours|floatformat:1 }}</td>
                 <td>{% if contract.rest_days_label %}{{ contract.rest_days_label }}{% else %}<span class="text-muted">come il contratto</span>{% endif %}</td>
                 <td>{{ contract.note }}</td>
                 <td class="text-end text-nowrap">
@@ -62,7 +71,7 @@
                 </td>
             </tr>
             {% empty %}
-            <tr><td colspan="6" class="text-center text-muted py-3">Nessuna variazione.</td></tr>
+            <tr><td colspan="7" class="text-center text-muted py-3">Nessuna variazione.</td></tr>
             {% endfor %}
         </tbody>
     </table>

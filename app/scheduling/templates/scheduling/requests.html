@@ -25,7 +25,7 @@
         {% for item in items %}
             <tr>
                 <td>{{ item.staff }}</td>
-                <td>{{ item.kind_label }}{% if item.hours %} <small class="text-muted">{{ item.hours|floatformat:"-1" }} h</small>{% endif %}</td>
+                <td>{{ item.kind_label }}{% if item.hours_label %} <small class="text-muted">{{ item.hours_label }}</small>{% endif %}</td>
                 <td>{{ item.period }}</td>
                 <td>
                     <span class="badge {% if item.status == 'approved' %}bg-success{% elif item.status == 'pending' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ item.get_status_display }}</span>

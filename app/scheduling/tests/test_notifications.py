@@ -180,12 +180,11 @@ class OwnerEntryTests(Base):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(TimeOffRequest.objects.count(), 0)
 
-    def test_permission_needs_hours(self):
-        resp = self.post(self.url, {
+    def test_permission_without_hours_is_a_whole_day(self):
+        self.post(self.url, {
             "staff": self.anna.pk, "kind": "permission",
             "start_date": future().isoformat()})
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual(TimeOffRequest.objects.count(), 0)
+        self.assertTrue(TimeOffRequest.objects.get().is_whole_day_permission)
 
     def test_overlapping_request_refused(self):
         day = future()

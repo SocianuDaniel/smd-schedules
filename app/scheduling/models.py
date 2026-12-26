@@ -466,8 +466,10 @@ class Contract(models.Model):
         max_length=13,
         blank=True,
         help_text=(
-            "Le ore lavorate in un giorno di riposo sono straordinari. In "
-            "una variazione, se non indichi giorni valgono quelli del "
+            "Le ore lavorate in un giorno di riposo sono straordinari. I "
+            "giorni non di riposo sono quelli lavorativi: dividono le ore "
+            "settimanali per dare le ore di un giorno di assenza. In una "
+            "variazione, se non indichi giorni valgono quelli del "
             "contratto."
         ),
     )
@@ -505,6 +507,16 @@ class Contract(models.Model):
     @property
     def rest_days_label(self):
         return ", ".join(WEEKDAY_SHORT[d] for d in sorted(self.rest_day_set))
+
+    def daily_hours(self, rest=None):
+        """Ore di un giorno lavorativo: ore settimanali / giorni lavorativi.
+
+        E' quanto si conta per un giorno di malattia, ferie o permesso
+        intero senza turni. `rest` sostituisce i giorni di riposo (per una
+        variazione che usa quelli del contratto).
+        """
+        rest = self.rest_day_set if rest is None else rest
+        return Decimal(self.weekly_hours) / max(1, 7 - len(rest))
 
     def covers(self, day):
         return self.start_date <= day and (
@@ -567,7 +579,7 @@ class TimeOffRequest(models.Model):
     SICK = "sick"
     KINDS = [
         (OFF, "Off"),
-        (PERMISSION, "Permesso (ore)"),
+        (PERMISSION, "Permesso"),
         (VACATION, "Ferie"),
         (SICK, "Malattia"),
     ]
@@ -597,7 +609,17 @@ class TimeOffRequest(models.Model):
         "ore", max_digits=4, decimal_places=1, null=True, blank=True,
         validators=[MinValueValidator(Decimal("0.5")),
                     MaxValueValidator(Decimal("24"))],
-        help_text="Solo per i permessi: quante ore in quel giorno.",
+        help_text=(
+            "Solo per i permessi. Se lo lasci vuoto e' un giorno intero."
+        ),
+    )
+    credit_hours = models.DecimalField(
+        "ore conteggiate", max_digits=4, decimal_places=1, null=True,
+        blank=True, editable=False,
+        help_text=(
+            "Permesso di un giorno intero: le ore contate all'approvazione "
+            "(turni gia' programmati, altrimenti le ore del giorno)."
+        ),
     )
     note = models.CharField("note", max_length=255, blank=True)
     status = models.CharField(
@@ -637,6 +659,28 @@ class TimeOffRequest(models.Model):
     def is_open(self):
         return self.status in (self.PENDING, self.APPROVED)
 
+    @property
+    def is_whole_day_permission(self):
+        return self.kind == self.PERMISSION and not self.hours
+
+    @property
+    def removes_work(self):
+        """Assenza che toglie il lavoro: la persona e' in off quel giorno."""
+        return (
+            self.kind in (self.OFF, self.VACATION, self.SICK)
+            or self.is_whole_day_permission
+        )
+
+    @property
+    def hours_label(self):
+        if self.kind != self.PERMISSION:
+            return ""
+        if self.hours:
+            return f"{float(self.hours):g} h"
+        if self.credit_hours is not None:
+            return f"giorno intero ({float(self.credit_hours):g} h)"
+        return "giorno intero"
+
     def clean(self):
         if not (self.start_date and self.end_date):
             return
@@ -656,10 +700,6 @@ class TimeOffRequest(models.Model):
             if self.start_date != self.end_date:
                 raise ValidationError(
                     "Un permesso riguarda un solo giorno."
-                )
-            if not self.hours:
-                raise ValidationError(
-                    "Indica quante ore di permesso servono."
                 )
         elif self.hours:
             raise ValidationError(

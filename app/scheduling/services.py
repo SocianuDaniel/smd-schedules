@@ -10,12 +10,19 @@ from core.models import Location, Owner
 
 from .models import (
     DAY_START_HOUR, Company, Contract, DayOff, ShiftToReassign, StaffMember,
-    WorkShift,
+    TimeOffRequest, WorkShift,
 )
 
 DAY_NAMES = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"]
 DEFAULT_LOCATION_NAME = "Sede principale"
-OFF_LABELS = {"vacation": "FERIE", "sick": "MALATTIA", "off": "OFF"}
+OFF_LABELS = {
+    "vacation": "FERIE", "sick": "MALATTIA", "off": "OFF",
+    "permission": "PERMESSO",
+}
+CREDIT_LABELS = {
+    TimeOffRequest.VACATION: "ferie", TimeOffRequest.SICK: "malattia",
+    TimeOffRequest.PERMISSION: "permesso",
+}
 
 
 def get_or_create_company(user):
@@ -195,6 +202,56 @@ def terms_for_day(contracts, day):
     return variation.weekly_hours, rest, variation
 
 
+def default_day_hours(contracts, day):
+    """Ore di un giorno lavorativo (ore settimanali / giorni lavorativi).
+
+    None se non c'e' un contratto, o se il giorno e' di riposo.
+    """
+    weekly, rest, _ = terms_for_day(contracts, day)
+    if weekly is None or day.weekday() in rest:
+        return None
+    return Decimal(weekly) / max(1, 7 - len(rest))
+
+
+def absence_credits(company, first_day, last_day, contracts=None):
+    """Ore di assenza approvata da sommare a quelle lavorate.
+
+    Malattia e ferie valgono le ore di un giorno lavorativo; un permesso
+    le ore indicate, oppure (giorno intero) quelle contate all'approvazione.
+    I giorni di riposo non contano. Restituisce
+    {(id persona, giorno): (minuti, tipo)}.
+    """
+    if contracts is None:
+        contracts = contracts_between(company, first_day, last_day)
+    credits = {}
+    requests = TimeOffRequest.objects.filter(
+        company=company, status=TimeOffRequest.APPROVED,
+        kind__in=tuple(CREDIT_LABELS),
+        start_date__lte=last_day, end_date__gte=first_day,
+    )
+    for item in requests:
+        person_contracts = contracts.get(item.staff_id, [])
+        day = max(item.start_date, first_day)
+        while day <= min(item.end_date, last_day):
+            daily = default_day_hours(person_contracts, day)
+            if daily is not None:
+                if item.kind != TimeOffRequest.PERMISSION:
+                    hours = daily
+                elif item.hours:
+                    hours = item.hours
+                elif item.credit_hours is not None:
+                    hours = item.credit_hours
+                else:
+                    hours = daily
+                key = (item.staff_id, day)
+                before = credits.get(key, (0, item.kind))[0]
+                credits[key] = (
+                    before + int(round(float(hours) * 60)), item.kind,
+                )
+            day += timedelta(days=1)
+    return credits
+
+
 def staff_contracts(company, staff, today):
     """Contratto e variazioni di ogni persona, per la lista dipendenti.
 
@@ -273,6 +330,9 @@ def week_grid(company, monday, confirmed_only=False):
     contracts = contracts_between(
         company, monday, monday + timedelta(days=6)
     )
+    credits = absence_credits(
+        company, monday, monday + timedelta(days=6), contracts
+    )
 
     cells = defaultdict(lambda: defaultdict(list))
     hours = defaultdict(Decimal)
@@ -325,6 +385,7 @@ def week_grid(company, monday, confirmed_only=False):
         grid_cells = []
         contract_minutes = 0.0
         counted_minutes = 0
+        credit_minutes = 0
         rest_minutes = 0
         has_contract = False
         uncovered = False
@@ -332,9 +393,11 @@ def week_grid(company, monday, confirmed_only=False):
             worked = minutes[(person.pk, day)]
             weekly, rest, _ = terms_for_day(person_contracts, day)
             is_rest = False
+            credit, credit_kind = credits.get((person.pk, day), (0, None))
             ended = not person.employed_on(day)
             if ended:
                 weekly = None
+                credit = 0
             if weekly is None:
                 # Senza contratto quel giorno: nessun conteggio, solo avviso.
                 uncovered = uncovered or (worked > 0 and not ended)
@@ -346,6 +409,7 @@ def week_grid(company, monday, confirmed_only=False):
                     rest_minutes += worked
                 else:
                     counted_minutes += worked
+                    credit_minutes += credit
             grid_cells.append({
                 "date": day,
                 "shifts": cells[person.pk][day],
@@ -354,22 +418,25 @@ def week_grid(company, monday, confirmed_only=False):
                 "off_label": OFF_LABELS.get(
                     off_kinds.get((person.pk, day)), "OFF"
                 ),
+                "credit": _hours(credit) if credit else None,
+                "credit_label": CREDIT_LABELS.get(credit_kind, ""),
                 "rest": is_rest,
                 "rest_worked": _hours(worked if is_rest else 0),
                 "no_contract": weekly is None and worked > 0 and not ended,
                 "ended": ended,
             })
-        # Straordinario: il totale della settimana oltre le ore di contratto
-        # (un giorno lungo e uno corto si compensano) e, per intero, quello
-        # lavorato nei giorni di riposo.
+        # Straordinario: il totale della settimana (ore lavorate piu' ore di
+        # assenza) oltre le ore di contratto (un giorno lungo e uno corto si
+        # compensano) e, per intero, quello lavorato nei giorni di riposo.
         overtime = rest_minutes + max(
-            0, counted_minutes - round(contract_minutes)
+            0, counted_minutes + credit_minutes - round(contract_minutes)
         )
         variation = next((c for c in person_contracts if c.is_variation), None)
         rows.append({
             "staff": person,
             "cells": grid_cells,
             "hours": total,
+            "absence": _hours(credit_minutes),
             "contract": (
                 _hours(round(contract_minutes)) if has_contract else None
             ),

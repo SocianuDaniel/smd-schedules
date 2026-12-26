@@ -45,7 +45,7 @@
     <ul class="list-group">
         {% for item in requests %}
         <li class="list-group-item d-flex justify-content-between">
-            <span>{{ item.kind_label }} · {{ item.period }}{% if item.hours %} · {{ item.hours|floatformat:"-1" }} h{% endif %}</span>
+            <span>{{ item.kind_label }} · {{ item.period }}{% if item.hours_label %} · {{ item.hours_label }}{% endif %}</span>
             <span class="badge bg-secondary">{{ item.get_status_display }}</span>
         </li>
         {% empty %}

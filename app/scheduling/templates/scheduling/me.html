@@ -87,7 +87,7 @@
         {% for item in requests %}
         <li class="list-group-item d-flex justify-content-between align-items-center">
             <div>
-                <strong>{{ item.kind_label }}</strong> · {{ item.period }}{% if item.hours %} · {{ item.hours|floatformat:"-1" }} h{% endif %}
+                <strong>{{ item.kind_label }}</strong> · {{ item.period }}{% if item.hours_label %} · {{ item.hours_label }}{% endif %}
                 {% if item.decision_note %}<div class="small text-muted">Risposta: {{ item.decision_note }}</div>{% endif %}
             </div>
             <div class="d-flex gap-2 align-items-center">

@@ -51,7 +51,8 @@ class RequestModelTests(TestCase):
     def test_permission_rules(self):
         base = dict(kind=Req.PERMISSION, end_date=D(2026, 12, 21))
         self.build(hours=2, **base).full_clean()
-        for bad in (dict(hours=None), dict(hours=0), dict(hours=25),
+        self.build(hours=None, **base).full_clean()  # giorno intero
+        for bad in (dict(hours=25),
                     dict(hours=2, end_date=D(2026, 12, 22))):
             with self.assertRaises(ValidationError, msg=bad):
                 self.build(**{**base, **bad}).full_clean()
@@ -245,9 +246,10 @@ class EmployeeRequestViewTests(TestCase):
         self.post(end_date="")
         self.assertEqual(Req.objects.get().end_date, D(2099, 1, 5))
 
-    def test_permission_needs_hours(self):
+    def test_permission_hours_are_optional(self):
         self.post(kind="permission", end_date="", hours="")
-        self.assertFalse(Req.objects.exists())
+        self.assertTrue(Req.objects.get().is_whole_day_permission)
+        Req.objects.all().delete()
         self.post(kind="permission", end_date="", hours="2")
         self.assertEqual(Req.objects.get().hours, 2)
 
