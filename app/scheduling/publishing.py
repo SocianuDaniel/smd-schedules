@@ -88,39 +88,43 @@ def reopen(company, location, day, user, note=""):
     return bool(deleted)
 
 
-def week_days_to_confirm(company, monday):
+def week_days_to_confirm(company, monday, locations=None):
     """(sede, giorno) della settimana con turni e non ancora confermati."""
     tz = company.tz
     start = services.day_bounds(monday, tz)[0]
     end = services.day_bounds(monday + timedelta(days=7), tz)[0]
     confirmed = confirmed_set(company, monday, monday + timedelta(days=6))
     found = {}
-    for shift in company.shifts.filter(
-        start_at__gte=start, start_at__lt=end
-    ).select_related("location"):
+    shifts = company.shifts.filter(start_at__gte=start, start_at__lt=end)
+    if locations is not None:
+        shifts = shifts.filter(location__in=list(locations))
+    for shift in shifts.select_related("location"):
         day = services.business_day(shift.start_at, tz)
         if (shift.location_id, day) not in confirmed:
             found[(shift.location_id, day)] = (shift.location, day)
     return sorted(found.values(), key=lambda item: (item[1], item[0].name))
 
 
-def confirm_week(company, monday, user):
+def confirm_week(company, monday, user, locations=None):
     """Conferma tutti i giorni della settimana che hanno turni."""
     count = 0
-    for location, day in week_days_to_confirm(company, monday):
+    for location, day in week_days_to_confirm(company, monday, locations):
         if confirm(company, location, day, user, note="conferma settimana"):
             count += 1
     return count
 
 
-def reopen_week(company, monday, user):
+def reopen_week(company, monday, user, locations=None):
     """Riapre tutti i giorni confermati della settimana (quelli in bozza
     restano come sono)."""
     count = 0
-    for confirmation in DayConfirmation.objects.filter(
+    found = DayConfirmation.objects.filter(
         company=company, date__gte=monday,
         date__lte=monday + timedelta(days=6),
-    ).select_related("location"):
+    )
+    if locations is not None:
+        found = found.filter(location__in=list(locations))
+    for confirmation in found.select_related("location"):
         if reopen(company, confirmation.location, confirmation.date, user,
                   note="riapertura settimana"):
             count += 1

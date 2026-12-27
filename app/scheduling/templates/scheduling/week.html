@@ -47,7 +47,7 @@
         <div>
             <h2 class="mb-0">Turni</h2>
             <div class="text-muted">
-                {{ company.name }} &middot;
+                {{ company.name }}{% if place %} &middot; <strong>{{ place.name }}</strong>{% endif %} &middot;
                 {{ monday|date:"d/m/Y" }} &ndash; {{ sunday|date:"d/m/Y" }}
             </div>
         </div>
@@ -57,10 +57,17 @@
                 <a class="btn btn-outline-secondary" href="{{ today_url }}">Oggi</a>
                 <a class="btn btn-outline-secondary" href="{{ next_url }}">&rarr;</a>
             </div>
+            {% if show_places %}
+            <div class="btn-group" role="group" aria-label="Sede">
+                <a class="btn btn-outline-secondary{% if not place %} active{% endif %}" href="{{ all_url }}">Tutte le sedi</a>
+                {% for item, url in place_urls %}<a class="btn btn-outline-secondary{% if place.pk == item.pk %} active{% endif %}" href="{{ url }}">{{ item.name }}</a>{% endfor %}
+            </div>
+            {% endif %}
             {% if grid.has_drafts %}
             <form method="post" action="{% url 'scheduling:week-confirm' %}" class="d-inline" data-confirm="Confermare tutti i giorni della settimana con turni? I dipendenti li vedranno e riceveranno un avviso.">
                 {% csrf_token %}
                 <input type="hidden" name="week" value="{{ monday|date:'Y-m-d' }}">
+                {% if place %}<input type="hidden" name="location" value="{{ place.pk }}">{% endif %}
                 <button type="submit" class="btn btn-success">Conferma settimana</button>
             </form>
             {% endif %}
@@ -68,14 +75,16 @@
             <form method="post" action="{% url 'scheduling:week-reopen' %}" class="d-inline" data-confirm="Riaprire tutti i giorni confermati della settimana? I dipendenti non li vedranno finché non li confermi di nuovo.">
                 {% csrf_token %}
                 <input type="hidden" name="week" value="{{ monday|date:'Y-m-d' }}">
+                {% if place %}<input type="hidden" name="location" value="{{ place.pk }}">{% endif %}
                 <button type="submit" class="btn btn-outline-warning">Riapri settimana</button>
             </form>
             {% endif %}
-            <a class="btn btn-primary" href="{% url 'scheduling:day' %}">Pianifica giorno</a>
+            <a class="btn btn-primary" href="{% url 'scheduling:day' %}{% if place %}?location={{ place.pk }}{% endif %}">Pianifica giorno</a>
             <a class="btn btn-outline-primary" href="{% url 'scheduling:shift-add' %}">Nuovo turno</a>
             <form method="post" action="{% url 'scheduling:copy-week' %}" class="d-inline">
                 {% csrf_token %}
                 <input type="hidden" name="week" value="{{ monday|date:'Y-m-d' }}">
+                {% if place %}<input type="hidden" name="location" value="{{ place.pk }}">{% endif %}
                 <button type="submit" class="btn btn-outline-secondary">Copia sulla settimana dopo</button>
             </form>
             <div class="print-opts d-flex align-items-center gap-3 border rounded px-3" title="Cosa mostrare nel foglio stampato">
@@ -120,7 +129,7 @@
                     <th class="staff-col">Dipendente</th>
                     {% for day in grid.days %}
                         <th{% if day.date == today %} class="today-col"{% endif %}>
-                            <a href="{% url 'scheduling:day' %}?date={{ day.date|date:'Y-m-d' }}" class="text-decoration-none" title="Pianifica questo giorno">{{ day.name }} {{ day.date|date:"d/m" }}</a>{% if day.draft %}<div><span class="badge bg-secondary no-print" title="I dipendenti non vedono ancora questi orari">bozza</span></div>{% endif %}
+                            <a href="{% url 'scheduling:day' %}?date={{ day.date|date:'Y-m-d' }}{% if place %}&location={{ place.pk }}{% endif %}" class="text-decoration-none" title="Pianifica questo giorno">{{ day.name }} {{ day.date|date:"d/m" }}</a>{% if day.draft %}<div><span class="badge bg-secondary no-print" title="I dipendenti non vedono ancora questi orari">bozza</span></div>{% endif %}
                         </th>
                     {% endfor %}
                     <th class="hours-col">Ore</th>
@@ -160,6 +169,7 @@
                                 <input type="hidden" name="staff" value="{{ row.staff.pk }}">
                                 <input type="hidden" name="date" value="{{ cell.date|date:'Y-m-d' }}">
                                 <input type="hidden" name="week" value="{{ monday|date:'Y-m-d' }}">
+                {% if place %}<input type="hidden" name="location" value="{{ place.pk }}">{% endif %}
                                 <input type="hidden" name="action" value="clear">
                                 <button type="submit" class="btn btn-link btn-sm p-0 off-btn" title="Togli l'off">togli</button>
                             </form>
@@ -174,6 +184,7 @@
                                 <input type="hidden" name="staff" value="{{ row.staff.pk }}">
                                 <input type="hidden" name="date" value="{{ cell.date|date:'Y-m-d' }}">
                                 <input type="hidden" name="week" value="{{ monday|date:'Y-m-d' }}">
+                {% if place %}<input type="hidden" name="location" value="{{ place.pk }}">{% endif %}
                                 <input type="hidden" name="action" value="set">
                                 <button type="submit" class="btn btn-link btn-sm p-0 off-btn" title="Imposta off">&middot; off</button>
                             </form>
@@ -183,7 +194,7 @@
                     {% endfor %}
                     <td class="hours-col hours-cell {% if row.over %}text-danger fw-bold{% endif %}">
                         <span class="hours-val text-nowrap">
-                            {{ row.hours|floatformat:1 }}{% if row.absence %} <span class="text-muted" title="Ore di assenza (malattia, ferie, permessi)">+ {{ row.absence|floatformat:1 }}</span>{% endif %}
+                            {{ row.hours|floatformat:1 }}{% if row.absence %} <span class="text-muted" title="Ore di assenza (malattia, ferie, permessi)">+ {{ row.absence|floatformat:1 }}</span>{% endif %}{% if place and row.hours_all != row.hours %} <small class="text-muted" title="Ore in tutte le sedi: gli straordinari contano tutta la settimana">(tot. {{ row.hours_all|floatformat:1 }})</small>{% endif %}
                             {% if row.contract is not None %}/ {{ row.contract|floatformat:1 }}{% endif %}
                             {% if row.change %}<span title="Variazione dal {{ row.change.start_date|date:'d/m/Y' }} al {{ row.change.end_date|date:'d/m/Y' }}{% if row.change.note %}: {{ row.change.note }}{% endif %}">*</span>{% endif %}
                         </span>

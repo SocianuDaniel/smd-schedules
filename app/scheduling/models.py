@@ -167,6 +167,11 @@ class StaffMember(models.Model):
         ids = {place.pk for place in self.locations.all()}
         return not ids or location.pk in ids
 
+    def works_at_any(self, location_ids):
+        """Abbinato ad almeno una delle sedi (o a nessuna: a tutte)."""
+        ids = {place.pk for place in self.locations.all()}
+        return not ids or bool(ids & set(location_ids))
+
     def employed_on(self, day):
         return self.end_date is None or day <= self.end_date
 

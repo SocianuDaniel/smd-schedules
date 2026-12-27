@@ -72,9 +72,21 @@ def staff_required(view):
     return wrapper
 
 
-def _week_url(day):
+def _week_url(day, location=None):
     monday = services.monday_of(day)
-    return f"{reverse('scheduling:week')}?week={monday.isoformat()}"
+    url = f"{reverse('scheduling:week')}?week={monday.isoformat()}"
+    if location is not None:
+        url += f"&location={location.pk}"
+    return url
+
+
+def _week_filter(request, source):
+    """Sedi tra cui scegliere, la sede scelta (o None) e l'elenco di sedi
+    con cui filtrare (None = tutte)."""
+    places = list(request.company.owner.locations.order_by("name", "id"))
+    value = str(source.get("location", ""))
+    chosen = next((p for p in places if str(p.pk) == value), None)
+    return places, chosen, ([chosen] if chosen else None)
 
 
 def _shift_week_url(shift, company):
@@ -92,15 +104,21 @@ def _day_url(day, location=None):
 @company_required
 def week(request):
     monday = services.parse_week(request.GET.get("week"))
-    grid = services.week_grid(request.company, monday)
+    places, chosen, only = _week_filter(request, request.GET)
+    grid = services.week_grid(request.company, monday, locations=only)
     context = {
         "company": request.company,
         "monday": monday,
         "sunday": monday + timedelta(days=6),
         "grid": grid,
-        "prev_url": _week_url(monday - timedelta(days=7)),
-        "next_url": _week_url(monday + timedelta(days=7)),
-        "today_url": _week_url(date.today()),
+        "places": places,
+        "show_places": len(places) > 1,
+        "place": chosen,
+        "all_url": _week_url(monday),
+        "place_urls": [(p, _week_url(monday, p)) for p in places],
+        "prev_url": _week_url(monday - timedelta(days=7), chosen),
+        "next_url": _week_url(monday + timedelta(days=7), chosen),
+        "today_url": _week_url(date.today(), chosen),
         "today": timezone.localdate(timezone=request.company.tz),
         "has_staff": request.company.staff.filter(is_active=True).exists(),
         "to_reassign": leave.to_reassign(request.company).count(),
@@ -228,6 +246,7 @@ def day_off(request):
 @require_POST
 def copy_week(request):
     monday = services.parse_week(request.POST.get("week"))
+    _, chosen, only = _week_filter(request, request.POST)
     target = monday + timedelta(days=7)
     if publishing.confirmed_set(
         request.company, target, target + timedelta(days=6)
@@ -237,8 +256,8 @@ def copy_week(request):
             "La settimana successiva ha giorni gia' confermati: riaprili "
             "prima di copiare i turni.",
         )
-        return redirect(_week_url(monday))
-    copied, skipped = services.copy_week(request.company, monday)
+        return redirect(_week_url(monday, chosen))
+    copied, skipped = services.copy_week(request.company, monday, only)
     if copied:
         messages.success(
             request, f"Copiati {copied} turni sulla settimana successiva."
@@ -251,7 +270,7 @@ def copy_week(request):
             f"{skipped} turni non sono stati copiati perche' in conflitto "
             "con turni gia' presenti o con giorni di off.",
         )
-    return redirect(_week_url(monday + timedelta(days=7)))
+    return redirect(_week_url(monday + timedelta(days=7), chosen))
 
 
 def _pick_location(locations, value):
@@ -453,7 +472,10 @@ def day_reopen(request):
 def week_confirm(request):
     """Conferma tutti i giorni della settimana che hanno dei turni."""
     monday = services.parse_week(request.POST.get("week"))
-    count = publishing.confirm_week(request.company, monday, request.user)
+    _, chosen, only = _week_filter(request, request.POST)
+    count = publishing.confirm_week(
+        request.company, monday, request.user, only
+    )
     if count:
         messages.success(
             request,
@@ -461,7 +483,7 @@ def week_confirm(request):
         )
     else:
         messages.info(request, "Non ci sono giorni da confermare.")
-    return redirect(_week_url(monday))
+    return redirect(_week_url(monday, chosen))
 
 
 @company_required
@@ -469,7 +491,10 @@ def week_confirm(request):
 def week_reopen(request):
     """Riapre tutti i giorni confermati della settimana."""
     monday = services.parse_week(request.POST.get("week"))
-    count = publishing.reopen_week(request.company, monday, request.user)
+    _, chosen, only = _week_filter(request, request.POST)
+    count = publishing.reopen_week(
+        request.company, monday, request.user, only
+    )
     if count:
         messages.info(
             request,
@@ -478,7 +503,7 @@ def week_reopen(request):
         )
     else:
         messages.info(request, "Non ci sono giorni confermati da riaprire.")
-    return redirect(_week_url(monday))
+    return redirect(_week_url(monday, chosen))
 
 
 @company_required

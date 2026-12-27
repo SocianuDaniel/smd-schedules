@@ -291,11 +291,14 @@ def _hours(minutes):
     return (Decimal(minutes) / 60).quantize(Decimal("0.1"))
 
 
-def week_grid(company, monday, confirmed_only=False):
+def week_grid(company, monday, confirmed_only=False, locations=None):
     """Dati per il calendario: una riga per persona, una cella per giorno.
 
     Con `confirmed_only` (vista dei dipendenti) ci sono solo i turni dei
     giorni confermati. Per il titolare ogni giorno dice se e' in bozza.
+    Con `locations` si vedono solo i turni di quelle sedi e le persone
+    abbinate; gli straordinari restano quelli di tutta la settimana, in
+    qualunque sede abbia lavorato la persona.
     """
     from . import publishing
 
@@ -303,7 +306,7 @@ def week_grid(company, monday, confirmed_only=False):
     start = day_bounds(monday, tz)[0]
     end = day_bounds(monday + timedelta(days=7), tz)[0]
 
-    shifts = list(
+    base = list(
         company.shifts.filter(start_at__gte=start, start_at__lt=end)
         .select_related("location", "task")
         .order_by("start_at")
@@ -311,13 +314,20 @@ def week_grid(company, monday, confirmed_only=False):
     confirmed = publishing.confirmed_set(
         company, monday, monday + timedelta(days=6)
     )
+    if confirmed_only:
+        base = publishing.visible(company, base, confirmed)
+    place_ids = (
+        None if locations is None else {place.pk for place in locations}
+    )
+    shifts = [
+        shift for shift in base
+        if place_ids is None or shift.location_id in place_ids
+    ]
     drafts = {
         business_day(shift.start_at, tz) for shift in shifts
         if (shift.location_id, business_day(shift.start_at, tz))
         not in confirmed
     }
-    if confirmed_only:
-        shifts = publishing.visible(company, shifts, confirmed)
     show_location = company.owner.locations.count() > 1
     off = days_off(company, monday, monday + timedelta(days=6))
     off_kinds = {
@@ -336,7 +346,13 @@ def week_grid(company, monday, confirmed_only=False):
 
     cells = defaultdict(lambda: defaultdict(list))
     hours = defaultdict(Decimal)
+    hours_all = defaultdict(Decimal)
     minutes = defaultdict(int)
+    for shift in base:
+        hours_all[shift.staff_id] += shift.net_hours
+        minutes[(shift.staff_id, business_day(shift.start_at, tz))] += (
+            shift.net_minutes
+        )
     for shift in shifts:
         local_start = shift.start_at.astimezone(tz)
         local_end = shift.end_at.astimezone(tz)
@@ -353,15 +369,17 @@ def week_grid(company, monday, confirmed_only=False):
             "hours": shift.net_hours,
         })
         hours[shift.staff_id] += shift.net_hours
-        minutes[(shift.staff_id, business_day(shift.start_at, tz))] += (
-            shift.net_minutes
-        )
 
     # Chi non ha nessun contratto in questa settimana non si mostra, a meno
     # che abbia dei turni (ad esempio a fine contratto).
     everyone = list(company.staff.filter(
         Q(is_active=True) | Q(pk__in=list(cells.keys()))
-    ))
+    ).prefetch_related("locations"))
+    if place_ids is not None:
+        everyone = [
+            person for person in everyone
+            if person.pk in cells or person.works_at_any(place_ids)
+        ]
     # Chi ha finito il rapporto prima di questa settimana non compare,
     # a meno che abbia turni: lo storico resta in quelle settimane.
     everyone = [
@@ -436,6 +454,7 @@ def week_grid(company, monday, confirmed_only=False):
             "staff": person,
             "cells": grid_cells,
             "hours": total,
+            "hours_all": hours_all[person.pk],
             "absence": _hours(credit_minutes),
             "contract": (
                 _hours(round(contract_minutes)) if has_contract else None
@@ -465,7 +484,7 @@ def _shift_by_week(moment, tz):
     return local.replace(tzinfo=tz)
 
 
-def copy_week(company, source_monday):
+def copy_week(company, source_monday, locations=None):
     """Copia i turni della settimana su quella successiva.
 
     I turni che non si possono creare (persona non piu' attiva, conflitti
@@ -478,6 +497,8 @@ def copy_week(company, source_monday):
     source = company.shifts.filter(
         start_at__gte=start, start_at__lt=end, staff__is_active=True
     ).select_related("staff", "location", "task")
+    if locations is not None:
+        source = source.filter(location__in=list(locations))
 
     copied = skipped = 0
     for shift in source:
