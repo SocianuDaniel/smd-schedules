@@ -50,3 +50,16 @@ class SeoTests(TestCase):
         page = self.client.get(reverse("home:demo"), HTTP_HOST="testserver")
         self.assertContains(
             page, '<link rel="canonical" href="https://bacheko.it/demo/">')
+
+
+class SelfHostedAssetsTests(TestCase):
+    def test_bootstrap_is_served_by_the_site_not_a_cdn(self):
+        page = self.client.get("/")
+        self.assertContains(page, "home/vendor/bootstrap/bootstrap.min.css")
+        self.assertContains(
+            page, "home/vendor/bootstrap/bootstrap.bundle.min.js"
+        )
+        self.assertNotContains(page, "cdn.jsdelivr.net")
+        self.assertNotIn(
+            "cdn.jsdelivr.net", page["Content-Security-Policy"]
+        )

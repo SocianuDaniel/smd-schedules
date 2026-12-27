@@ -6,13 +6,13 @@ from django.conf import settings
 
 POLICY = (
     "default-src 'self'; "
-    "script-src 'self' 'nonce-{nonce}' https://cdn.jsdelivr.net "
+    "script-src 'self' 'nonce-{nonce}' "
     "https://kit.fontawesome.com https://www.google.com/recaptcha/ "
     "https://www.gstatic.com/recaptcha/; "
-    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net "
+    "style-src 'self' 'unsafe-inline' "
     "https://fonts.googleapis.com https://ka-f.fontawesome.com; "
     "font-src 'self' data: https://fonts.gstatic.com "
-    "https://ka-f.fontawesome.com https://cdn.jsdelivr.net; "
+    "https://ka-f.fontawesome.com; "
     "img-src 'self' data: https://www.gstatic.com https://www.google.com; "
     "connect-src 'self' https://ka-f.fontawesome.com "
     "https://www.google.com; "
