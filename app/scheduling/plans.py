@@ -29,6 +29,7 @@ PLANS = {
         "max_templates": 3,
         "org_units": False,
         "clock_in": False,
+        "managers": False,
     },
     "pro": {
         "label": "Pro",
@@ -39,6 +40,7 @@ PLANS = {
         "max_templates": 20,
         "org_units": False,
         "clock_in": True,
+        "managers": True,
     },
     "business": {
         "label": "Business",
@@ -49,6 +51,7 @@ PLANS = {
         "max_templates": None,  # nessun limite
         "org_units": True,
         "clock_in": True,
+        "managers": True,
     },
 }
 

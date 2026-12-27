@@ -105,11 +105,11 @@
     {% if to_reassign %}
         <div class="alert alert-danger">
             <strong>Urgente:</strong> {{ to_reassign }} turn{{ to_reassign|pluralize:"o,i" }} cancellat{{ to_reassign|pluralize:"o,i" }} per assenze o fine rapporto, da riassegnare.
-            <a href="{% url 'smd-dash:dash' %}#da-riassegnare" class="alert-link">Vedi l'elenco</a>
+            {% if not request.manager %}<a href="{% url 'smd-dash:dash' %}#da-riassegnare" class="alert-link">Vedi l'elenco</a>{% endif %}
         </div>
     {% endif %}
 
-    {% if not has_staff %}
+    {% if not has_staff and not request.manager %}
         <div class="alert alert-info">
             Per iniziare, <a href="{% url 'scheduling:staff-add' %}">aggiungi i tuoi dipendenti</a>.
         </div>
@@ -118,7 +118,7 @@
     {% if grid.hidden %}
         <div class="small text-muted mb-2 no-print">
             Non mostrati, senza contratto in questa settimana:
-            {% for person in grid.hidden %}<a href="{% url 'scheduling:staff-contracts' person.pk %}">{{ person }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.
+            {% for person in grid.hidden %}{% if request.manager %}{{ person }}{% else %}<a href="{% url 'scheduling:staff-contracts' person.pk %}">{{ person }}</a>{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}.
         </div>
     {% endif %}
 

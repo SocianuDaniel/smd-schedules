@@ -131,6 +131,15 @@ class StaffMember(models.Model):
             "Le sedi in cui lavora. Nessuna spunta: tutte le sedi."
         ),
     )
+    manages = models.ManyToManyField(
+        "core.Location", blank=True, related_name="managers",
+        verbose_name="pianifica le sedi",
+        help_text=(
+            "Preposto: puo' creare e modificare i turni, confermare gli "
+            "orari e rispondere alle richieste dei dipendenti di queste "
+            "sedi. Serve che abbia l'accesso."
+        ),
+    )
     email_notifications = models.BooleanField(
         "ricevi gli avvisi anche per email", default=True
     )

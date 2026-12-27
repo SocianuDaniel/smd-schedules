@@ -79,15 +79,28 @@ def staff_user(person):
 
 # --- richieste -----------------------------------------------------------
 
+def deciders(company, person):
+    """Chi risponde alle richieste di `person`: il titolare e i preposti
+    delle sue sedi."""
+    from . import services
+
+    users = [owner_user(company)]
+    users += [
+        manager.user for manager in services.managers_for(company, person)
+    ]
+    return users
+
+
 def request_created(item):
-    """Un dipendente ha fatto una richiesta: avvisa il titolare."""
-    notify(
-        owner_user(item.company), item.company, Notification.REQUEST,
-        f"Nuova richiesta di {item.staff}",
-        f"{item.kind_label} · {item.period}"
-        + (f" · {item.note}" if item.note else ""),
-        reverse("scheduling:requests"),
-    )
+    """Un dipendente ha fatto una richiesta: avvisa chi decide."""
+    for user in deciders(item.company, item.staff):
+        notify(
+            user, item.company, Notification.REQUEST,
+            f"Nuova richiesta di {item.staff}",
+            f"{item.kind_label} · {item.period}"
+            + (f" · {item.note}" if item.note else ""),
+            reverse("scheduling:requests"),
+        )
 
 
 def request_decided(item, cancelled_shifts=0, by_owner_entry=False):
@@ -171,12 +184,13 @@ def swap_answered(swap, accepted):
             _swap_text(swap) + " · Ora serve l'approvazione del titolare.",
             reverse("scheduling:my-swaps"),
         )
-        notify(
-            owner_user(swap.company), swap.company, Notification.REQUEST,
-            f"Scambio turno da approvare: {swap.requester} e "
-            f"{swap.colleague}",
-            _swap_text(swap), reverse("scheduling:swaps"),
-        )
+        for decider in deciders(swap.company, swap.requester):
+            notify(
+                decider, swap.company, Notification.REQUEST,
+                f"Scambio turno da approvare: {swap.requester} e "
+                f"{swap.colleague}",
+                _swap_text(swap), reverse("scheduling:swaps"),
+            )
     else:
         notify(
             user, swap.company, Notification.DECISION,

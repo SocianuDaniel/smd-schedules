@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from core.forms import AddCSSClassToFormFields
 
-from . import services
+from . import plans, services
 from .models import (
     Company, Contract, LeaveBalance, ShiftSwap, StaffMember, Task,
     TimeOffRequest, WEEKDAYS, WorkShift,
@@ -24,10 +24,11 @@ class StaffForm(AddCSSClassToFormFields, forms.ModelForm):
         model = StaffMember
         fields = [
             "first_name", "last_name", "email", "job_title", "locations",
-            "is_active", "end_date",
+            "manages", "is_active", "end_date",
         ]
         widgets = {
             "locations": InlineCheckboxes,
+            "manages": InlineCheckboxes,
             "end_date": forms.DateInput(
                 attrs={"type": "date"}, format="%Y-%m-%d"),
         }
@@ -69,6 +70,13 @@ class StaffForm(AddCSSClassToFormFields, forms.ModelForm):
         # (limite del piano) la trovano durante la validazione.
         self.instance.company = company
         places = company.owner.locations.order_by("name", "id")
+        if not plans.allows(company, "managers") or not places.exists():
+            del self.fields["manages"]
+        else:
+            self.fields["manages"].queryset = places
+            self.fields["manages"].required = False
+            self.fields["manages"].label = "Preposto delle sedi"
+            self.fields["manages"].widget.attrs["class"] = "form-check-input"
         if places.count() < 2:
             # Con una sede sola non c'e' niente da scegliere.
             del self.fields["locations"]
@@ -170,14 +178,17 @@ class ShiftForm(AddCSSClassToFormFields, forms.Form):
     )
     note = forms.CharField(label="Note", max_length=255, required=False)
 
-    def __init__(self, *args, company, instance=None, **kwargs):
+    def __init__(self, *args, company, instance=None, locations=None,
+                 people=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.company = company
         self.instance = instance or WorkShift(company=company)
 
-        people = company.staff.filter(is_active=True)
+        # `people` e `locations` restringono la scelta (preposto).
+        base = company.staff.all() if people is None else people
+        people = base.filter(is_active=True)
         if instance is not None:
-            people = company.staff.filter(
+            people = base.filter(
                 Q(is_active=True) | Q(pk=instance.staff_id)
             )
         self.fields["staff"].queryset = people
@@ -189,7 +200,9 @@ class ShiftForm(AddCSSClassToFormFields, forms.Form):
             lambda task: f"{task.name} ({task.location.name})"
         )
 
-        locations = company.owner.locations.all()
+        locations = (
+            company.owner.locations.all() if locations is None else locations
+        )
         self.fields["location"].queryset = locations
         if locations.count() == 1:
             # Piano gratuito: una sola sede, niente da scegliere.
@@ -308,10 +321,11 @@ class OwnerTimeOffForm(AddCSSClassToFormFields, forms.ModelForm):
             "start_date": forms.DateInput(attrs={"type": "date"}),
         }
 
-    def __init__(self, *args, company, **kwargs):
+    def __init__(self, *args, company, people=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.instance.company = company
-        self.fields["staff"].queryset = company.staff.filter(is_active=True)
+        base = company.staff.all() if people is None else people
+        self.fields["staff"].queryset = base.filter(is_active=True)
 
     def clean(self):
         data = super().clean()

@@ -1,3 +1,4 @@
+from . import plans, services
 from .models import (
     Company, Notification, ShiftSwap, StaffMember, TimeOffRequest,
 )
@@ -20,9 +21,24 @@ def notifications(request):
         found["pending_swaps"] = ShiftSwap.objects.filter(
             company=company, status=ShiftSwap.WAITING_OWNER
         ).count()
-    person = StaffMember.objects.filter(user=user, is_active=True).first()
+    person = StaffMember.objects.filter(
+        user=user, is_active=True
+    ).select_related("company").first()
     if person is not None:
         found["incoming_swaps"] = ShiftSwap.objects.filter(
             colleague=person, status=ShiftSwap.WAITING_COLLEAGUE
         ).count()
+        places = list(person.manages.all())
+        if places and plans.allows(person.company, "managers"):
+            # Preposto: richieste e scambi in attesa delle sue sedi.
+            mine = services.staff_in_locations(person.company, places)
+            found["is_manager"] = True
+            found["pending_requests"] = TimeOffRequest.objects.filter(
+                company=person.company, status=TimeOffRequest.PENDING,
+                staff__in=mine,
+            ).count()
+            found["pending_swaps"] = ShiftSwap.objects.filter(
+                company=person.company, status=ShiftSwap.WAITING_OWNER,
+                requester__in=mine,
+            ).count()
     return found

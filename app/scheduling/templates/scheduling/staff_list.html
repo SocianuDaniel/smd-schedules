@@ -26,7 +26,7 @@
         <tbody>
             {% for person in staff %}
             <tr>
-                <td>{{ person }}</td>
+                <td>{{ person }}{% for place in person.manages.all %}{% if forloop.first %}<div class="small"><span class="badge bg-primary">Preposto</span> {% endif %}{{ place.name }}{% if not forloop.last %}, {% endif %}{% if forloop.last %}</div>{% endif %}{% endfor %}</td>
                 <td>{{ person.job_title }}</td>
                 {% if company.owner.locations.count > 1 %}<td>{% for place in person.locations.all %}<span class="badge bg-light text-dark border">{{ place.name }}</span> {% empty %}<span class="text-muted">tutte</span>{% endfor %}</td>{% endif %}
                 <td>

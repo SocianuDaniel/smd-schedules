@@ -50,6 +50,64 @@ def company_required(view):
     return wrapper
 
 
+def planner_required(view):
+    """Titolare, oppure preposto: un dipendente abilitato a pianificare
+    alcune sedi (piani Pro e Business).
+
+    Imposta `request.company`, `request.manager` (None per il titolare),
+    `request.scope_locations` (le sedi che puo' pianificare) e
+    `request.scope_staff` (le persone di quelle sedi). Ogni vista cerca
+    i dati solo dentro questi limiti.
+    """
+    @wraps(view)
+    @login_required
+    def wrapper(request, *args, **kwargs):
+        company = services.get_or_create_company(request.user)
+        if company is not None:
+            request.company = company
+            request.manager = None
+            request.scope_locations = list(
+                company.owner.locations.order_by("name", "id")
+            )
+            request.scope_staff = company.staff.all()
+            services.close_ended_staff(company)
+            plans.check_expiry(company)
+            return view(request, *args, **kwargs)
+        person = StaffMember.objects.filter(
+            user=request.user, is_active=True
+        ).select_related("company").first()
+        places = (
+            list(person.manages.order_by("name", "id"))
+            if person is not None
+            and plans.allows(person.company, "managers") else []
+        )
+        if not places:
+            messages.error(request, "Non hai accesso a questa pagina.")
+            return redirect("home:home")
+        request.company = person.company
+        request.manager = person
+        request.staff = person
+        request.scope_locations = places
+        request.scope_staff = services.staff_in_locations(
+            person.company, places
+        )
+        services.close_ended_staff(person.company)
+        return view(request, *args, **kwargs)
+    return wrapper
+
+
+def _form_scope(request):
+    """Limiti per i form dei turni: nessuno per il titolare."""
+    if request.manager is None:
+        return {}
+    return {
+        "locations": request.company.owner.locations.filter(
+            pk__in=[place.pk for place in request.scope_locations]
+        ),
+        "people": request.scope_staff,
+    }
+
+
 def staff_required(view):
     """Area del dipendente: serve un account collegato a una scheda attiva.
 
@@ -83,10 +141,13 @@ def _week_url(day, location=None):
 def _week_filter(request, source):
     """Sedi tra cui scegliere, la sede scelta (o None) e l'elenco di sedi
     con cui filtrare (None = tutte)."""
-    places = list(request.company.owner.locations.order_by("name", "id"))
+    places = list(request.scope_locations)
     value = str(source.get("location", ""))
     chosen = next((p for p in places if str(p.pk) == value), None)
-    return places, chosen, ([chosen] if chosen else None)
+    if chosen:
+        return places, chosen, [chosen]
+    # Il titolare senza scelta vede tutto; il preposto le sue sedi.
+    return places, None, (places if request.manager else None)
 
 
 def _shift_week_url(shift, company):
@@ -101,7 +162,7 @@ def _day_url(day, location=None):
     return url
 
 
-@company_required
+@planner_required
 def week(request):
     monday = services.parse_week(request.GET.get("week"))
     places, chosen, only = _week_filter(request, request.GET)
@@ -121,7 +182,9 @@ def week(request):
         "today_url": _week_url(date.today(), chosen),
         "today": timezone.localdate(timezone=request.company.tz),
         "has_staff": request.company.staff.filter(is_active=True).exists(),
-        "to_reassign": leave.to_reassign(request.company).count(),
+        "to_reassign": leave.to_reassign(request.company).filter(
+            staff__in=request.scope_staff
+        ).count(),
     }
     return render(request, "scheduling/week.html", context)
 
@@ -149,12 +212,13 @@ def _locked(company, location_id, moment):
     ).exists()
 
 
-@company_required
+@planner_required
 def shift_create(request):
     form = ShiftForm(
         request.POST or None,
         company=request.company,
         initial=_initial_from_query(request),
+        **_form_scope(request),
     )
     if request.method == "POST" and form.is_valid():
         new = form.instance
@@ -171,12 +235,16 @@ def shift_create(request):
     })
 
 
-@company_required
+@planner_required
 def shift_edit(request, pk):
-    shift = get_object_or_404(WorkShift, pk=pk, company=request.company)
+    shift = get_object_or_404(
+        WorkShift, pk=pk, company=request.company,
+        location__in=request.scope_locations,
+    )
     old = (shift.location_id, shift.start_at)
     form = ShiftForm(
-        request.POST or None, company=request.company, instance=shift
+        request.POST or None, company=request.company, instance=shift,
+        **_form_scope(request),
     )
     if request.method == "POST" and form.is_valid():
         new = form.instance
@@ -195,9 +263,12 @@ def shift_edit(request, pk):
     })
 
 
-@company_required
+@planner_required
 def shift_delete(request, pk):
-    shift = get_object_or_404(WorkShift, pk=pk, company=request.company)
+    shift = get_object_or_404(
+        WorkShift, pk=pk, company=request.company,
+        location__in=request.scope_locations,
+    )
     start = shift.start_at.astimezone(request.company.tz)
     back = _shift_week_url(shift, request.company)
     if request.method == "POST":
@@ -214,14 +285,14 @@ def shift_delete(request, pk):
     })
 
 
-@company_required
+@planner_required
 @require_POST
 def day_off(request):
     """Mette o toglie l'off di una persona in un giorno (dalla settimana)."""
     monday = services.parse_week(request.POST.get("week"))
     person = None
     if request.POST.get("staff", "").isdigit():
-        person = request.company.staff.filter(
+        person = request.scope_staff.filter(
             pk=int(request.POST["staff"])
         ).first()
     try:
@@ -242,7 +313,7 @@ def day_off(request):
     return redirect(_week_url(day))
 
 
-@company_required
+@planner_required
 @require_POST
 def copy_week(request):
     monday = services.parse_week(request.POST.get("week"))
@@ -282,12 +353,12 @@ def _pick_location(locations, value):
     return locations[0]
 
 
-@company_required
+@planner_required
 def day(request):
     """Pianificazione di un giorno con la timeline."""
     company = request.company
     chosen = services.parse_day(request.GET.get("date"), company)
-    locations = list(company.owner.locations.order_by("name", "id"))
+    locations = list(request.scope_locations)
     location = _pick_location(locations, request.GET.get("location"))
 
     return render(request, "scheduling/day.html", {
@@ -328,13 +399,13 @@ def day(request):
     })
 
 
-@company_required
+@planner_required
 @require_POST
 def day_hours(request):
     """Imposta (o toglie) l'orario di apertura e chiusura di un giorno."""
     company = request.company
     chosen = services.parse_day(request.POST.get("date"), company)
-    locations = list(company.owner.locations.order_by("name", "id"))
+    locations = list(request.scope_locations)
     location = _pick_location(locations, request.POST.get("location"))
     back = redirect(_day_url(chosen, location))
     if request.POST.get("action") == "reset":
@@ -364,12 +435,12 @@ def day_hours(request):
     return back
 
 
-@company_required
+@planner_required
 def day_print(request):
     """Pagina pulita da stampare con i turni salvati di un giorno."""
     company = request.company
     chosen = services.parse_day(request.GET.get("date"), company)
-    locations = list(company.owner.locations.order_by("name", "id"))
+    locations = list(request.scope_locations)
     location = _pick_location(locations, request.GET.get("location"))
     return render(request, "scheduling/day_print.html", {
         "company": company,
@@ -383,7 +454,7 @@ def day_print(request):
     })
 
 
-@company_required
+@planner_required
 @require_POST
 def day_save(request):
     """Salva la timeline di un giorno (JSON). Tutto o niente."""
@@ -407,7 +478,9 @@ def day_save(request):
     location_id = payload.get("location")
     location = None
     if isinstance(location_id, int) and not isinstance(location_id, bool):
-        location = company.owner.locations.filter(pk=location_id).first()
+        location = next(
+            (p for p in request.scope_locations if p.pk == location_id), None
+        )
     if location is None:
         return fail("Sede non valida.", status=404)
 
@@ -424,16 +497,15 @@ def day_save(request):
 
 def _day_target(request):
     """Giorno e sede di un POST dal planner: (giorno, sede) o (None, None)."""
-    company = request.company
     try:
         chosen = date.fromisoformat(request.POST.get("date", ""))
     except ValueError:
         return None, None
-    locations = list(company.owner.locations.order_by("name", "id"))
+    locations = list(request.scope_locations)
     return chosen, _pick_location(locations, request.POST.get("location"))
 
 
-@company_required
+@planner_required
 @require_POST
 def day_confirm(request):
     """Conferma gli orari del giorno: da ora i dipendenti li vedono."""
@@ -449,7 +521,7 @@ def day_confirm(request):
     return redirect(_day_url(chosen, location))
 
 
-@company_required
+@planner_required
 @require_POST
 def day_reopen(request):
     """Riapre il giorno per modificarlo: i dipendenti non lo vedono finche'
@@ -467,7 +539,7 @@ def day_reopen(request):
     return redirect(_day_url(chosen, location))
 
 
-@company_required
+@planner_required
 @require_POST
 def week_confirm(request):
     """Conferma tutti i giorni della settimana che hanno dei turni."""
@@ -486,7 +558,7 @@ def week_confirm(request):
     return redirect(_week_url(monday, chosen))
 
 
-@company_required
+@planner_required
 @require_POST
 def week_reopen(request):
     """Riapre tutti i giorni confermati della settimana."""
@@ -565,7 +637,9 @@ def template_save(request):
         location_id = payload.get("location")
         location = None
         if isinstance(location_id, int) and not isinstance(location_id, bool):
-            location = company.owner.locations.filter(pk=location_id).first()
+            location = request.company.owner.locations.filter(
+                pk=location_id
+            ).first()
         if location is None:
             raise daytemplates.TemplateError("Sede non valida.", status=404)
         templates = daytemplates.save_from_day(
@@ -817,10 +891,12 @@ def my_request_cancel(request, pk):
     return redirect("scheduling:me")
 
 
-@company_required
+@planner_required
 def requests_list(request):
     status = request.GET.get("status", TimeOffRequest.PENDING)
-    items = request.company.time_off_requests.select_related("staff")
+    items = request.company.time_off_requests.filter(
+        staff__in=request.scope_staff
+    ).select_related("staff")
     if status in dict(TimeOffRequest.STATUSES):
         items = items.filter(status=status)
     else:
@@ -839,11 +915,12 @@ def requests_list(request):
     })
 
 
-@company_required
+@planner_required
 @require_POST
 def request_decide(request, pk):
     item = get_object_or_404(
-        TimeOffRequest, pk=pk, company=request.company
+        TimeOffRequest, pk=pk, company=request.company,
+        staff__in=request.scope_staff,
     )
     action = request.POST.get("action")
     note = request.POST.get("note", "").strip()[:255]
@@ -874,7 +951,7 @@ def request_decide(request, pk):
     return back
 
 
-@company_required
+@planner_required
 def request_add(request):
     """Il titolare registra un'assenza per conto di un dipendente."""
     initial = {}
@@ -885,7 +962,8 @@ def request_add(request):
     today = timezone.localdate(timezone=request.company.tz)
     initial.setdefault("start_date", today)
     form = OwnerTimeOffForm(
-        request.POST or None, company=request.company, initial=initial
+        request.POST or None, company=request.company, initial=initial,
+        people=request.scope_staff,
     )
     if request.method == "POST" and form.is_valid():
         item = form.save()
@@ -932,11 +1010,12 @@ def staff_balance(request, pk):
     })
 
 
-@company_required
+@planner_required
 @require_POST
 def reassign_done(request, pk):
     item = get_object_or_404(
-        ShiftToReassign, pk=pk, company=request.company
+        ShiftToReassign, pk=pk, company=request.company,
+        staff__in=request.scope_staff,
     )
     if item.resolved_at is None:
         item.resolved_at = timezone.now()
@@ -1106,9 +1185,11 @@ def my_swap_new(request):
 
 
 def _swap_action(request, pk, action):
-    swap = get_object_or_404(
-        ShiftSwap, pk=pk, company=request.company
-    )
+    swaps_scope = getattr(request, "scope_staff", None)
+    found = ShiftSwap.objects.filter(pk=pk, company=request.company)
+    if swaps_scope is not None:
+        found = found.filter(requester__in=swaps_scope)
+    swap = get_object_or_404(found)
     try:
         action(swap)
     except SwapError as error:
@@ -1143,10 +1224,12 @@ def my_swap_cancel(request, pk):
     return redirect("scheduling:my-swaps")
 
 
-@company_required
+@planner_required
 def swaps_list(request):
     tz = request.company.tz
-    base = _swap_queryset(request.company.shift_swaps.all())
+    base = _swap_queryset(request.company.shift_swaps.filter(
+        requester__in=request.scope_staff
+    ))
     waiting = _swap_rows(
         list(base.filter(status=ShiftSwap.WAITING_OWNER)), tz
     )
@@ -1164,7 +1247,7 @@ def swaps_list(request):
     })
 
 
-@company_required
+@planner_required
 @require_POST
 def swap_decide(request, pk):
     note = request.POST.get("note", "").strip()[:255]

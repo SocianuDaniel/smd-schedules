@@ -291,6 +291,34 @@ def _hours(minutes):
     return (Decimal(minutes) / 60).quantize(Decimal("0.1"))
 
 
+def staff_in_locations(company, locations):
+    """Persone abbinate ad almeno una delle sedi, o a nessuna (a tutte)."""
+    return company.staff.filter(
+        Q(locations=None) | Q(locations__in=list(locations))
+    ).distinct()
+
+
+def managers_for(company, person):
+    """Preposti che seguono le sedi di `person` (tutti se non ha sedi)."""
+    from . import plans
+
+    if not plans.allows(company, "managers"):
+        return []
+    found = []
+    place_ids = {place.pk for place in person.locations.all()}
+    managers = StaffMember.objects.filter(
+        company=company, is_active=True, user__isnull=False,
+        manages__isnull=False,
+    ).distinct().prefetch_related("manages")
+    for manager in managers:
+        if manager.pk == person.pk or not manager.user.has_usable_password():
+            continue
+        mine = {place.pk for place in manager.manages.all()}
+        if not place_ids or place_ids & mine:
+            found.append(manager)
+    return found
+
+
 def week_grid(company, monday, confirmed_only=False, locations=None):
     """Dati per il calendario: una riga per persona, una cella per giorno.
 

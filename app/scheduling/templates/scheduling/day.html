@@ -34,7 +34,7 @@
         </div>
     </div>
 
-    {% if not has_staff %}
+    {% if not has_staff and not request.manager %}
         <div class="alert alert-info">
             Per iniziare, <a href="{% url 'scheduling:staff-add' %}">aggiungi i tuoi dipendenti</a>.
         </div>
@@ -43,7 +43,7 @@
     {% if plan.no_contract %}
         <div class="alert alert-warning py-2">
             Senza contratto valido questo giorno (non disponibili): <strong>{{ plan.no_contract|join:", " }}</strong>.
-            Controlla i <a href="{% url 'scheduling:staff-list' %}" data-leave>contratti</a>.
+            {% if not request.manager %}Controlla i <a href="{% url 'scheduling:staff-list' %}" data-leave>contratti</a>.{% endif %}
         </div>
     {% endif %}
     {% if plan.uncovered %}
@@ -129,8 +129,8 @@
                         <select id="template-select" class="form-select form-select-sm mb-2"></select>
                         <div class="d-flex flex-wrap gap-1">
                             <button type="button" id="template-load" class="btn btn-outline-primary btn-sm">Carica</button>
-                            <button type="button" id="template-delete" class="btn btn-outline-danger btn-sm">Elimina</button>
-                            <button type="button" id="template-save" class="btn btn-outline-secondary btn-sm"
+                            <button type="button" id="template-delete" class="btn btn-outline-danger btn-sm"{% if request.manager %} hidden{% endif %}>Elimina</button>
+                            <button type="button" id="template-save" class="btn btn-outline-secondary btn-sm"{% if request.manager %} hidden{% endif %}
                                     title="Crea un template dai turni salvati di questo giorno">Salva giorno come template</button>
                         </div>
                     </div>

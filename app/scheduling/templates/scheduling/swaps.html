@@ -2,7 +2,7 @@
 {% block title %}Scambi turno{% endblock title %}
 {% block content %}
 <div class="container py-4" style="max-width: 980px;">
-    <a href="{% url 'smd-dash:dash' %}" class="back-link">&larr; Dashboard</a>
+    {% if request.manager %}<a href="{% url 'scheduling:week' %}" class="back-link">&larr; Settimana</a>{% else %}<a href="{% url 'smd-dash:dash' %}" class="back-link">&larr; Dashboard</a>{% endif %}
     <h2 class="page-title my-3">Richieste dei dipendenti</h2>
     <ul class="nav nav-pills mb-3">
         <li class="nav-item"><a class="nav-link" href="{% url 'scheduling:requests' %}">Assenze{% if pending %} <span class="badge bg-danger">{{ pending }}</span>{% endif %}</a></li>
