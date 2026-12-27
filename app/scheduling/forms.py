@@ -14,14 +14,20 @@ from .models import (
 )
 
 
+class InlineCheckboxes(forms.CheckboxSelectMultiple):
+    """Caselle in fila con l'etichetta per intero (le sedi)."""
+    template_name = "scheduling/widgets/checks.html"
+
+
 class StaffForm(AddCSSClassToFormFields, forms.ModelForm):
     class Meta:
         model = StaffMember
         fields = [
-            "first_name", "last_name", "email", "job_title", "is_active",
-            "end_date",
+            "first_name", "last_name", "email", "job_title", "locations",
+            "is_active", "end_date",
         ]
         widgets = {
+            "locations": InlineCheckboxes,
             "end_date": forms.DateInput(
                 attrs={"type": "date"}, format="%Y-%m-%d"),
         }
@@ -62,6 +68,16 @@ class StaffForm(AddCSSClassToFormFields, forms.ModelForm):
         # L'azienda si imposta qui, cosi' i controlli del modello
         # (limite del piano) la trovano durante la validazione.
         self.instance.company = company
+        places = company.owner.locations.order_by("name", "id")
+        if places.count() < 2:
+            # Con una sede sola non c'e' niente da scegliere.
+            del self.fields["locations"]
+        else:
+            self.fields["locations"].queryset = places
+            self.fields["locations"].required = False
+            self.fields["locations"].widget.attrs["class"] = (
+                "form-check-input"
+            )
 
 
 class WeekdayCheckboxes(forms.CheckboxSelectMultiple):
@@ -420,7 +436,7 @@ class CompanySettingsForm(AddCSSClassToFormFields, forms.ModelForm):
     class Meta:
         model = Company
         fields = [
-            "name", "staff_see_team",
+            "name", "staff_see_team", "two_locations_same_day",
             "email_staff_schedule", "email_staff_decisions",
             "stats_sunday_streak", "stats_days_in_row",
             "stats_overtime_week", "stats_absence_min",
@@ -429,6 +445,8 @@ class CompanySettingsForm(AddCSSClassToFormFields, forms.ModelForm):
         labels = {
             "name": "Nome dell'azienda",
             "staff_see_team": "I dipendenti vedono i turni dei colleghi",
+            "two_locations_same_day":
+                "Una persona puo' lavorare in due sedi lo stesso giorno",
             "email_staff_schedule":
                 "Email ai dipendenti quando confermo gli orari",
             "email_staff_decisions":

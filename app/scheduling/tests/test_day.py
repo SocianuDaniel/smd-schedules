@@ -69,7 +69,10 @@ class DayDataTests(TestCase):
         ex = make_staff(self.company, "Ex", is_active=False)
         make_shift(self.company, ex, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17))
         data = dayplan.day_data(self.company, DAY, self.location)
-        self.assertEqual([e["name"] for e in data["employees"]], ["Mario"])
+        self.assertEqual(
+            [e["name"] for e in data["employees"]],
+            ["Mario (gia' a %s)" % other.name],
+        )
         self.assertEqual(data["employees"][0]["shifts"], [])
 
     def test_people_without_a_valid_contract_are_not_available(self):
@@ -197,6 +200,8 @@ class SaveDayTests(TestCase):
         self.assertEqual(WorkShift.objects.count(), 1)
 
     def test_other_locations_and_days_are_untouched(self):
+        self.company.two_locations_same_day = True
+        self.company.save()
         other = add_location(self.company)
         elsewhere = make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 12),
                                location=other)

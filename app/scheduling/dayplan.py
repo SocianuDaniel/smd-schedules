@@ -88,10 +88,19 @@ def day_data(company, day, location):
     # Si propone solo chi ha un contratto (o una variazione) valido nel
     # giorno; chi ha gia' dei turni resta, ma viene segnalato.
     contracts = services.contracts_between(company, day, day)
+    # Con piu' sedi si propone chi e' abbinato a questa (o a nessuna).
     people = [
         person for person in company.staff.filter(is_active=True)
+        .prefetch_related("locations")
         if person.pk not in off and person.employed_on(day)
+        and (person.works_at(location) or person.pk in by_staff)
     ]
+    # Chi ha gia' un turno in un'altra sede nello stesso giorno.
+    elsewhere = {}
+    for other in WorkShift.objects.filter(
+        company=company, start_at__gte=start, start_at__lt=end
+    ).exclude(location=location).select_related("location"):
+        elsewhere.setdefault(other.staff_id, other.location.name)
     # Chi ha lasciato l'azienda resta nello storico dei giorni in cui
     # lavorava (con i suoi turni), ma non e' piu' disponibile.
     listed = {person.pk for person in people}
@@ -143,6 +152,9 @@ def day_data(company, day, location):
                 "id": person.pk,
                 "name": person.full_name + (
                     " (riposo)" if person.pk in resting else ""
+                ) + (
+                    f" (gia' a {elsewhere[person.pk]})"
+                    if person.pk in elsewhere else ""
                 ),
                 "rest_day": person.pk in resting,
                 "job_title": person.job_title,

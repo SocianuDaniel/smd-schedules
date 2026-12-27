@@ -21,13 +21,14 @@
     <div class="card"><div class="table-responsive">
     <table class="table align-middle mb-0">
         <thead class="table-light">
-            <tr><th>Nome</th><th>Mansione</th><th>Ore contratto</th><th>Riposo</th><th>Stato</th><th>Accesso</th><th></th></tr>
+            <tr><th>Nome</th><th>Mansione</th>{% if company.owner.locations.count > 1 %}<th>Sedi</th>{% endif %}<th>Ore contratto</th><th>Riposo</th><th>Stato</th><th>Accesso</th><th></th></tr>
         </thead>
         <tbody>
             {% for person in staff %}
             <tr>
                 <td>{{ person }}</td>
                 <td>{{ person.job_title }}</td>
+                {% if company.owner.locations.count > 1 %}<td>{% for place in person.locations.all %}<span class="badge bg-light text-dark border">{{ place.name }}</span> {% empty %}<span class="text-muted">tutte</span>{% endfor %}</td>{% endif %}
                 <td>
                     {% if person.current_variation %}
                         <strong>{{ person.current_variation.weekly_hours|floatformat:1 }}</strong>

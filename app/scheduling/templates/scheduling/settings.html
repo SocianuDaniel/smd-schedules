@@ -14,6 +14,16 @@
             {% include "scheduling/_setting_row.html" with field=form.name %}
         </div></div>
 
+        {% if company.owner.locations.count > 1 %}
+        <div class="card mb-3"><div class="card-body p-4">
+            <h5 class="mb-3">Più sedi</h5>
+            {% include "scheduling/_setting_row.html" with field=form.two_locations_same_day %}
+            <div class="small text-muted">
+                In ogni dipendente scegli in quali sedi lavora. Di norma una persona ha i turni di una sola sede al giorno.
+            </div>
+        </div></div>
+        {% endif %}
+
         <div class="card mb-3"><div class="card-body p-4">
             <h5 class="mb-3">Cosa vedono i dipendenti</h5>
             {% include "scheduling/_setting_row.html" with field=form.staff_see_team %}

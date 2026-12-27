@@ -41,6 +41,8 @@ class TemplateServiceTests(TestCase):
         ])
 
     def test_only_that_location_and_day_count(self):
+        self.company.two_locations_same_day = True
+        self.company.save()
         other = add_location(self.company)
         make_shift(self.company, self.anna, dt(2026, 12, 7, 18),
                    dt(2026, 12, 7, 20), location=other)

@@ -76,6 +76,14 @@ class Company(models.Model):
         validators=[MinValueValidator(Decimal("1.0")),
                     MaxValueValidator(Decimal("10"))],
     )
+    two_locations_same_day = models.BooleanField(
+        "una persona puo' lavorare in due sedi lo stesso giorno",
+        default=False,
+        help_text=(
+            "Se e' spento, chi ha gia' un turno in una sede non puo' averne "
+            "uno in un'altra sede nello stesso giorno."
+        ),
+    )
     plan_until = models.DateField(
         "piano valido fino al", null=True, blank=True,
         help_text=(
@@ -116,6 +124,13 @@ class StaffMember(models.Model):
     email = models.EmailField("email", blank=True)
     job_title = models.CharField("mansione", max_length=100, blank=True)
     is_active = models.BooleanField("attivo", default=True)
+    locations = models.ManyToManyField(
+        "core.Location", blank=True, related_name="staff_members",
+        verbose_name="sedi",
+        help_text=(
+            "Le sedi in cui lavora. Nessuna spunta: tutte le sedi."
+        ),
+    )
     email_notifications = models.BooleanField(
         "ricevi gli avvisi anche per email", default=True
     )
@@ -146,6 +161,11 @@ class StaffMember(models.Model):
     @property
     def full_name(self):
         return f"{self.first_name} {self.last_name}".strip()
+
+    def works_at(self, location):
+        """True se e' abbinato alla sede (o a nessuna: allora a tutte)."""
+        ids = {place.pk for place in self.locations.all()}
+        return not ids or location.pk in ids
 
     def employed_on(self, day):
         return self.end_date is None or day <= self.end_date
@@ -325,6 +345,8 @@ class WorkShift(models.Model):
                 },
             )
 
+        self._check_location(work_day)
+
         # Sovrapposizione con altri turni della stessa persona, in
         # qualunque sede e anche a cavallo della mezzanotte.
         overlapping = WorkShift.objects.filter(
@@ -335,6 +357,42 @@ class WorkShift(models.Model):
         if overlapping.exists():
             raise ValidationError(
                 "Il dipendente ha gia' un turno che si sovrappone."
+            )
+
+    def _check_location(self, work_day):
+        """Sede abbinata alla persona e, se serve, una sola sede al giorno."""
+        old = (
+            WorkShift.objects.filter(pk=self.pk)
+            .values("staff_id", "location_id").first()
+            if self.pk else None
+        )
+        unchanged = old == {
+            "staff_id": self.staff_id, "location_id": self.location_id
+        }
+        if not unchanged and not self.staff.works_at(self.location):
+            raise ValidationError(
+                "%(name)s non e' abbinato alla sede %(place)s.",
+                params={"name": self.staff, "place": self.location.name},
+            )
+        if self.company.two_locations_same_day:
+            return
+        from .services import day_bounds
+
+        first, last = day_bounds(work_day, self.company.tz)
+        elsewhere = (
+            WorkShift.objects.filter(
+                staff_id=self.staff_id, start_at__gte=first,
+                start_at__lt=last,
+            )
+            .exclude(location_id=self.location_id).exclude(pk=self.pk)
+            .select_related("location").first()
+        )
+        if elsewhere is not None:
+            raise ValidationError(
+                "%(name)s ha gia' un turno in %(place)s lo stesso giorno.",
+                params={
+                    "name": self.staff, "place": elsewhere.location.name,
+                },
             )
 
     def save(self, *args, **kwargs):
