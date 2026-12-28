@@ -1,14 +1,12 @@
 {% extends "home/base.html" %}
-{% load django_bootstrap5 %}
-{% block extra_style %}
-    <style>
-
-    </style>
-{% endblock %}
+{% block title %}Disconnesso{% endblock title %}
 {% block content %}
-    <form action="" method="post">
-    {% csrf_token %}
-    </form>
-
-<h2>Ti sei disconesso </h2>
-{% endblock %}
+<div class="container">
+    <div class="card auth-card text-center"><div class="card-body p-5">
+        <div style="font-size:3rem">👋</div>
+        <h2 class="mb-2">Ti sei disconnesso</h2>
+        <p class="text-muted">A presto!</p>
+        <a href="{% url 'smd-dash:user-login' %}" class="btn btn-primary">Accedi di nuovo</a>
+    </div></div>
+</div>
+{% endblock content %}

@@ -35,12 +35,14 @@ class TemplateServiceTests(TestCase):
         self.assertEqual(templates[0]["name"], "Feriale")
         self.assertEqual(templates[0]["slots"], [
             {"start": 7.0, "duration": 8.0, "break_minutes": 30,
-             "job_title": "Cassa"},
+             "job_title": "Cassa", "task": None},
             {"start": 22.0, "duration": 4.0, "break_minutes": 0,
-             "job_title": "Cucina"},
+             "job_title": "Cucina", "task": None},
         ])
 
     def test_only_that_location_and_day_count(self):
+        self.company.two_locations_same_day = True
+        self.company.save()
         other = add_location(self.company)
         make_shift(self.company, self.anna, dt(2026, 12, 7, 18),
                    dt(2026, 12, 7, 20), location=other)
@@ -252,3 +254,9 @@ class TemplateViewTests(TestCase):
         self.assertContains(response, 'id="template-select"')
         self.assertEqual(
             response.context["plan"]["templates"][0]["name"], "Feriale")
+
+    def test_scripts_are_versioned_so_browsers_do_not_use_old_copies(self):
+        response = self.client.get(
+            reverse("scheduling:day"), {"date": "2026-12-07"})
+        self.assertRegex(response.content.decode(), r"day\.js\?v=\d+")
+        self.assertRegex(response.content.decode(), r"timeline\.js\?v=\d+")

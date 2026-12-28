@@ -31,6 +31,7 @@ def as_data(template):
                 "duration": slot.duration_minutes / 60,
                 "break_minutes": slot.break_minutes,
                 "job_title": slot.job_title,
+                "task": slot.task_id,
             }
             for slot in template.slots.all()
         ],
@@ -86,6 +87,7 @@ def save_from_day(company, name, day, location, replace=False):
             duration_minutes=length,
             break_minutes=min(shift.break_minutes, max(length - 1, 0)),
             job_title=shift.job_title,
+            task_id=shift.task_id,
         ))
 
     with transaction.atomic():

@@ -34,7 +34,7 @@ def owner_register(request):
                 # Send email confirmation
 
                 current_site = get_current_site(request)
-                subject = 'Attiva il tuo account su smdonline.net!'
+                subject = 'Attiva il tuo account su Bacheko!'
                 port = ""
                 if settings.DEBUG:
                     port = ":8000"
@@ -43,6 +43,7 @@ def owner_register(request):
                 message = render_to_string('registration/account_activation_email.html', {
                     'user': user,
                     'domain': current_site.domain,
+                    'protocol': 'https' if request.is_secure() else 'http',
                     'port': port,
                     'uid': urlsafe_base64_encode(force_bytes(user.pk)),
                     'token': token,
@@ -51,7 +52,7 @@ def owner_register(request):
                 owner.save()
                 tasks.send_html_email.delay(subject,
                                             message,
-                                            "admin@smdonline.net",
+                                            settings.DEFAULT_FROM_EMAIL,
                                             [user.email]
                                             )
 

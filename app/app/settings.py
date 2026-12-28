@@ -9,6 +9,7 @@ https://docs.djangoproject.com/en/5.0/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.0/ref/settings/
 """
+import sys
 import environs
 env = environs.Env()
 # reading .env1 file
@@ -32,20 +33,19 @@ if not SECRET_KEY:
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = bool(int(env('DEBUG', 0)))
-
+if DEBUG:
+    # Solo in sviluppo: le chiavi di test di Google sono ammesse.
+    SILENCED_SYSTEM_CHECKS = ['django_recaptcha.recaptcha_test_key_error']
 
 ALLOWED_HOSTS = []
 ALLOWED_HOSTS.extend(
     filter(
         None,
-        os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(','),
+        os.environ.get('ALLOWED_HOSTS', '').split(','),
     )
 )
 
 
-if DEBUG:
-    # Solo in sviluppo: le chiavi di test di Google sono ammesse.
-    SILENCED_SYSTEM_CHECKS = ['django_recaptcha.recaptcha_test_key_error']
 # Application definition
 
 INSTALLED_APPS = [
@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.forms',
     'django_recaptcha',
     'django_bootstrap5',
     'localflavor',
@@ -66,6 +67,7 @@ INSTALLED_APPS = [
     'dash',
     'location',
     'scheduling',
+    'support',
 ]
 
 MIDDLEWARE = [
@@ -76,6 +78,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'home.middleware.CSPMiddleware',
 ]
 
 ROOT_URLCONF = 'app.urls'
@@ -91,6 +94,10 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'scheduling.context.notifications',
+                'home.context.cookie_consent',
+                'home.context.csp',
+                'home.context.seo',
             ],
         },
     },
@@ -137,7 +144,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Europe/Rome'
 
 USE_I18N = True
 
@@ -168,14 +175,41 @@ RECAPTCHA_PRIVATE_KEY = os.environ.get('RECAPTCHA_PRIVATE_KEY')
 RECAPTCHA_PUBLIC_KEY = os.environ.get('RECAPTCHA_PUBLIC_KEY')
 
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = 'smtp.gmail.com'
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
+EMAIL_USE_TLS = bool(int(os.environ.get('EMAIL_USE_TLS', 1)))
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD')
 
-DEFAULT_FROM_EMAIL = "admin@smdonline.net"
+DEFAULT_FROM_EMAIL = os.environ.get(
+    'DEFAULT_FROM_EMAIL', 'admin@bacheko.it'
+)
 SITE_ID = 1
+
+# I messaggi di Django usano le classi degli avvisi Bootstrap.
+from django.contrib.messages import constants as message_constants  # noqa: E402
+MESSAGE_TAGS = {message_constants.ERROR: 'danger'}
+
+# Indirizzo pubblico del sito: serve per i link nelle email di notifica.
+# Indirizzo che riceve le richieste di informazioni dalla pagina demo.
+CONTACT_EMAIL = os.environ.get('CONTACT_EMAIL', 'info@bacheko.it')
+
+# Dati del titolare del trattamento mostrati nell'informativa privacy
+# (nome o ragione sociale, indirizzo, partita IVA / codice fiscale).
+LEGAL_NAME = os.environ.get('LEGAL_NAME', '')
+LEGAL_ADDRESS = os.environ.get('LEGAL_ADDRESS', '')
+LEGAL_VAT = os.environ.get('LEGAL_VAT', '')
+
+SITE_URL = os.environ.get('SITE_URL') or (
+    '{}://{}'.format(
+        'https' if bool(int(os.environ.get('HTTPS', 0))) else 'http',
+        os.environ['DOMAIN'],
+    ) if os.environ.get('DOMAIN') else ''
+)
+
+# Nei test i task Celery girano subito e le email vanno in memoria.
+if 'test' in sys.argv:
+    CELERY_TASK_ALWAYS_EAGER = True
 
 CELERY_BROKER_URL = 'redis://redis:6379/0'
 
@@ -185,21 +219,38 @@ CELERY_RESULT_BACKEND = 'redis://redis:6379/1'
 # set the celery timezone
 CELERY_TIMEZONE = 'UTC'
 
-# Indica che il proxy imposta X-Forwarded-Proto
-# SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-#
-# # Usa host forwarded
-# USE_X_FORWARDED_HOST = True
-#
-# # Non forzare redirect HTTPS lato Django (lo fa Nginx)
-# SECURE_SSL_REDIRECT = False
-#
-#
-# # CSRF per HTTPS
-# CSRF_COOKIE_SECURE = True
-# SESSION_COOKIE_SECURE = True
-#
-# # Origini CSRF per form/post
-# CSRF_TRUSTED_ORIGINS = [
-#     "https://socianudaniel.ddns.net",
-# ]
+# Content-Security-Policy solo in segnalazione (diagnosi): CSP_REPORT_ONLY=1
+CSP_REPORT_ONLY = bool(int(os.environ.get('CSP_REPORT_ONLY', 0)))
+
+# Origini fidate per i form (https://dominio), separate da virgola.
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',')
+    if origin.strip()
+]
+
+# HTTPS=1 quando il sito e' dietro un proxy che termina il TLS (Caddy,
+# Cloudflare, nginx con certificato...) e passa X-Forwarded-Proto. Con
+# HTTPS=0 (test su rete locale via http) i cookie restano usabili in http.
+if bool(int(os.environ.get('HTTPS', 0))):
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    USE_X_FORWARDED_HOST = True
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = int(os.environ.get('HSTS_SECONDS', 0))
+
+# I template dei widget (es. reCAPTCHA) vengono cercati anche in ./templates:
+# serve per togliere lo script inline che la Content-Security-Policy non ammette.
+FORM_RENDERER = 'django.forms.renderers.TemplatesSetting'
+
+# Cache: Redis in produzione (condivisa tra i processi), memoria locale altrove.
+if os.environ.get('REDIS_CACHE_URL'):
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'LOCATION': os.environ['REDIS_CACHE_URL'],
+        }
+    }
+
+# Indirizzo del pannello admin (cambialo in produzione, es. "gestione-x7k2/").
+ADMIN_URL = os.environ.get('ADMIN_URL', 'admin/').strip('/') + '/'

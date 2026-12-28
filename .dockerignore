@@ -1,16 +1,22 @@
-#Git
-.git 
-.gitignore 
+# Git
+.git
+.gitignore
 
-#Docker
+# Segreti e file locali: non devono finire nell'immagine
+.env
+.env.*
+!.env.sample
+.idea/
+backups/
+*.patch
+
+# Docker
 Dockerfile
+docker-compose*.yml
 
-#Python
-
-/app/__pycache__/
-/app/*/__pycache__/
-/app/*/*/__pycache__/
-/app/*/*/*/__pycache__/
+# Python
+**/__pycache__/
+**/*.pyc
 .env1/
 .venv/
 venv/

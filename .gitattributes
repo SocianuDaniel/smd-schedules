@@ -1,0 +1,6 @@
+# Gli script girano in container Linux: su Windows devono restare con LF.
+*.sh text eol=lf
+*.tpl text eol=lf
+Dockerfile text eol=lf
+*.conf text eol=lf
+uwsgi_params text eol=lf

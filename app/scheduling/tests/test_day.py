@@ -5,10 +5,11 @@ from django.test import TestCase
 from django.urls import reverse
 
 from scheduling import dayplan, services
-from scheduling.models import WorkShift
+from scheduling.models import DayHours, WorkShift
 
 from .helpers import (
-    ROME, add_location, dt, make_company, make_shift, make_staff,
+    ROME, add_location, dt, make_company, make_contract, make_shift,
+    make_staff,
 )
 
 DAY = date(2026, 12, 7)  # lunedi'
@@ -47,7 +48,7 @@ class DayDataTests(TestCase):
     def setUp(self):
         _, self.company = make_company()
         self.location = self.company.owner.locations.get()
-        self.mario = make_staff(self.company)
+        self.mario = make_staff(self.company, weekly_hours=20)
 
     def test_shifts_are_hours_from_midnight(self):
         make_shift(self.company, self.mario, dt(2026, 12, 7, 22), dt(2026, 12, 8, 2),
@@ -68,8 +69,58 @@ class DayDataTests(TestCase):
         ex = make_staff(self.company, "Ex", is_active=False)
         make_shift(self.company, ex, dt(2026, 12, 7, 9), dt(2026, 12, 7, 17))
         data = dayplan.day_data(self.company, DAY, self.location)
-        self.assertEqual([e["name"] for e in data["employees"]], ["Mario"])
+        self.assertEqual(
+            [e["name"] for e in data["employees"]],
+            ["Mario (gia' a %s)" % other.name],
+        )
         self.assertEqual(data["employees"][0]["shifts"], [])
+
+    def test_people_without_a_valid_contract_are_not_available(self):
+        from scheduling.models import Contract
+        none = make_staff(self.company, "Mai")
+        old = make_staff(self.company, "Scaduto", weekly_hours=20)
+        old.contracts.update(end_date=date(2026, 12, 6))  # finito ieri
+        future = make_staff(self.company, "Futuro", weekly_hours=20)
+        future.contracts.update(start_date=date(2026, 12, 8))
+        data = dayplan.day_data(self.company, DAY, self.location)
+        self.assertEqual([e["name"] for e in data["employees"]], ["Mario"])
+        self.assertEqual(sorted(data["no_contract"]),
+                         ["Futuro", "Mai", "Scaduto"])
+        self.assertEqual(data["uncovered"], [])
+        self.assertIsNone(Contract.objects.filter(staff=none).first())
+
+    def test_contract_ending_today_and_variation_only_are_valid(self):
+        last = make_staff(self.company, "Ultimo", weekly_hours=20)
+        last.contracts.update(end_date=DAY)
+        var = make_staff(self.company, "Solovar")
+        make_contract(self.company, var, 10, DAY, DAY, kind="variation")
+        data = dayplan.day_data(self.company, DAY, self.location)
+        names = [e["name"] for e in data["employees"]]
+        self.assertEqual(sorted(names), ["Mario", "Solovar", "Ultimo"])
+        self.assertEqual(data["no_contract"], [])
+        later = dayplan.day_data(self.company, date(2026, 12, 8),
+                                 self.location)
+        self.assertEqual(sorted(later["no_contract"]), ["Solovar", "Ultimo"])
+
+    def test_someone_with_shifts_but_no_contract_stays_and_is_flagged(self):
+        old = make_staff(self.company, "Scaduto", weekly_hours=20)
+        old.contracts.update(end_date=date(2026, 12, 6))
+        make_shift(self.company, old, dt(2026, 12, 7, 9), dt(2026, 12, 7, 12))
+        data = dayplan.day_data(self.company, DAY, self.location)
+        by_name = {e["name"]: e for e in data["employees"]}
+        self.assertTrue(by_name["Scaduto"]["no_contract"])
+        self.assertFalse(by_name["Mario"]["no_contract"])
+        self.assertEqual(data["uncovered"], ["Scaduto"])
+        self.assertEqual(data["no_contract"], [])
+
+    def test_day_page_warns_about_missing_contracts(self):
+        user = self.company.owner.user
+        self.client.force_login(user)
+        make_staff(self.company, "Mai")
+        page = self.client.get(reverse("scheduling:day"),
+                               {"date": "2026-12-07"})
+        self.assertContains(page, "Senza contratto valido questo giorno")
+        self.assertContains(page, "Mai")
 
     def test_shift_running_past_the_window_is_locked(self):
         make_shift(self.company, self.mario, dt(2026, 12, 8, 4), dt(2026, 12, 8, 9))
@@ -149,6 +200,8 @@ class SaveDayTests(TestCase):
         self.assertEqual(WorkShift.objects.count(), 1)
 
     def test_other_locations_and_days_are_untouched(self):
+        self.company.two_locations_same_day = True
+        self.company.save()
         other = add_location(self.company)
         elsewhere = make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 12),
                                location=other)
@@ -208,9 +261,9 @@ class SaveDayTests(TestCase):
                 self.save((self.mario, [row]))
         self.assertEqual(WorkShift.objects.count(), 0)
 
-    def test_at_most_three_shifts(self):
-        rows = [{"id": None, "start": 6 + 4 * i, "end": 8 + 4 * i} for i in range(4)]
-        with self.assertRaisesMessage(dayplan.PlanError, "al massimo 3"):
+    def test_at_most_six_shifts(self):
+        rows = [{"id": None, "start": 6 + 2 * i, "end": 7 + 2 * i} for i in range(7)]
+        with self.assertRaisesMessage(dayplan.PlanError, "al massimo 6"):
             self.save((self.mario, rows))
 
     def test_shortening_a_shift_below_its_break_drops_the_break(self):
@@ -293,7 +346,7 @@ class DayViewTests(TestCase):
         self.assertTrue(shift["id"])
 
     def test_errors_come_back_as_json(self):
-        make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 12))
+        make_shift(self.company, self.mario, dt(2026, 12, 7, 9), dt(2026, 12, 7, 12), confirm=False)
         response = self.post(self.body([]))
         self.assertEqual(response.status_code, 400)
         self.assertIn("cambiati", response.json()["errors"][0])
@@ -372,3 +425,194 @@ class ShiftFormBusinessDayTests(TestCase):
         self.assertEqual(shift.start_at.astimezone(ROME), dt(2026, 12, 8, 2))
         edit = self.client.get(reverse("scheduling:shift-edit", args=[shift.pk]))
         self.assertContains(edit, 'value="2026-12-07"')
+
+
+class DayPrintTests(TestCase):
+    def setUp(self):
+        self.user, self.company = make_company()
+        self.location = self.company.owner.locations.get()
+        self.anna = make_staff(self.company, "Anna", weekly_hours=20,
+                               job_title="Cassa")
+        self.luca = make_staff(self.company, "Luca", weekly_hours=20)
+        self.sara = make_staff(self.company, "Sara", weekly_hours=20)
+        make_shift(self.company, self.luca, dt(2026, 12, 7, 22),
+                   dt(2026, 12, 8, 2))
+        make_shift(self.company, self.anna, dt(2026, 12, 7, 9),
+                   dt(2026, 12, 7, 17), break_minutes=30)
+        services.set_day_off(self.company, self.sara, DAY, True)
+        self.client.force_login(self.user)
+        self.url = reverse("scheduling:day-print")
+
+    def test_data_sorted_with_hours_and_bars(self):
+        data = dayplan.print_data(self.company, DAY, self.location)
+        self.assertEqual([r["name"] for r in data["rows"]],
+                         ["Anna", "Luca"])
+        anna, luca = data["rows"]
+        self.assertEqual(anna["hours"], 7.5)
+        self.assertEqual(anna["shifts"][0]["label"], "09:00–17:00")
+        self.assertEqual(anna["shifts"][0]["break_minutes"], 30)
+        self.assertEqual((anna["shifts"][0]["left"],
+                          anna["shifts"][0]["width"]), (12.5, 33.33))
+        self.assertEqual(luca["shifts"][0]["label"], "22:00–02:00")
+        self.assertTrue(luca["shifts"][0]["next_day"])
+        self.assertEqual(data["total_hours"], 11.5)
+        self.assertEqual(data["off"], ["Sara"])
+        self.assertEqual(len(data["hours_scale"]), 24)
+        self.assertEqual(data["hours_scale"][0]["label"], "06")
+
+    def test_page_renders(self):
+        page = self.client.get(self.url, {"date": "2026-12-07"})
+        self.assertContains(page, "09:00–17:00")
+        self.assertContains(page, "pausa 30 min")
+        self.assertContains(page, "22:00–02:00")
+        self.assertContains(page, "Totale ore")
+        self.assertContains(page, "Assenti / in off:</strong> Sara")
+        self.assertContains(page, "data-print")
+        self.assertContains(page, "mezz'ore")
+        self.assertContains(page, "var(--hrs) * 4")  # quarti d'ora
+
+    def test_empty_day(self):
+        page = self.client.get(self.url, {"date": "2026-12-09"})
+        self.assertContains(page, "Nessun turno salvato")
+
+    def test_day_page_has_print_button_with_same_day_and_location(self):
+        page = self.client.get(reverse("scheduling:day"),
+                               {"date": "2026-12-07"})
+        self.assertContains(page, 'id="day-print"')
+        self.assertContains(page, "/day/print/?date=2026-12-07")
+
+    def test_other_company_shifts_not_shown_and_login_required(self):
+        other_owner, other = make_company("b@example.com", "Azienda B")
+        stranger = make_staff(other, "Estraneo", weekly_hours=20)
+        make_shift(other, stranger, dt(2026, 12, 7, 9), dt(2026, 12, 7, 13))
+        page = self.client.get(self.url, {"date": "2026-12-07"})
+        self.assertNotContains(page, "Estraneo")
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+
+    def test_bad_date_and_location_do_not_crash(self):
+        page = self.client.get(self.url, {"date": "boh", "location": "999"})
+        self.assertEqual(page.status_code, 200)
+
+
+class DayHoursTests(TestCase):
+    def setUp(self):
+        self.user, self.company = make_company()
+        self.location = self.company.owner.locations.get()
+        self.anna = make_staff(self.company, "Anna", weekly_hours=20)
+        self.client.force_login(self.user)
+        self.url = reverse("scheduling:day-hours")
+
+    def window(self, day=DAY):
+        return dayplan.day_data(self.company, day, self.location)
+
+    def post(self, **data):
+        base = {"date": DAY.isoformat(), "open": "10", "close": "23"}
+        base.update(data)
+        return self.client.post(self.url, base, follow=True)
+
+    def test_default_is_24_hours_from_6_to_6(self):
+        data = self.window()
+        self.assertEqual((data["startHour"], data["hours"]), (6, 24))
+        self.assertTrue(data["window"]["default"])
+
+    def test_custom_hours_shorten_the_timeline(self):
+        self.assertContains(self.post(), "Orario del giorno salvato")
+        data = self.window()
+        self.assertEqual((data["startHour"], data["hours"]), (10, 13))
+        self.assertFalse(data["window"]["default"])
+        other_day = self.window(date(2026, 12, 8))
+        self.assertEqual(other_day["hours"], 24)  # solo quel giorno
+
+    def test_change_and_reset(self):
+        self.post()
+        self.post(open="12", close="20")
+        self.assertEqual(self.window()["hours"], 8)
+        self.assertEqual(DayHours.objects.count(), 1)
+        self.assertContains(self.post(action="reset"), "ripristinato")
+        self.assertEqual(self.window()["hours"], 24)
+        self.assertFalse(DayHours.objects.exists())
+
+    def test_closing_after_midnight(self):
+        self.post(open="18", close="27")
+        data = self.window()
+        self.assertEqual((data["startHour"], data["hours"]), (18, 9))
+        self.assertEqual(data["window"]["close_clock"],
+                         "03:00 del giorno dopo")
+
+    def test_invalid_values_are_refused(self):
+        for bad in ({"open": "5"}, {"close": "31"}, {"open": "20", "close": "20"},
+                    {"open": "22", "close": "10"}, {"open": "x"},
+                    {"close": ""}):
+            self.post(**bad)
+        self.assertFalse(DayHours.objects.exists())
+
+    def test_window_widens_to_show_existing_shifts(self):
+        make_shift(self.company, self.anna, dt(2026, 12, 7, 8),
+                   dt(2026, 12, 7, 12))
+        make_shift(self.company, self.anna, dt(2026, 12, 7, 21),
+                   dt(2026, 12, 7, 23, 30))
+        response = self.post()  # 10-23, ma ci sono turni dalle 8 alle 23:30
+        self.assertContains(response, "ho allargato la timeline")
+        data = self.window()
+        self.assertEqual((data["startHour"], data["hours"]), (8, 16))
+        self.assertTrue(data["window"]["expanded"])
+
+    def test_window_does_not_shrink_below_default_start(self):
+        make_shift(self.company, self.anna, dt(2026, 12, 7, 22),
+                   dt(2026, 12, 8, 4))
+        self.post(open="10", close="12")
+        data = self.window()
+        self.assertEqual((data["startHour"], data["hours"]), (10, 18))
+
+    def test_page_shows_form_and_timeline_config(self):
+        self.post()
+        page = self.client.get(reverse("scheduling:day"),
+                               {"date": "2026-12-07"})
+        self.assertContains(page, 'id="day-hours-form"')
+        self.assertContains(page, "personalizzato")
+        self.assertContains(page, "Ripristina 24 ore")
+        self.assertEqual(page.context["plan"]["hours"], 13)
+        default = self.client.get(reverse("scheduling:day"),
+                                  {"date": "2026-12-08"})
+        self.assertContains(default, "24 ore, predefinito")
+        self.assertNotContains(default, "Ripristina 24 ore")
+
+    def test_print_follows_the_window(self):
+        self.post()
+        make_shift(self.company, self.anna, dt(2026, 12, 7, 12),
+                   dt(2026, 12, 7, 16))
+        data = dayplan.print_data(self.company, DAY, self.location)
+        self.assertEqual(data["hours"], 13)
+        self.assertEqual(len(data["hours_scale"]), 13)
+        self.assertEqual(data["hours_scale"][0]["label"], "10")
+        shift = data["rows"][0]["shifts"][0]
+        self.assertEqual((shift["left"], shift["width"]), (15.38, 30.77))
+        page = self.client.get(reverse("scheduling:day-print"),
+                               {"date": "2026-12-07"})
+        self.assertContains(page, "--hrs: 13")
+
+    def test_saving_a_shift_in_the_window_works_and_window_stays(self):
+        self.post(open="10", close="20")
+        body = payload(self.company, self.location,
+                       (self.anna, [{"start": 12, "end": 16}]))
+        response = self.client.post(
+            reverse("scheduling:day-save"), json.dumps(body),
+            content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["hours"], 10)
+
+    def test_other_company_location_and_post_only_and_login(self):
+        _, other = make_company("b@example.com", "B")
+        foreign = other.owner.locations.get()
+        self.post(location=foreign.pk)  # sede altrui: si usa la propria
+        self.assertEqual(DayHours.objects.get().location, self.location)
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.client.logout()
+        self.assertEqual(self.client.post(self.url, {}).status_code, 302)
+
+    def test_hours_are_per_location(self):
+        second = add_location(self.company, "Seconda")
+        self.post(location=self.location.pk)
+        data = dayplan.day_data(self.company, DAY, second)
+        self.assertEqual(data["hours"], 24)

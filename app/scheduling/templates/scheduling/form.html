@@ -5,7 +5,8 @@
     <a href="{{ back_url }}" class="text-decoration-none">&larr; Indietro</a>
     <h2 class="my-3">{{ title }}</h2>
 
-    <form method="post" novalidate>
+    <div class="card"><div class="card-body p-4">
+<form method="post" novalidate>
         {% csrf_token %}
 
         {% if form.non_field_errors %}
@@ -41,5 +42,6 @@
             {% endif %}
         </div>
     </form>
+</div></div>
 </div>
 {% endblock content %}

@@ -1,0 +1,35 @@
+{% with view=request.resolver_match.view_name %}
+<li class="nav-item"><a class="nav-link{% if view == 'scheduling:me' %} active{% endif %}" href="{% url 'scheduling:me' %}">I miei orari</a></li>
+{% if is_manager %}
+<li class="nav-item dropdown">
+    <a class="nav-link dropdown-toggle{% if view == 'scheduling:week' or view == 'scheduling:day' or view == 'scheduling:requests' or view == 'scheduling:swaps' %} active{% endif %}" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Pianificazione{% if pending_requests or pending_swaps %} <span class="badge bg-danger">{{ pending_requests|add:pending_swaps }}</span>{% endif %}</a>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item" href="{% url 'scheduling:week' %}">Settimana</a></li>
+        <li><a class="dropdown-item" href="{% url 'scheduling:day' %}">Giorno</a></li>
+        <li><a class="dropdown-item" href="{% url 'scheduling:requests' %}">Richieste{% if pending_requests %} <span class="badge bg-danger">{{ pending_requests }}</span>{% endif %}</a></li>
+        <li><a class="dropdown-item" href="{% url 'scheduling:swaps' %}">Scambi{% if pending_swaps %} <span class="badge bg-danger">{{ pending_swaps }}</span>{% endif %}</a></li>
+    </ul>
+</li>
+{% endif %}
+{% if request.company.staff_see_team %}<li class="nav-item"><a class="nav-link{% if view == 'scheduling:my-team' %} active{% endif %}" href="{% url 'scheduling:my-team' %}">Team</a></li>{% endif %}
+<li class="nav-item"><a class="nav-link{% if view == 'scheduling:my-request-new' %} active{% endif %}" href="{% url 'scheduling:my-request-new' %}">Nuova richiesta</a></li>
+<li class="nav-item"><a class="nav-link{% if view == 'scheduling:my-swaps' or view == 'scheduling:my-swap-new' %} active{% endif %}" href="{% url 'scheduling:my-swaps' %}">Scambi{% if incoming_swaps %} <span class="badge bg-danger">{{ incoming_swaps }}</span>{% endif %}</a></li>
+<li class="nav-item">
+    <a class="nav-link bell{% if view == 'scheduling:notifications' %} active{% endif %}" href="{% url 'scheduling:notifications' %}" title="Notifiche" aria-label="Notifiche">&#128276;{% if unread_notifications %}<span class="badge bg-danger">{{ unread_notifications }}</span>{% endif %}</a>
+</li>
+<li class="nav-item dropdown">
+    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Account</a>
+    <ul class="dropdown-menu dropdown-menu-end">
+        <li><a class="dropdown-item" href="{% url 'scheduling:my-profile' %}">Il mio profilo</a></li>
+        <li><a class="dropdown-item" href="{% url 'smd-dash:privacy-data' %}">Privacy e dati</a></li>
+        <li><a class="dropdown-item" href="{% url 'smd-dash:user-change-password' %}">Cambia password</a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li>
+            <form action="{% url 'smd-dash:user-logout' %}" method="post">
+                {% csrf_token %}
+                <button type="submit" class="dropdown-item">Esci</button>
+            </form>
+        </li>
+    </ul>
+</li>
+{% endwith %}

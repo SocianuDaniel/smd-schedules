@@ -1,0 +1,13 @@
+<div class="card h-100"><div class="card-body">
+    <h6 class="mb-1">{{ title }}</h6>
+    <div class="small text-muted mb-3">{{ hint }}</div>
+    {% for item in items %}
+    <div class="rank-row">
+        <span class="rank-name">{{ item.name }}</span>
+        <span class="rank-bar"><span style="width: {{ item.width }}%; background: {{ color }};"></span></span>
+        <strong class="rank-value">{{ item.value|floatformat:"-1" }}{% if unit %} {{ unit }}{% endif %}</strong>
+    </div>
+    {% empty %}
+    <div class="text-muted small">Nessun dato nel periodo.</div>
+    {% endfor %}
+</div></div>

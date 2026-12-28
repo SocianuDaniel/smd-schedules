@@ -1,0 +1,42 @@
+{% extends "home/base.html" %}
+{% block title %}Privacy e dati{% endblock title %}
+{% block content %}
+<div class="container py-4" style="max-width: 760px;">
+    <h2 class="page-title mb-1">Privacy e dati</h2>
+    <p class="text-muted">Qui puoi esercitare due dei tuoi diritti previsti dal GDPR. Per il resto leggi l'<a href="{% url 'home:privacy' %}">informativa privacy</a>.</p>
+
+    <div class="card mb-3"><div class="card-body">
+        <h5>Esporta i miei dati</h5>
+        <p class="text-muted mb-3">
+            {% if is_staff_person %}Scarichi un file con i tuoi dati: scheda, contratti, turni, richieste di ferie e permessi, scambi e notifiche.
+            {% else %}Scarichi un file con i dati del tuo account e della tua azienda: sedi, dipendenti, contratti, turni, richieste, registro, notifiche e ticket.{% endif %}
+            Il formato è JSON, leggibile da programmi e da un editor di testo.
+        </p>
+        <a href="{% url 'smd-dash:data-export' %}" class="btn btn-primary">Scarica i miei dati</a>
+    </div></div>
+
+    <div class="card border-danger"><div class="card-body">
+        <h5 class="text-danger">Elimina il mio account</h5>
+        {% if is_staff_person %}
+            <p class="text-muted mb-0">Il tuo account dipende dall'azienda per cui lavori, che è titolare dei tuoi dati di lavoro. Per farlo eliminare o correggere i dati scrivi al tuo datore di lavoro; se non risponde puoi scriverci a <a href="mailto:{{ contact_email|default:'info@bacheko.it' }}">info@bacheko.it</a>.</p>
+        {% elif not can_delete %}
+            <p class="text-muted mb-0">Questo account non si può eliminare da qui. Scrivici a <a href="mailto:info@bacheko.it">info@bacheko.it</a>.</p>
+        {% else %}
+            <p>Elimini <strong>in modo definitivo</strong> il tuo account, l'azienda e tutto ciò che contiene: sedi, dipendenti e i loro accessi, contratti, turni, richieste, registro e ticket. Non si può annullare.</p>
+            <p class="small text-muted">Prima di procedere conviene scaricare i dati qui sopra. I tuoi dipendenti non potranno più accedere.</p>
+            <form method="post" action="{% url 'smd-dash:account-delete' %}">
+                {% csrf_token %}
+                <div class="mb-2">
+                    <label class="form-label" for="pw">La tua password</label>
+                    <input type="password" class="form-control" id="pw" name="password" autocomplete="current-password" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="cf">Scrivi <strong>ELIMINA</strong> per confermare</label>
+                    <input type="text" class="form-control" id="cf" name="confirm" autocomplete="off" required>
+                </div>
+                <button type="submit" class="btn btn-danger">Elimina definitivamente</button>
+            </form>
+        {% endif %}
+    </div></div>
+</div>
+{% endblock content %}

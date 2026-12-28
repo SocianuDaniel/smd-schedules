@@ -1,5 +1,5 @@
 FROM nginx:alpine
-LABEL maintainer="smdonline.net"
+LABEL maintainer="bacheko.it"
 
 RUN apk add --no-cache bash netcat-openbsd
 
@@ -12,7 +12,7 @@ COPY ./run.sh /run.sh
 ENV APP_HOST=app
 ENV APP_PORT=9000
 
-RUN chmod +x /run.sh
+RUN sed -i 's/\r$//' /run.sh /etc/nginx/default.conf.tpl /etc/nginx/uwsgi_params && chmod +x /run.sh
 
 VOLUME ["/vol/static"]
 EXPOSE 80

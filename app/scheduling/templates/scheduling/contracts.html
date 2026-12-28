@@ -1,0 +1,103 @@
+{% extends "home/base.html" %}
+{% block title %}Contratti{% endblock title %}
+{% block content %}
+<div class="container py-4" style="max-width: 820px;">
+    <a href="{{ back_url }}" class="text-decoration-none">&larr; Dipendenti</a>
+    <h2 class="my-3">Contratti: {{ person }}</h2>
+    <p class="text-muted">
+        Il <strong>contratto</strong> dà le ore settimanali (con inizio e, se a tempo, fine).
+        Una <strong>variazione</strong> le sostituisce per un periodo, estremi inclusi: il giorno dopo la fine
+        tornano le ore del contratto. Lo <strong>straordinario</strong> è il totale della settimana oltre
+        le ore di contratto, più tutto ciò che si lavora nei giorni di riposo.
+    </p>
+    <p class="text-muted">
+        <strong>Malattia, ferie e permessi.</strong> Le ore settimanali restano quelle del contratto: le ore di
+        assenza si <em>sommano</em> a quelle lavorate. Un giorno di malattia o di ferie vale le <strong>ore
+        del giorno</strong> (ore settimanali ÷ giorni lavorativi, cioè i giorni non di riposo: 20 h su 5 giorni = 4 h).
+        Un permesso a ore vale le ore indicate; un permesso di un giorno intero vale i turni già programmati
+        quel giorno, oppure le ore del giorno. I giorni di riposo non contano.
+    </p>
+
+    <h5 class="mt-4">Contratti</h5>
+    <table class="table align-middle">
+        <thead class="table-light">
+            <tr><th>Dal</th><th>Al</th><th>Ore sett.</th><th>Ore/giorno</th><th>Riposo</th><th>Nota</th><th></th></tr>
+        </thead>
+        <tbody>
+            {% for contract in contracts %}
+            <tr{% if editing and editing.pk == contract.pk %} class="table-warning"{% endif %}>
+                <td>{{ contract.start_date|date:"d/m/Y" }}</td>
+                <td>{% if contract.end_date %}{{ contract.end_date|date:"d/m/Y" }}{% else %}<span class="text-muted">senza fine</span>{% endif %}</td>
+                <td>{{ contract.weekly_hours|floatformat:1 }}</td>
+                <td>{{ contract.day_hours|floatformat:1 }}</td>
+                <td>{{ contract.rest_days_label }}</td>
+                <td>{{ contract.note }}</td>
+                <td class="text-end text-nowrap">
+                    <a href="{% url 'scheduling:contract-edit' person.pk contract.pk %}" class="me-2">Modifica</a>
+                    <form method="post" action="{% url 'scheduling:contract-delete' person.pk contract.pk %}" class="d-inline"
+                          data-confirm="Eliminare questo contratto?">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-link btn-sm text-danger p-0">Elimina</button>
+                    </form>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="7" class="text-center text-muted py-3">Nessun contratto: senza contratto non si calcolano gli straordinari.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h5 class="mt-4">Variazioni</h5>
+    <table class="table align-middle">
+        <thead class="table-light">
+            <tr><th>Dal</th><th>Al</th><th>Ore sett.</th><th>Ore/giorno</th><th>Riposo</th><th>Nota</th><th></th></tr>
+        </thead>
+        <tbody>
+            {% for contract in variations %}
+            <tr{% if editing and editing.pk == contract.pk %} class="table-warning"{% endif %}>
+                <td>{{ contract.start_date|date:"d/m/Y" }}</td>
+                <td>{{ contract.end_date|date:"d/m/Y" }}</td>
+                <td>{{ contract.weekly_hours|floatformat:1 }}</td>
+                <td>{{ contract.day_hours|floatformat:1 }}</td>
+                <td>{% if contract.rest_days_label %}{{ contract.rest_days_label }}{% else %}<span class="text-muted">come il contratto</span>{% endif %}</td>
+                <td>{{ contract.note }}</td>
+                <td class="text-end text-nowrap">
+                    <a href="{% url 'scheduling:contract-edit' person.pk contract.pk %}" class="me-2">Modifica</a>
+                    <form method="post" action="{% url 'scheduling:contract-delete' person.pk contract.pk %}" class="d-inline"
+                          data-confirm="Eliminare questa variazione?">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-link btn-sm text-danger p-0">Elimina</button>
+                    </form>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="7" class="text-center text-muted py-3">Nessuna variazione.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h5 class="mt-4">{% if editing %}Modifica{% else %}Aggiungi contratto o variazione{% endif %}</h5>
+    <form method="post" novalidate class="row g-3">
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+            <div class="col-12">
+                <div class="alert alert-danger mb-0">
+                    {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+                </div>
+            </div>
+        {% endif %}
+        {% for field in form.visible_fields %}
+            <div class="{% if field.name == 'note' or field.name == 'rest_days' %}col-12{% else %}col-md-4{% endif %}">
+                <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            </div>
+        {% endfor %}
+        <div class="col-12">
+            <button type="submit" class="btn btn-primary">{% if editing %}Salva{% else %}Aggiungi{% endif %}</button>
+            {% if editing %}<a href="{% url 'scheduling:staff-contracts' person.pk %}" class="btn btn-link">Annulla</a>{% endif %}
+        </div>
+    </form>
+</div>
+{% endblock content %}

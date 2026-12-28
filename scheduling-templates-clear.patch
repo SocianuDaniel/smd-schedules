@@ -1,0 +1,212 @@
+From 24e4bf31ca1817d0084ea5857d0c0c5793429b04 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 11 Dec 2026 21:30:21 +0100
+Subject: [PATCH] Template load replaces the day; add "Svuota giorno"; version
+ the JS
+
+Loading a template now removes the shifts already on the day (nothing is
+deleted until Save; "Annulla modifiche" restores them) and the template
+slots take their place. New "Svuota giorno" button removes every shift,
+with a confirmation. The day page serves timeline.js/day.js with a
+version query so browsers never keep an old copy next to new HTML.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018B5VEaGeYzGcHP5RYZhUYD
+---
+ app/scheduling/static/scheduling/js/day.js    | 34 +++++++++++++++++--
+ .../static/scheduling/js/timeline.js          | 31 +++++++++++++++--
+ app/scheduling/templates/scheduling/day.html  |  5 +--
+ app/scheduling/tests/test_templates.py        |  6 ++++
+ app/scheduling/views.py                       | 13 +++++++
+ 5 files changed, 82 insertions(+), 7 deletions(-)
+
+diff --git a/app/scheduling/static/scheduling/js/day.js b/app/scheduling/static/scheduling/js/day.js
+index 7451973..ce70a6b 100644
+--- a/app/scheduling/static/scheduling/js/day.js
++++ b/app/scheduling/static/scheduling/js/day.js
+@@ -4,6 +4,7 @@
+   const initial = JSON.parse(document.getElementById('day-data').textContent);
+   const saveButton = document.getElementById('day-save');
+   const discardButton = document.getElementById('day-discard');
++  const clearButton = document.getElementById('day-clear');
+   const statusBox = document.getElementById('day-status');
+   const messageBox = document.getElementById('day-messages');
+ 
+@@ -101,6 +102,28 @@
+ 
+   saveButton.addEventListener('click', saveDay);
+ 
++  clearButton.addEventListener('click', () => {
++    const count = master.employeeRows.reduce(
++      (sum, row) => sum + row.turni.filter((turno) => !turno.dataset.locked).length, 0
++    ) + master.openRows.length;
++    if (!count) {
++      showMessages(['Non ci sono turni da togliere.'], 'info');
++      return;
++    }
++    if (!window.confirm(
++      `Togliere tutti i ${count} turni di questo giorno? Restano cancellati solo se poi salvi, ` +
++      '"Annulla modifiche" li ripristina.'
++    )) {
++      return;
++    }
++    const { kept } = master.clearAll();
++    showMessages(
++      [(count === 1 ? 'Tolto 1 turno.' : `Tolti ${count} turni.`) + (kept ? ` ${kept} turni bloccati sono rimasti.` : '') +
++        ' Premi "Salva" per confermare.'],
++      kept ? 'warning' : 'info'
++    );
++  });
++
+   discardButton.addEventListener('click', () => {
+     master.loadData(saved);
+     setDirty(false);
+@@ -147,10 +170,17 @@
+   loadButton.addEventListener('click', () => {
+     const tpl = templates.find((item) => String(item.id) === templateSelect.value);
+     if (!tpl) return;
+-    const clipped = master.loadTemplate(tpl);
++    const { removed, kept, clipped } = master.loadTemplate(tpl);
+     const text = [`Template «${tpl.name}» caricato: scegli il dipendente per ogni posto libero.`];
++    if (removed) {
++      text.push(
++        (removed === 1 ? "Ho tolto il turno che c'era" : `Ho tolto i ${removed} turni che c'erano`) +
++        ': restano cancellati solo se salvi, "Annulla modifiche" li ripristina.'
++      );
++    }
++    if (kept) text.push(`${kept} turni bloccati (oltre le 24 ore) non si possono togliere e restano.`);
+     if (clipped) text.push(`${clipped} turni escono dalla giornata e sono stati accorciati.`);
+-    showMessages(text, clipped ? 'warning' : 'info');
++    showMessages(text, clipped || kept ? 'warning' : 'info');
+   });
+ 
+   saveTemplateButton.addEventListener('click', async () => {
+diff --git a/app/scheduling/static/scheduling/js/timeline.js b/app/scheduling/static/scheduling/js/timeline.js
+index b392683..f175790 100644
+--- a/app/scheduling/static/scheduling/js/timeline.js
++++ b/app/scheduling/static/scheduling/js/timeline.js
+@@ -836,9 +836,34 @@ class MasterTimeline {
+     row.root.remove();
+   }
+ 
+-  /* Carica un template come posti liberi. Restituisce quanti turni sono
+-     stati accorciati perche' uscivano dalla giornata. */
++  /* Toglie tutti i turni dalle righe e i posti liberi. I turni "bloccati"
++     (che escono dalla giornata) non si possono modificare e restano.
++     I turni gia' salvati vengono cancellati davvero solo con "Salva". */
++  clearAll() {
++    let removed = 0;
++    let kept = 0;
++    for (const row of this.employeeRows) {
++      for (const turno of [...row.turni]) {
++        if (turno.dataset.locked) {
++          kept += 1;
++        } else {
++          row.deleteTurno(turno);
++          removed += 1;
++        }
++      }
++    }
++    const open = this.openRows.length;
++    this.clearOpenRows();
++    if (removed || open) this.changed();
++    return { removed, kept, open };
++  }
++
++  /* Carica un template come posti liberi, al posto di quello che c'e' nel
++     giorno. Restituisce quanti turni sono stati tolti, quanti bloccati sono
++     rimasti e quanti del template sono stati accorciati perche' uscivano
++     dalla giornata. */
+   loadTemplate(template) {
++    const { removed, kept } = this.clearAll();
+     let clipped = 0;
+     const limit = this.startHour + this.hours;
+     for (const slot of template.slots) {
+@@ -846,7 +871,7 @@ class MasterTimeline {
+       this.addOpenSlot(slot);
+     }
+     if (template.slots.length) this.changed();
+-    return clipped;
++    return { removed, kept, clipped };
+   }
+ 
+   /* data: { employees: [{ id, name, shifts: [{ id, start, duration, break_minutes, locked }] }] } */
+diff --git a/app/scheduling/templates/scheduling/day.html b/app/scheduling/templates/scheduling/day.html
+index 6961d32..721ece0 100644
+--- a/app/scheduling/templates/scheduling/day.html
++++ b/app/scheduling/templates/scheduling/day.html
+@@ -47,6 +47,7 @@
+     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+         <button type="button" id="day-save" class="btn btn-primary" disabled>Salva</button>
+         <button type="button" id="day-discard" class="btn btn-outline-secondary" disabled>Annulla modifiche</button>
++        <button type="button" id="day-clear" class="btn btn-outline-danger">Svuota giorno</button>
+         <span id="day-status" class="text-muted"></span>
+     </div>
+     <div id="day-messages"></div>
+@@ -82,6 +83,6 @@
+ {% endblock content %}
+ 
+ {% block extra_js %}
+-<script src="{% static 'scheduling/js/timeline.js' %}"></script>
+-<script src="{% static 'scheduling/js/day.js' %}"></script>
++<script src="{% static 'scheduling/js/timeline.js' %}?v={{ asset_version }}"></script>
++<script src="{% static 'scheduling/js/day.js' %}?v={{ asset_version }}"></script>
+ {% endblock extra_js %}
+diff --git a/app/scheduling/tests/test_templates.py b/app/scheduling/tests/test_templates.py
+index 95bf35e..39e06aa 100644
+--- a/app/scheduling/tests/test_templates.py
++++ b/app/scheduling/tests/test_templates.py
+@@ -252,3 +252,9 @@ class TemplateViewTests(TestCase):
+         self.assertContains(response, 'id="template-select"')
+         self.assertEqual(
+             response.context["plan"]["templates"][0]["name"], "Feriale")
++
++    def test_scripts_are_versioned_so_browsers_do_not_use_old_copies(self):
++        response = self.client.get(
++            reverse("scheduling:day"), {"date": "2026-12-07"})
++        self.assertRegex(response.content.decode(), r"day\.js\?v=\d+")
++        self.assertRegex(response.content.decode(), r"timeline\.js\?v=\d+")
+diff --git a/app/scheduling/views.py b/app/scheduling/views.py
+index 337d083..09e4bd9 100644
+--- a/app/scheduling/views.py
++++ b/app/scheduling/views.py
+@@ -1,9 +1,11 @@
+ import json
++import os
+ from datetime import date, timedelta
+ from functools import wraps
+ 
+ from django.contrib import messages
+ from django.contrib.auth.decorators import login_required
++from django.contrib.staticfiles import finders
+ from django.http import JsonResponse
+ from django.shortcuts import get_object_or_404, redirect, render
+ from django.urls import reverse
+@@ -195,6 +197,7 @@ def day(request):
+         "day": chosen,
+         "day_name": services.DAY_NAMES[chosen.weekday()],
+         "plan": dayplan.day_data(company, chosen, location),
++        "asset_version": _asset_version(),
+         "locations": locations,
+         "location": location,
+         "show_locations": len(locations) > 1,
+@@ -245,6 +248,16 @@ def day_save(request):
+     return JsonResponse(data)
+ 
+ 
++def _asset_version():
++    """Cambia quando cambiano i file JS: il browser li ricarica sempre."""
++    newest = 0
++    for name in ("timeline.js", "day.js"):
++        path = finders.find(f"scheduling/js/{name}")
++        if path:
++            newest = max(newest, int(os.path.getmtime(path)))
++    return newest
++
++
+ def _template_request(request):
+     """Legge il JSON di una richiesta sui template e la sede scelta."""
+     try:
+-- 
+2.43.0
+

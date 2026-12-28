@@ -1,66 +1,39 @@
 {% extends "home/base.html" %}
-{% load django_bootstrap5 %}
-{% block extra_style %}
-    <style>
-
-    </style>
-{% endblock %}
+{% block title %}{{ title|default:action }}{% endblock title %}
 {% block content %}
-
-<a href="{{ back_url }} "><i class="fa-solid fa-arrow-left"></i></a>
-<form method="post" class="w-50 mx-auto" enctype="multipart/form-data">
-    <h2 class="w-100 text-center display-3">{{ title}} ?</h2>
-    {% csrf_token %}
-     {% if form.non_field_errors %}
-            <ul class="list-group">
-                {% for error in form.non_field_errors %}
-                    <li class="list-group-item list-group-item-danger">{{ error }}</li>1
-                {% endfor %}
-            </ul>
-     {% endif %}
-    {% if form.errors %}
-            <ul class="list-group-flush">
-                {% for error in form.errors %}
-                    <li class="list-group-item list-group-item-danger">{{ error }}2</li>
-                {% endfor %}
-            </ul>
-     {% endif %}
-
-    {% for field in form %}
-        <div class="mb-3 mt-3 row">
-
-            <div class="col-lg-3 {% if field.errors %} text-danger {% endif %}">
-            {% if field.errors %}
-            {% for error in fields.errors %}
-            <li class="list-group-item list-group-item-danger">{{ error }}</li>
+<div class="container py-4" style="max-width: 720px;">
+    {% if back_url %}<a class="back-link" href="{{ back_url|cut:' ' }}">&larr; Indietro</a>{% endif %}
+    <div class="card mt-2"><div class="card-body p-4">
+        <h2 class="mb-3">{{ title|default:action }}{% if delete %} ?{% endif %}</h2>
+        <form method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            {% for error in form.non_field_errors %}
+                <div class="alert alert-danger">{{ error }}</div>
+            {% endfor %}
+            {% for field in form %}
+            <div class="mb-3 row">
+                <label for="{{ field.id_for_label }}" class="col-lg-3 col-form-label{% if field.errors %} text-danger{% endif %}">{{ field.label }}</label>
+                <div class="col-lg-9">
+                    {{ field }}
+                    {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                    {% if field.help_text %}<div class="form-text">{{ field.help_text|safe }}</div>{% endif %}
+                </div>
+            </div>
             {% endfor %}
 
+            {% if image_formset %}
+                <h5 class="mt-4">Immagini</h5>
+                {{ image_formset.management_form }}
+                {% for image_form in image_formset %}
+                <div class="image-form border rounded p-3 mb-3">{{ image_form.as_p }}</div>
+                {% endfor %}
             {% endif %}
-                <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+
+            <div class="d-flex gap-2 mt-4">
+                <button type="submit" class="btn {% if delete %}btn-danger{% else %}btn-primary{% endif %}">{{ action }}</button>
+                {% if back_url %}<a href="{{ back_url|cut:' ' }}" class="btn btn-outline-secondary">Annulla</a>{% endif %}
             </div>
-            <div class="col-lg-9">
-                {{ field }}
-            </div>
-
-        </div>
-    {% endfor %}
-
-    {% if image_formset %}
-        <h3>Images</h3>
-            {{ image_formset.management_form }}
-
-            {% for image_form in image_formset %}
-            <div class="image-form">
-            {{ image_form.as_p }}
-            </div>
-        <hr>
-            {% endfor %}
-    {% endif %}
-
-
-    </div>
-    <button type="submit" class="btn btn-primary ">{{ action }}</button>
-
-        <a href="{{ back_url }} " class="btn" >Cancel</a>
-</form>
-{% endblock %}
+        </form>
+    </div></div>
+</div>
+{% endblock content %}

@@ -17,6 +17,17 @@ from django.http import HttpResponseBadRequest, HttpResponseRedirect
 from django.utils.http import   urlsafe_base64_encode
 from core.views import MyUpdateClass, MyDetailView, MyBaseDashboard
 import core
+import json
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+
+from . import gdpr, throttle
+from datetime import timedelta
+
+from django.utils import timezone
+from scheduling import plans as scheduling_plans
+from scheduling import services as scheduling_services
 from .apps import DashConfig as app
 
 
@@ -30,6 +41,23 @@ class Dashboard(MyBaseDashboard):
         context = super().get_context_data(**kwargs)
         owner = get_object_or_404(core.models.Owner, user=self.request.user)
         context['owner'] = owner
+        company = scheduling_services.get_or_create_company(
+            self.request.user)
+        now = timezone.now()
+        today = scheduling_services.business_day(now, company.tz)
+        monday = scheduling_services.parse_week(
+            self.request.GET.get('week'), today)
+        context.update({
+            'company': company,
+            'monday': monday,
+            'sunday': monday + timedelta(days=6),
+            'prev_week': monday - timedelta(days=7),
+            'next_week': monday + timedelta(days=7),
+            'this_week': scheduling_services.monday_of(today),
+            'stats': scheduling_services.dashboard(company, monday, now),
+            'max_staff': scheduling_plans.limit(company, 'max_staff'),
+            'plan_label': scheduling_plans.label(company),
+        })
         return context
 # @login_required
 # def dashboard(request):
@@ -54,7 +82,7 @@ def activate(request, uidb64, token):
     if user is not None and account_activation_token.check_token(user, token):
         user.is_active = True
         user.save()
-        subject = 'Benvenuto su smdonline.net – il tuo account è attivo! !'
+        subject = 'Benvenuto su Bacheko – il tuo account è attivo!'
 
         current_site = get_current_site(request)
         port = ""
@@ -63,12 +91,13 @@ def activate(request, uidb64, token):
         message = render_to_string('registration/activation_complete_email.html', {
             'user': user,
             'port': port,
+            'protocol': 'https' if request.is_secure() else 'http',
             'domain': current_site.domain,
         })
 
         tasks.send_html_email.delay(subject,
                                     message,
-                                    "admin@smdonline.net",
+                                    settings.DEFAULT_FROM_EMAIL,
                                     [user.email]
                                     )
         return redirect('smd-dash:activation-complete')
@@ -95,10 +124,34 @@ class UpdateProfileInfoView(MyUpdateClass):
 
 
 class MyLoginView(LoginView):
-    """Custom login view"""
+    """Custom login view, con blocco temporaneo dopo troppi errori."""
 
     template_name = 'registration/login.html'
     form_class = core.forms.MyLoginForm
+
+    def post(self, request, *args, **kwargs):
+        if throttle.is_blocked(request):
+            form = self.get_form()
+            form.add_error(None, throttle.MESSAGE)
+            return self.render_to_response(self.get_context_data(form=form), status=429)
+        return super().post(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        throttle.record_failure(self.request)
+        return super().form_invalid(form)
+
+    def form_valid(self, form):
+        throttle.reset(self.request)
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        # I dipendenti non hanno l'area del titolare: vanno ai propri orari.
+        url = self.get_redirect_url()
+        if url:
+            return url
+        if hasattr(self.request.user, 'staff_profile'):
+            return reverse_lazy('scheduling:me')
+        return super().get_success_url()
 
 
 class MyPasswordChangeView(PasswordChangeView):
@@ -124,7 +177,7 @@ class MyPasswordResetView(PasswordResetView):
 
             current_site = get_current_site(self.request)
 
-            subject = 'Reset della password su smdonline.net'
+            subject = 'Reset della password su Bacheko'
 
             port = ""
             if settings.DEBUG:
@@ -142,12 +195,12 @@ class MyPasswordResetView(PasswordResetView):
                     "token": token,
                     "port": port,
                     "protocol": protocol,
-                    "domain": current_site,
+                    "domain": current_site.domain,
                     "site_name": current_site.name
             })
             tasks.send_html_email.delay(subject,
                                     message,
-                                    "admin@smdonline.net",
+                                    settings.DEFAULT_FROM_EMAIL,
                                     [user.email])
 
         return HttpResponseRedirect(self.get_success_url())
@@ -180,6 +233,18 @@ class MyPasswordChangeDoneView(PasswordChangeDoneView):
 
 class MyProfileDetailView(MyDetailView):
     template_name = 'dash/profile/view.html'
+
+    def get_context_data(self, **kwargs):
+        from django.utils import timezone
+
+        from scheduling import charts, services
+        context = super().get_context_data(**kwargs)
+        company = services.get_or_create_company(self.request.user)
+        today = services.business_day(timezone.now(), company.tz)
+        context['company'] = company
+        context['charts'] = charts.owner_charts(company, today)
+        return context
+
     def get_object(self, queryset=None):
         owner = get_object_or_404(core.models.Owner, user=self.request.user)
         self.model=owner
@@ -191,3 +256,76 @@ class MyProfileDetailView(MyDetailView):
             return super().dispatch(request, *args, **kwargs)
         logout(request)
         return redirect(reverse_lazy('home:home'))
+
+
+# --- dati personali (GDPR) -------------------------------------------------
+
+@login_required
+def privacy_data(request):
+    """Esporta i miei dati / elimina il mio account."""
+    from scheduling.models import StaffMember
+    is_staff_person = StaffMember.objects.filter(
+        user=request.user, is_active=True).exists()
+    return render(request, "dash/profile/privacy.html", {
+        "is_staff_person": is_staff_person,
+        "can_delete": gdpr.can_delete(request.user) and not is_staff_person,
+    })
+
+
+@login_required
+def data_export(request):
+    from django.http import HttpResponse
+    from scheduling import services
+    from scheduling.models import StaffMember
+
+    person = StaffMember.objects.filter(
+        user=request.user).select_related("company").first()
+    if person is not None:
+        data = gdpr.export_staff(request.user, person)
+    else:
+        company = services.get_or_create_company(request.user)
+        if company is None:
+            return redirect("home:home")
+        data = gdpr.export_owner(request.user, company)
+    body = json.dumps(data, ensure_ascii=False, indent=2, default=str)
+    response = HttpResponse(body, content_type="application/json")
+    day = timezone.now().strftime("%Y-%m-%d")
+    response["Content-Disposition"] = (
+        f'attachment; filename="bacheko-dati-{day}.json"')
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@login_required
+def account_delete(request):
+    from django.contrib.auth import logout
+    from scheduling import services
+    from scheduling.models import StaffMember
+
+    if StaffMember.objects.filter(user=request.user).exists():
+        messages.error(request, "L'account di un dipendente lo gestisce "
+                                "l'azienda: scrivi al tuo datore di lavoro.")
+        return redirect("smd-dash:privacy-data")
+    if not gdpr.can_delete(request.user):
+        messages.error(request, "Questo account non si può eliminare da qui.")
+        return redirect("smd-dash:privacy-data")
+    company = services.get_or_create_company(request.user)
+    if request.method != "POST" or company is None:
+        return redirect("smd-dash:privacy-data")
+    if throttle.is_blocked(request):
+        messages.error(request, throttle.MESSAGE)
+        return redirect("smd-dash:privacy-data")
+    password_ok = request.user.check_password(request.POST.get("password", ""))
+    typed_ok = request.POST.get("confirm", "").strip().upper() == "ELIMINA"
+    if not (password_ok and typed_ok):
+        if not password_ok:
+            throttle.record_failure(request)
+        messages.error(request, "Password o conferma non corrette: "
+                                "l'account non è stato eliminato.")
+        return redirect("smd-dash:privacy-data")
+    user = request.user
+    logout(request)
+    gdpr.delete_owner_account(user, company)
+    messages.success(request, "Account eliminato. Ti abbiamo scritto una "
+                              "email di conferma.")
+    return redirect("home:home")

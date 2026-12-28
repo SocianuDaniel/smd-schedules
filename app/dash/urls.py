@@ -23,5 +23,8 @@ urlpatterns = [
     path('change-password/', auth_views.MyPasswordChangeView.as_view(), name='user-change-password'),
     path('change-password-done/', auth_views.MyPasswordChangeDoneView.as_view(), name='user-change-password-done'),
     path('profile/', auth_views.MyProfileDetailView.as_view(), name='profile-view'),
+    path('privacy-dati/', auth_views.privacy_data, name='privacy-data'),
+    path('privacy-dati/esporta/', auth_views.data_export, name='data-export'),
+    path('privacy-dati/elimina/', auth_views.account_delete, name='account-delete'),
     path('profile-edit/<int:pk>/', auth_views.UpdateProfileInfoView.as_view(), name='profile-edit'),
 ]

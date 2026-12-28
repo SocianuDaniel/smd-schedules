@@ -2,15 +2,18 @@
 {% load static %}
 {% block title %}Pianifica {{ day|date:"d/m/Y" }}{% endblock title %}
 
+{% block style_link %}<link rel="stylesheet" href="{% static 'scheduling/css/planner.css' %}">{% endblock style_link %}
+
 {% block content %}
 <div class="container-fluid px-4 py-3">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div>
-            <a href="{{ week_url }}" class="text-decoration-none" data-leave>&larr; Calendario settimanale</a>
+            <a href="{{ week_url }}" class="back-link" data-leave>&larr; Calendario settimanale</a>
             <h2 class="mb-0">{{ day_name }} {{ day|date:"d/m/Y" }}</h2>
             <div class="text-muted">
                 {{ company.name }}{% if show_locations %} &middot; {{ location.name }}{% endif %}
-                &middot; giorno di lavoro dalle {{ start_hour|stringformat:"02d" }}:00 alle {{ start_hour|stringformat:"02d" }}:00
+                &middot; orario {{ plan.window.open|stringformat:"02d" }}:00 – {{ plan.window.close_clock }}
+                {% if plan.window.default %}<span class="text-muted">(24 ore, predefinito)</span>{% else %}<span class="badge bg-primary">personalizzato</span>{% endif %}
             </div>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
@@ -21,7 +24,7 @@
             {% if show_locations %}
             <form method="get" class="d-flex gap-2">
                 <input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}">
-                <select name="location" class="form-select" onchange="this.form.submit()" aria-label="Sede">
+                <select name="location" class="form-select" data-autosubmit aria-label="Sede">
                     {% for item in locations %}
                         <option value="{{ item.pk }}"{% if item.pk == location.pk %} selected{% endif %}>{{ item.name }}</option>
                     {% endfor %}
@@ -31,12 +34,23 @@
         </div>
     </div>
 
-    {% if not has_staff %}
+    {% if not has_staff and not request.manager %}
         <div class="alert alert-info">
             Per iniziare, <a href="{% url 'scheduling:staff-add' %}">aggiungi i tuoi dipendenti</a>.
         </div>
     {% endif %}
 
+    {% if plan.no_contract %}
+        <div class="alert alert-warning py-2">
+            Senza contratto valido questo giorno (non disponibili): <strong>{{ plan.no_contract|join:", " }}</strong>.
+            {% if not request.manager %}Controlla i <a href="{% url 'scheduling:staff-list' %}" data-leave>contratti</a>.{% endif %}
+        </div>
+    {% endif %}
+    {% if plan.uncovered %}
+        <div class="alert alert-danger py-2">
+            Hanno turni ma nessun contratto valido questo giorno: <strong>{{ plan.uncovered|join:", " }}</strong>.
+        </div>
+    {% endif %}
     {% if plan.off %}
         <div class="alert alert-secondary py-2">
             In off questo giorno (non caricati nella timeline): <strong>{{ plan.off|join:", " }}</strong>.
@@ -44,25 +58,106 @@
         </div>
     {% endif %}
 
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-        <button type="button" id="day-save" class="btn btn-primary" disabled>Salva</button>
-        <button type="button" id="day-discard" class="btn btn-outline-secondary" disabled>Annulla modifiche</button>
-        <span id="day-status" class="text-muted"></span>
+    <div class="planner-toolbar mb-3" id="planner-toolbar" role="toolbar" aria-label="Strumenti del planner">
+        <div class="tb-group">
+            <div class="tb-cap">Pianificazione <span id="day-status" class="tb-status"></span></div>
+            <div class="tb-row">
+                <button type="button" id="day-save" class="btn btn-primary btn-sm" disabled>Salva</button>
+                <button type="button" id="day-discard" class="btn btn-outline-secondary btn-sm" disabled>Annulla</button>
+            </div>
+        </div>
+        <div class="tb-group">
+            <div class="tb-cap">Righe</div>
+            <div class="tb-row">
+                <button type="button" id="day-sort" class="btn btn-outline-secondary btn-sm" title="Ordina le righe per orario di inizio del primo turno">Riordina per inizio</button>
+                <button type="button" id="day-clear" class="btn btn-outline-danger btn-sm">Svuota</button>
+                <a id="day-print" class="btn btn-outline-secondary btn-sm" href="{{ print_url }}" target="_blank" rel="noopener">Stampa</a>
+            </div>
+        </div>
+        <form id="day-hours-form" method="post" action="{{ hours_url }}" class="tb-group">
+            {% csrf_token %}
+            <input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}">
+            {% if show_locations %}<input type="hidden" name="location" value="{{ location.pk }}">{% endif %}
+            <div class="tb-cap">Orario del giorno</div>
+            <div class="tb-row">
+                <label class="visually-hidden" for="hours-open">Dalle</label>
+                <select id="hours-open" name="open" class="form-select form-select-sm w-auto">
+                    {% for hour in open_choices %}<option value="{{ hour }}"{% if hour == plan.window.open %} selected{% endif %}>{{ hour|stringformat:"02d" }}:00</option>{% endfor %}
+                </select>
+                <span class="tool-label">–</span>
+                <label class="visually-hidden" for="hours-close">Alle</label>
+                <select id="hours-close" name="close" class="form-select form-select-sm w-auto">
+                    {% for hour, label in close_choices %}<option value="{{ hour }}"{% if hour == plan.window.close %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm btn-outline-primary">Imposta</button>
+                {% if not plan.window.default %}<button type="submit" name="action" value="reset" class="btn btn-sm btn-outline-secondary" title="Torna all'orario di 24 ore">Ripristina 24 ore</button>{% endif %}
+            </div>
+        </form>
+        <div class="tb-group" id="confirm-bar">
+            <div class="tb-cap">
+                Stato:
+                {% if confirmation %}<span class="badge bg-success">confermato</span>{% else %}<span class="badge bg-secondary">bozza</span>{% endif %}
+                &middot; <a href="{{ log_url }}">registro</a>
+            </div>
+            <div class="tb-row">
+                {% if confirmation %}
+                <form method="post" action="{{ reopen_url }}" class="d-flex" id="day-reopen-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}">
+                    {% if show_locations %}<input type="hidden" name="location" value="{{ location.pk }}">{% endif %}
+                    <button type="submit" id="day-reopen" class="btn btn-warning btn-sm"
+                            title="I dipendenti non vedranno questo giorno finché non lo confermi di nuovo">Riapri per modificare</button>
+                </form>
+                {% else %}
+                <form method="post" action="{{ confirm_url }}" class="d-flex" id="day-confirm-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}">
+                    {% if show_locations %}<input type="hidden" name="location" value="{{ location.pk }}">{% endif %}
+                    <button type="submit" id="day-confirm" class="btn btn-success btn-sm"
+                            title="I dipendenti vedono gli orari solo dopo la conferma">Conferma orari</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+        <div class="tb-group tb-last">
+            <div class="tb-cap">Template</div>
+            <div class="tb-row">
+                <details id="template-bar" class="tb-details">
+                    <summary class="btn btn-outline-secondary btn-sm">Template &#9662;</summary>
+                    <div class="tb-pop">
+                        <label for="template-select" class="tb-cap mb-1">Scegli un template</label>
+                        <select id="template-select" class="form-select form-select-sm mb-2"></select>
+                        <div class="d-flex flex-wrap gap-1">
+                            <button type="button" id="template-load" class="btn btn-outline-primary btn-sm">Carica</button>
+                            <button type="button" id="template-delete" class="btn btn-outline-danger btn-sm"{% if request.manager %} hidden{% endif %}>Elimina</button>
+                            <button type="button" id="template-save" class="btn btn-outline-secondary btn-sm"{% if request.manager %} hidden{% endif %}
+                                    title="Crea un template dai turni salvati di questo giorno">Salva giorno come template</button>
+                        </div>
+                    </div>
+                </details>
+            </div>
+        </div>
     </div>
+
+    {% if confirmation %}
+        <div class="alert alert-success py-2" id="confirmed-banner">
+            Orari confermati{% if confirmation.confirmed_by %} da <strong>{{ confirmation.confirmed_by.email }}</strong>{% endif %}
+            il {{ confirmation.confirmed_at|date:"d/m/Y H:i" }}: i dipendenti li vedono.
+            Per modificarli usa &laquo;Riapri per modificare&raquo;.
+        </div>
+    {% else %}
+        <div class="alert alert-secondary py-2" id="draft-banner">
+            Bozza: i dipendenti non vedono ancora questi orari. Quando sono pronti usa &laquo;Conferma orari&raquo;.
+        </div>
+    {% endif %}
+
     <div id="day-messages"></div>
 
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-2" id="template-bar">
-        <label for="template-select" class="mb-0 text-muted">Template:</label>
-        <select id="template-select" class="form-select" style="width: auto; min-width: 12rem;"></select>
-        <button type="button" id="template-load" class="btn btn-outline-primary">Carica</button>
-        <button type="button" id="template-delete" class="btn btn-outline-danger">Elimina</button>
-        <button type="button" id="template-save" class="btn btn-outline-secondary"
-                title="Crea un template dai turni salvati di questo giorno">Salva giorno come template</button>
-    </div>
+    <div id="task-legend" class="d-flex flex-wrap gap-2 small mb-2"></div>
 
-    <p class="small text-muted mb-2">
+    <p class="hint mb-2">
         Doppio clic su una riga o &laquo;+ turno&raquo; per aggiungere &middot; trascina per spostare
-        &middot; trascina i bordi per cambiare inizio e fine &middot; &times; per eliminare.
+        &middot; trascina i bordi per cambiare inizio e fine &middot; &times; per eliminare &middot; &#9662; per scegliere la mansione del blocco (puoi dividere la giornata in pi&ugrave; blocchi).
         Tutto si salva con &laquo;Salva&raquo;.
         Con un template i turni compaiono come &laquo;posti liberi&raquo; (in arancione): scegli il dipendente
         da ogni menu. I posti non assegnati non vengono salvati.
@@ -75,6 +170,7 @@
      data-save-url="{{ save_url }}"
      data-csrf="{{ csrf_token }}"
      data-day-url="{% url 'scheduling:day' %}"
+     {% if confirmation %}data-confirmed="1"{% endif %}
      data-template-save-url="{{ template_save_url }}"
      data-template-delete-url="{{ template_delete_url }}"
      {% if show_locations %}data-show-locations="1"{% endif %}></div>
@@ -82,6 +178,6 @@
 {% endblock content %}
 
 {% block extra_js %}
-<script src="{% static 'scheduling/js/timeline.js' %}"></script>
-<script src="{% static 'scheduling/js/day.js' %}"></script>
+<script src="{% static 'scheduling/js/timeline.js' %}?v={{ asset_version }}"></script>
+<script src="{% static 'scheduling/js/day.js' %}?v={{ asset_version }}"></script>
 {% endblock extra_js %}

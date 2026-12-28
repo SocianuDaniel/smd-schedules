@@ -1,0 +1,52 @@
+{% extends "home/base.html" %}
+{% block title %}Turni dei colleghi{% endblock title %}
+{% block content %}
+<div class="container py-4">
+    <a href="{% url 'scheduling:me' %}" class="text-decoration-none">&larr; I miei orari</a>
+    <h2 class="page-title mb-1">Turni dei colleghi</h2>
+    <div class="text-muted mb-3">{{ company.name }} · sola lettura</div>
+
+    <div class="d-flex justify-content-between align-items-center mb-3 gap-2">
+        <a class="btn btn-outline-secondary btn-sm" href="?week={{ prev_week|date:'Y-m-d' }}">&larr;</a>
+        <div class="text-center">
+            <strong>{{ monday|date:"d/m" }} – {{ days.6.date|date:"d/m/Y" }}</strong>
+            {% if monday == this_week %}<span class="badge bg-primary ms-1">questa settimana</span>{% else %}
+            <a class="small ms-2" href="{% url 'scheduling:my-team' %}">torna a oggi</a>{% endif %}
+        </div>
+        <a class="btn btn-outline-secondary btn-sm" href="?week={{ next_week|date:'Y-m-d' }}">&rarr;</a>
+    </div>
+
+    <div class="card"><div class="table-responsive">
+    <table class="table align-middle mb-0 team-grid">
+        <thead class="table-light">
+            <tr>
+                <th>Collega</th>
+                {% for day in days %}<th class="text-center{% if day.date == today %} text-primary{% endif %}">{{ day.name }}<div class="small fw-normal text-muted">{{ day.date|date:"d/m" }}</div></th>{% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr{% if row.mine %} class="table-active"{% endif %}>
+                <td class="text-nowrap"><strong>{{ row.name }}</strong>{% if row.mine %} <span class="badge bg-primary">tu</span>{% endif %}</td>
+                {% for cell in row.cells %}
+                <td class="text-center small">
+                    {% for shift in cell.shifts %}
+                        <div>
+                            <strong>{{ shift.label }}</strong>
+                            {% if shift.task %}<div><span class="task-chip" style="background: {{ shift.task_color }}">{{ shift.task }}</span></div>{% endif %}
+                            {% if shift.location %}<div class="text-muted">{{ shift.location }}</div>{% endif %}
+                        </div>
+                    {% empty %}
+                        {% if cell.away %}<span class="badge bg-secondary">assente</span>{% else %}<span class="text-muted">—</span>{% endif %}
+                    {% endfor %}
+                </td>
+                {% endfor %}
+            </tr>
+            {% empty %}
+            <tr><td colspan="8" class="text-muted text-center py-4">Nessun turno in questa settimana.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div></div>
+</div>
+{% endblock content %}

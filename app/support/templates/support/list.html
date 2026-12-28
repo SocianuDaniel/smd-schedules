@@ -1,0 +1,29 @@
+{% extends "home/base.html" %}
+{% block title %}Assistenza{% endblock title %}
+{% block content %}
+<div class="container py-4" style="max-width: 900px;">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+        <h2 class="page-title mb-0">Assistenza</h2>
+        <a href="{% url 'support:new' %}" class="btn btn-primary">Apri un ticket</a>
+    </div>
+    <p class="text-muted">Hai un problema o una domanda? Scrivici: ti rispondiamo qui e via email.{% if open_count %} Ticket aperti: {{ open_count }}.{% endif %}</p>
+    <div class="card"><div class="table-responsive">
+    <table class="table align-middle mb-0">
+        <thead class="table-light"><tr><th>#</th><th>Oggetto</th><th>Tipo</th><th>Stato</th><th>Ultimo aggiornamento</th></tr></thead>
+        <tbody>
+        {% for t in tickets %}
+            <tr>
+                <td class="text-muted">{{ t.pk }}</td>
+                <td><a href="{{ t.get_absolute_url }}">{{ t.subject }}</a></td>
+                <td class="small text-muted">{{ t.get_category_display }}</td>
+                <td>{% if t.status == "closed" %}<span class="badge bg-secondary">Chiuso</span>{% elif t.status == "answered" %}<span class="badge bg-success">Risposto</span>{% else %}<span class="badge bg-warning text-dark">Aperto</span>{% endif %}</td>
+                <td class="text-nowrap small">{{ t.updated|date:"d/m/Y H:i" }}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="5" class="text-center text-muted py-4">Non hai ancora aperto ticket.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div></div>
+</div>
+{% endblock content %}
