@@ -6,7 +6,7 @@ degli avvisi sono costanti qui sotto.
 """
 from datetime import timedelta
 
-from . import services
+from . import rest, services
 from .models import TimeOffRequest
 
 PERIODS = (4, 8, 12, 26)
@@ -175,6 +175,15 @@ def staff_stats(company, today, weeks=DEFAULT_WEEKS):
             alert(row, "warning",
                   f"{count} richieste di off o permessi, "
                   "molte rispetto al gruppo")
+    by_person = {}
+    for item in rest.violations(company, first, min(last, today)):
+        by_person.setdefault(item["staff"].pk, []).append(item)
+    for row in rows:
+        mine = by_person.get(row["staff"].pk, [])
+        if mine:
+            alert(row, "warning",
+                  f"{len(mine)} riposi sotto le 11 h (o le 35 h con un "
+                  "solo giorno libero) tra un turno e l'altro")
     alerts.sort(key=lambda a: (a["level"] != "danger", a["name"].lower()))
 
     def ranking(key, minimum=0, limit=5):

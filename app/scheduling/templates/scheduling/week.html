@@ -109,6 +109,15 @@
         </div>
     {% endif %}
 
+    {% if rest_alerts %}
+        <div class="alert alert-warning">
+            <strong>Riposi troppo brevi</strong> (11 h tra giorni di lavoro consecutivi, 35 h con un solo giorno di riposo in mezzo):
+            <ul class="mb-0">
+                {% for item in rest_alerts %}<li>{{ item.text }}</li>{% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
     {% if not has_staff and not request.manager %}
         <div class="alert alert-info">
             Per iniziare, <a href="{% url 'scheduling:staff-add' %}">aggiungi i tuoi dipendenti</a>.

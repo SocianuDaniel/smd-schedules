@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 
 from . import (
     access, charts, dayplan, daytemplates, leave, notifications, plans,
-    publishing, services, swaps,
+    publishing, rest, services, swaps,
 )
 from .forms import (
     ContractForm, LeaveBalanceForm, OwnerTimeOffForm, ShiftForm, StaffForm,
@@ -182,6 +182,10 @@ def week(request):
         "today_url": _week_url(date.today(), chosen),
         "today": timezone.localdate(timezone=request.company.tz),
         "has_staff": request.company.staff.filter(is_active=True).exists(),
+        "rest_alerts": rest.violations(
+            request.company, monday, monday + timedelta(days=6),
+            staff=request.scope_staff,
+        ),
         "to_reassign": leave.to_reassign(request.company).filter(
             staff__in=request.scope_staff
         ).count(),
@@ -212,6 +216,15 @@ def _locked(company, location_id, moment):
     ).exists()
 
 
+def _warn_rest(request, shift):
+    """Avviso (non un blocco) se il turno lascia un riposo troppo breve."""
+    day = services.business_day(shift.start_at, request.company.tz)
+    for item in rest.violations(
+        request.company, day, day, staff=[shift.staff]
+    ):
+        messages.warning(request, item["text"] + ".")
+
+
 @planner_required
 def shift_create(request):
     form = ShiftForm(
@@ -227,6 +240,7 @@ def shift_create(request):
         else:
             shift = form.save()
             messages.success(request, "Turno salvato.")
+            _warn_rest(request, shift)
             return redirect(_shift_week_url(shift, request.company))
     return render(request, "scheduling/form.html", {
         "form": form,
@@ -254,6 +268,7 @@ def shift_edit(request, pk):
         else:
             shift = form.save()
             messages.success(request, "Turno aggiornato.")
+            _warn_rest(request, shift)
             return redirect(_shift_week_url(shift, request.company))
     return render(request, "scheduling/form.html", {
         "form": form,
