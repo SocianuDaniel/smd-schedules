@@ -35,7 +35,7 @@ Valori da cambiare in `.env`:
 - `DJANGO_SECRET_KEY`: `python3 -c "import secrets; print(secrets.token_urlsafe(50))"` (una chiave NUOVA, mai quelle gia' pubblicate)
 - `DJANGO_ALLOWED_HOSTS` e `DOMAIN`: IP del server e/o dominio
 - `RECAPTCHA_PUBLIC_KEY` / `RECAPTCHA_PRIVATE_KEY`: chiavi vere da https://www.google.com/recaptcha (le chiavi di test non funzionano con DEBUG spento)
-- `EMAIL_*`: SMTP per gli inviti ai dipendenti (Gmail richiede una "password per le app"; meglio un SMTP aziendale)
+- `EMAIL_*`: SMTP per gli inviti ai dipendenti (Gmail richiede una "password per le app"; meglio un SMTP aziendale). Con la casella Aruba: `EMAIL_HOST=smtps.aruba.it`, `EMAIL_PORT=465`, `EMAIL_USE_SSL=1`, `EMAIL_USE_TLS=0`, `EMAIL_HOST_USER=info@bacheko.it`, `DEFAULT_FROM_EMAIL=info@bacheko.it`
 
 ## 3. Avvio
 
