@@ -1,11 +1,16 @@
 import json
+from datetime import timedelta
+from io import StringIO
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.cache import cache
+from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from core.models import Owner
+from dash import gdpr
 from scheduling.models import Company, StaffMember, WorkShift
 from scheduling.tests.helpers import (
     PASSWORD, dt, make_company, make_shift, make_staff,
@@ -88,15 +93,60 @@ class DeleteTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             return self.client.post(self.url, data)
 
+    def purge(self, days=8):
+        Company.objects.filter(pk=self.company.pk).update(
+            deletion_requested_at=timezone.now() - timedelta(days=days))
+        with self.captureOnCommitCallbacks(execute=True):
+            return gdpr.purge_due()
+
     def test_page_shows_forms(self):
         page = self.client.get(reverse("smd-dash:privacy-data"))
         self.assertContains(page, "Scarica i miei dati")
-        self.assertContains(page, "Elimina definitivamente")
+        self.assertContains(page, "Programma l'eliminazione")
 
-    def test_delete_removes_everything_of_this_company_only(self):
+    def test_delete_is_only_scheduled_at_first(self):
         resp = self.delete()
-        self.assertRedirects(resp, reverse("home:home"),
+        self.assertRedirects(resp, reverse("smd-dash:privacy-data"),
                              fetch_redirect_response=False)
+        self.company.refresh_from_db()
+        self.assertIsNotNone(self.company.deletion_requested_at)
+        self.assertTrue(User.objects.filter(pk=self.owner.pk).exists())
+        self.assertTrue(StaffMember.objects.filter(pk=self.anna.pk).exists())
+
+    def test_account_keeps_working_with_a_warning_and_cancel_button(self):
+        self.delete()
+        page = self.client.get(reverse("smd-dash:privacy-data"))
+        self.assertContains(page, "Annulla l'eliminazione")
+        self.assertContains(page, "programmata per il")
+        self.assertNotContains(page, "Programma l'eliminazione")
+        self.assertContains(self.client.get("/schedule/"),
+                            "L'eliminazione del tuo account")
+
+    def test_cancel_restores_the_account(self):
+        self.delete()
+        self.client.post(reverse("smd-dash:account-delete-cancel"))
+        self.company.refresh_from_db()
+        self.assertIsNone(self.company.deletion_requested_at)
+        future = timezone.now() + timedelta(days=30)
+        self.assertEqual(gdpr.purge_due(now=future), 0)
+        self.assertTrue(User.objects.filter(pk=self.owner.pk).exists())
+
+    def test_requesting_twice_keeps_the_first_date(self):
+        self.delete()
+        self.company.refresh_from_db()
+        first = self.company.deletion_requested_at
+        self.delete()
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.deletion_requested_at, first)
+
+    def test_nothing_is_deleted_before_seven_days(self):
+        self.delete()
+        self.assertEqual(self.purge(days=6), 0)
+        self.assertTrue(Company.objects.filter(pk=self.company.pk).exists())
+
+    def test_after_seven_days_it_removes_everything_of_this_company_only(self):
+        self.delete()
+        self.assertEqual(self.purge(), 1)
         self.assertFalse(User.objects.filter(pk=self.owner.pk).exists())
         self.assertFalse(Company.objects.filter(pk=self.company.pk).exists())
         self.assertFalse(StaffMember.objects.filter(
@@ -109,33 +159,48 @@ class DeleteTests(TestCase):
             pk=self.b_staff.pk).exists())
         self.assertTrue(User.objects.filter(pk=self.b_owner.pk).exists())
 
-    def test_delete_with_shifts_works(self):
+    def test_purge_with_shifts_works(self):
         make_shift(self.company, self.anna, dt(2030, 3, 4, 9),
                    dt(2030, 3, 4, 17))
-        self.assertEqual(WorkShift.objects.count(), 1)
         self.delete()
+        self.purge()
         self.assertEqual(WorkShift.objects.filter(
             company=self.company).count(), 0)
         self.assertFalse(Owner.objects.filter(user_id=self.owner.pk).exists())
 
-    def test_confirmation_email_and_logout(self):
+    def test_emails_for_the_request_and_for_the_deletion(self):
         self.delete()
-        self.assertTrue(any("eliminato" in m.subject for m in mail.outbox))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("programmata", mail.outbox[0].subject)
         self.assertEqual(mail.outbox[0].to, ["a@example.com"])
-        self.assertEqual(self.client.get(
-            reverse("smd-dash:privacy-data")).status_code, 302)
+        self.purge()
+        self.assertTrue(any("eliminato" in m.subject for m in mail.outbox))
+
+    def test_command_purges_due_accounts(self):
+        self.delete()
+        Company.objects.filter(pk=self.company.pk).update(
+            deletion_requested_at=timezone.now() - timedelta(days=9))
+        out = StringIO()
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command("purge_deleted_accounts", stdout=out)
+        self.assertIn("1", out.getvalue())
+        self.assertFalse(Company.objects.filter(pk=self.company.pk).exists())
+
+    def not_scheduled(self):
+        self.company.refresh_from_db()
+        self.assertIsNone(self.company.deletion_requested_at)
 
     def test_wrong_password_deletes_nothing(self):
         self.delete(password="sbagliata")
-        self.assertTrue(User.objects.filter(pk=self.owner.pk).exists())
+        self.not_scheduled()
 
     def test_missing_confirmation_word_deletes_nothing(self):
         self.delete(confirm="boh")
-        self.assertTrue(User.objects.filter(pk=self.owner.pk).exists())
+        self.not_scheduled()
 
     def test_get_does_not_delete(self):
         self.client.get(self.url)
-        self.assertTrue(User.objects.filter(pk=self.owner.pk).exists())
+        self.not_scheduled()
 
     def test_staff_cannot_delete_account(self):
         self.client.force_login(self.anna_user)
@@ -154,4 +219,4 @@ class DeleteTests(TestCase):
         for _ in range(8):
             self.delete(password="no")
         self.delete()  # password giusta ma gia' bloccato
-        self.assertTrue(User.objects.filter(pk=self.owner.pk).exists())
+        self.not_scheduled()

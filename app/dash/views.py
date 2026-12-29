@@ -263,10 +263,15 @@ class MyProfileDetailView(MyDetailView):
 @login_required
 def privacy_data(request):
     """Esporta i miei dati / elimina il mio account."""
+    from scheduling import services
     from scheduling.models import StaffMember
     is_staff_person = StaffMember.objects.filter(
         user=request.user, is_active=True).exists()
+    company = None
+    if not is_staff_person:
+        company = services.get_or_create_company(request.user)
     return render(request, "dash/profile/privacy.html", {
+        "deletion_date": gdpr.deletion_date(company),
         "is_staff_person": is_staff_person,
         "can_delete": gdpr.can_delete(request.user) and not is_staff_person,
     })
@@ -323,9 +328,21 @@ def account_delete(request):
         messages.error(request, "Password o conferma non corrette: "
                                 "l'account non è stato eliminato.")
         return redirect("smd-dash:privacy-data")
-    user = request.user
-    logout(request)
-    gdpr.delete_owner_account(user, company)
-    messages.success(request, "Account eliminato. Ti abbiamo scritto una "
-                              "email di conferma.")
-    return redirect("home:home")
+    when = gdpr.request_deletion(request.user, company)
+    messages.success(
+        request, "Eliminazione programmata per il %s. Fino ad allora puoi "
+                 "annullarla da questa pagina; ti abbiamo scritto una email."
+                 % timezone.localtime(when).strftime("%d/%m/%Y"))
+    return redirect("smd-dash:privacy-data")
+
+
+@login_required
+def account_delete_cancel(request):
+    from scheduling import services
+    company = services.get_or_create_company(request.user)
+    if (request.method == "POST" and company is not None
+            and company.deletion_requested_at is not None):
+        gdpr.cancel_deletion(company)
+        messages.success(request, "Eliminazione annullata: il tuo account "
+                                  "resta attivo.")
+    return redirect("smd-dash:privacy-data")

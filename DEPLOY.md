@@ -96,6 +96,14 @@ crontab -e
 
 Copia ogni tanto la cartella `backups/` anche fuori dal server.
 
+Eliminazione degli account: chi chiede di eliminare l'account ha 7 giorni di
+ripensamento; poi serve un comando giornaliero che esegue l'eliminazione.
+Aggiungilo nello stesso crontab:
+
+```bash
+30 3 * * * cd /home/UTENTE/smd-schedules && docker compose -f docker-compose-deploy.yml --profile https exec -T app python manage.py purge_deleted_accounts >> backups/purge.log 2>&1
+```
+
 ## 7. Utile
 
 ```bash

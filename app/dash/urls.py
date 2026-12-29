@@ -26,5 +26,6 @@ urlpatterns = [
     path('privacy-dati/', auth_views.privacy_data, name='privacy-data'),
     path('privacy-dati/esporta/', auth_views.data_export, name='data-export'),
     path('privacy-dati/elimina/', auth_views.account_delete, name='account-delete'),
+    path('privacy-dati/elimina/annulla/', auth_views.account_delete_cancel, name='account-delete-cancel'),
     path('profile-edit/<int:pk>/', auth_views.UpdateProfileInfoView.as_view(), name='profile-edit'),
 ]
