@@ -177,7 +177,12 @@ RECAPTCHA_PUBLIC_KEY = os.environ.get('RECAPTCHA_PUBLIC_KEY')
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
 EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
-EMAIL_USE_TLS = bool(int(os.environ.get('EMAIL_USE_TLS', 1)))
+# Porta 587 = STARTTLS (EMAIL_USE_TLS=1); porta 465 = SSL diretto
+# (EMAIL_USE_SSL=1, EMAIL_USE_TLS=0), come richiede la posta Aruba.
+EMAIL_USE_SSL = bool(int(os.environ.get('EMAIL_USE_SSL', 0)))
+EMAIL_USE_TLS = (
+    bool(int(os.environ.get('EMAIL_USE_TLS', 1))) and not EMAIL_USE_SSL
+)
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD')
 
