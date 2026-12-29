@@ -80,8 +80,11 @@ class BrandTests(TestCase):
         self.assertContains(about, "Chi siamo")
         self.assertContains(about, "mailto:")
 
-    @override_settings(LEGAL_NAME="Rossi Srl", LEGAL_VAT="IT123")
-    def test_about_page_shows_the_legal_details_when_set(self):
+    @override_settings(LEGAL_NAME="Rossi Srl", LEGAL_ADDRESS="Via Roma 1",
+                       LEGAL_VAT="IT123")
+    def test_about_page_shows_the_team_and_never_the_address(self):
         about = self.client.get("/chi-siamo/")
-        self.assertContains(about, "Rossi Srl")
-        self.assertContains(about, "IT123")
+        self.assertContains(about, "Team Bacheko")
+        self.assertNotContains(about, "Via Roma 1")
+        self.assertNotContains(about, "Rossi Srl")
+        self.assertNotContains(about, "IT123")
