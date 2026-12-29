@@ -55,7 +55,5 @@ funzioni) → timbratura dal telefono con verifica della connessione → elenco
 - Piani a pagamento: sedi, aree, manager; orari di apertura fissi per giorno.
 - Stampa settimanale: opzioni ore e straordinari anche per la pianificazione
   giornaliera e per il profilo del dipendente.
-- Eliminazione account: periodo di ripensamento di 7 giorni.
-- Invio email da `info@bacheko.it` invece che da Gmail.
 - Server: attivare i backup di Aruba, copiare ogni tanto un backup sul PC,
   cancellare `db-casa.sql.gz` tra qualche giorno.
