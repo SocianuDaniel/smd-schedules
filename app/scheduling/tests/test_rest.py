@@ -122,3 +122,75 @@ class RestViewTests(TestCase):
         self.assertContains(response, "Turno salvato.")
         self.assertContains(response, "di riposo tra il")
         self.assertEqual(self.anna.shifts.count(), 3)
+
+
+class RestSettingsTests(TestCase):
+    def setUp(self):
+        self.owner, self.company = make_company()
+        self.anna = make_staff(self.company, "Anna", weekly_hours=40)
+        make_shift(self.company, self.anna, dt(2030, 3, 4, 14),
+                   dt(2030, 3, 4, 23))
+        make_shift(self.company, self.anna, dt(2030, 3, 5, 9),
+                   dt(2030, 3, 5, 17))  # 10 h di riposo
+        self.client.force_login(self.owner)
+
+    def found(self):
+        self.company.refresh_from_db()
+        return rest.violations(self.company, MON, date(2030, 3, 10))
+
+    def test_defaults_are_11_and_35(self):
+        self.assertEqual(
+            (self.company.rest_daily_hours, self.company.rest_weekly_hours),
+            (11, 35))
+        self.assertTrue(self.company.rest_check)
+
+    def test_lower_threshold_removes_the_warning(self):
+        self.company.rest_daily_hours = 10
+        self.company.save()
+        self.assertEqual(self.found(), [])
+
+    def test_higher_threshold_adds_warnings(self):
+        self.company.rest_daily_hours = 12
+        self.company.save()
+        [item] = self.found()
+        self.assertEqual(item["required"], 12)
+
+    def test_check_can_be_switched_off(self):
+        self.company.rest_check = False
+        self.company.save()
+        self.assertEqual(self.found(), [])
+        page = self.client.get("/schedule/", {"week": "2030-03-04"})
+        self.assertNotContains(page, "Riposi troppo brevi")
+
+    def test_week_shows_the_company_thresholds(self):
+        self.company.rest_daily_hours = 12
+        self.company.rest_weekly_hours = 40
+        self.company.save()
+        page = self.client.get("/schedule/", {"week": "2030-03-04"})
+        self.assertContains(page, "12 h tra giorni di lavoro consecutivi")
+        self.assertContains(page, "40 h con un solo giorno")
+
+    def settings_post(self, **extra):
+        data = {"name": "Azienda", "rest_check": "on",
+                "rest_daily_hours": 11, "rest_weekly_hours": 35,
+                "stats_sunday_streak": 3, "stats_days_in_row": 7,
+                "stats_overtime_week": "4.0", "stats_absence_min": 3,
+                "stats_absence_times": "2.0"}
+        data.update(extra)
+        return self.client.post("/schedule/settings/", data)
+
+    def test_owner_changes_the_thresholds_in_the_settings(self):
+        self.assertContains(self.client.get("/schedule/settings/"),
+                            "Riposi tra un turno e l")
+        self.settings_post(rest_daily_hours=9, rest_weekly_hours=30)
+        self.company.refresh_from_db()
+        self.assertEqual(
+            (self.company.rest_daily_hours, self.company.rest_weekly_hours),
+            (9, 30))
+
+    def test_weekly_cannot_be_shorter_than_daily(self):
+        response = self.settings_post(rest_daily_hours=12,
+                                      rest_weekly_hours=10)
+        self.assertContains(response, "almeno uguale")
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.rest_daily_hours, 11)

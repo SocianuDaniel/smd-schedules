@@ -1,9 +1,10 @@
 """Riposi tra un turno e l'altro.
 
-Regole (avvisi, non blocchi: la legge ha deroghe per contratto):
-- giorni di lavoro consecutivi: almeno 11 ore tra la fine dell'ultimo turno
+Regole (avvisi, non blocchi: la legge ha deroghe per contratto). Le soglie
+sono nelle impostazioni dell'azienda (di solito 11 e 35 ore):
+- giorni di lavoro consecutivi: riposo minimo tra la fine dell'ultimo turno
   di un giorno e l'inizio del primo del giorno dopo;
-- un solo giorno di riposo in mezzo: almeno 35 ore;
+- un solo giorno di riposo in mezzo: riposo minimo piu' lungo;
 - due o piu' giorni di riposo in mezzo: nessun problema.
 I turni dello stesso giorno di lavoro (06:00-06:00), per esempio pranzo e
 cena, non contano: e' lo stesso giorno.
@@ -13,15 +14,12 @@ from datetime import datetime, time, timedelta
 from .models import WorkShift
 from .services import business_day
 
-DAILY_REST = 11
-WEEKLY_REST = 35
 
-
-def _required(day_gap):
+def _required(company, day_gap):
     if day_gap == 1:
-        return DAILY_REST
+        return company.rest_daily_hours
     if day_gap == 2:
-        return WEEKLY_REST
+        return company.rest_weekly_hours
     return 0
 
 
@@ -31,6 +29,8 @@ def violations(company, first_day, last_day, staff=None):
     Ritorna una lista di dizionari ordinata per persona e data. `staff` e'
     un queryset o una lista per limitare il controllo.
     """
+    if not company.rest_check:
+        return []
     tz = company.tz
     start = datetime.combine(first_day - timedelta(days=3), time(0), tz)
     end = datetime.combine(last_day + timedelta(days=4), time(0), tz)
@@ -53,7 +53,7 @@ def violations(company, first_day, last_day, staff=None):
     for person_days in days.values():
         ordered = sorted(person_days)
         for before, after in zip(ordered, ordered[1:]):
-            need = _required((after - before).days)
+            need = _required(company, (after - before).days)
             if not need:
                 continue
             if after < first_day or before > last_day:

@@ -51,6 +51,18 @@ class Company(models.Model):
     email_staff_decisions = models.BooleanField(
         "email per le risposte a richieste e scambi", default=True
     )
+    # Riposi tra un turno e l'altro (avvisi in pianificazione e statistiche).
+    rest_check = models.BooleanField(
+        "avvisa se i riposi sono troppo brevi", default=True
+    )
+    rest_daily_hours = models.PositiveSmallIntegerField(
+        "riposo tra giorni di lavoro consecutivi (ore)", default=11,
+        validators=[MinValueValidator(1), MaxValueValidator(24)],
+    )
+    rest_weekly_hours = models.PositiveSmallIntegerField(
+        "riposo con un solo giorno libero in mezzo (ore)", default=35,
+        validators=[MinValueValidator(1), MaxValueValidator(72)],
+    )
     # Soglie degli avvisi nelle statistiche.
     stats_sunday_streak = models.PositiveSmallIntegerField(
         "domeniche di fila: avviso oltre", default=3,

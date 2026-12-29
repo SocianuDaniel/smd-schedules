@@ -182,8 +182,9 @@ def staff_stats(company, today, weeks=DEFAULT_WEEKS):
         mine = by_person.get(row["staff"].pk, [])
         if mine:
             alert(row, "warning",
-                  f"{len(mine)} riposi sotto le 11 h (o le 35 h con un "
-                  "solo giorno libero) tra un turno e l'altro")
+                  f"{len(mine)} riposi sotto le {company.rest_daily_hours} h "
+                  f"(o le {company.rest_weekly_hours} h con un solo giorno "
+                  "libero) tra un turno e l'altro")
     alerts.sort(key=lambda a: (a["level"] != "danger", a["name"].lower()))
 
     def ranking(key, minimum=0, limit=5):

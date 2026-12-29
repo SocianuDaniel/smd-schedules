@@ -43,6 +43,16 @@
         </div></div>
 
         <div class="card mb-3"><div class="card-body p-4">
+            <h5 class="mb-1">Riposi tra un turno e l'altro</h5>
+            <div class="small text-muted mb-3">Sono avvisi: il turno si salva comunque. Controlla le regole del tuo contratto collettivo.</div>
+            {% include "scheduling/_setting_row.html" with field=form.rest_check %}
+            <div class="row g-3">
+                <div class="col-sm-6">{% include "scheduling/_setting_row.html" with field=form.rest_daily_hours %}</div>
+                <div class="col-sm-6">{% include "scheduling/_setting_row.html" with field=form.rest_weekly_hours %}</div>
+            </div>
+        </div></div>
+
+        <div class="card mb-3"><div class="card-body p-4">
             <h5 class="mb-1">Soglie degli avvisi nelle statistiche</h5>
             <div class="small text-muted mb-3">Quando una persona compare in &laquo;Da tenere d'occhio&raquo;.</div>
             <div class="row g-3">
