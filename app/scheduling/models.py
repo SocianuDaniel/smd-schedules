@@ -95,6 +95,11 @@ class Company(models.Model):
     clock_in_extra = models.BooleanField(
         "servizio timbrature acquistato", default=False
     )
+    deletion_requested_at = models.DateTimeField(
+        "eliminazione richiesta il", null=True, blank=True, editable=False,
+        help_text="Se impostata, l'account viene eliminato dopo il periodo "
+                  "di ripensamento (7 giorni).",
+    )
     plan_warned = models.PositiveSmallIntegerField(
         "avviso di scadenza inviato", default=0, editable=False,
         help_text="0 nessuno, 7 e 1 giorni prima, 99 gia' scaduto.",

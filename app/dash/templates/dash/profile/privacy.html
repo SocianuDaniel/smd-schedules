@@ -21,9 +21,15 @@
             <p class="text-muted mb-0">Il tuo account dipende dall'azienda per cui lavori, che è titolare dei tuoi dati di lavoro. Per farlo eliminare o correggere i dati scrivi al tuo datore di lavoro; se non risponde puoi scriverci a <a href="mailto:{{ contact_email|default:'info@bacheko.it' }}">info@bacheko.it</a>.</p>
         {% elif not can_delete %}
             <p class="text-muted mb-0">Questo account non si può eliminare da qui. Scrivici a <a href="mailto:info@bacheko.it">info@bacheko.it</a>.</p>
+        {% elif deletion_date %}
+            <p>L'eliminazione del tuo account è programmata per il <strong>{{ deletion_date|date:"d/m/Y" }}</strong>. Fino ad allora tutto funziona normalmente e puoi ripensarci.</p>
+            <form method="post" action="{% url 'smd-dash:account-delete-cancel' %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-primary">Annulla l'eliminazione</button>
+            </form>
         {% else %}
-            <p>Elimini <strong>in modo definitivo</strong> il tuo account, l'azienda e tutto ciò che contiene: sedi, dipendenti e i loro accessi, contratti, turni, richieste, registro e ticket. Non si può annullare.</p>
-            <p class="small text-muted">Prima di procedere conviene scaricare i dati qui sopra. I tuoi dipendenti non potranno più accedere.</p>
+            <p>Elimini <strong>in modo definitivo</strong> il tuo account, l'azienda e tutto ciò che contiene: sedi, dipendenti e i loro accessi, contratti, turni, richieste, registro e ticket.</p>
+            <p class="small text-muted">Non è immediato: hai 7 giorni di ripensamento, durante i quali l'account funziona e puoi annullare. Passati i 7 giorni l'eliminazione non si può più annullare e i tuoi dipendenti non potranno più accedere. Conviene scaricare i dati qui sopra.</p>
             <form method="post" action="{% url 'smd-dash:account-delete' %}">
                 {% csrf_token %}
                 <div class="mb-2">
@@ -34,7 +40,7 @@
                     <label class="form-label" for="cf">Scrivi <strong>ELIMINA</strong> per confermare</label>
                     <input type="text" class="form-control" id="cf" name="confirm" autocomplete="off" required>
                 </div>
-                <button type="submit" class="btn btn-danger">Elimina definitivamente</button>
+                <button type="submit" class="btn btn-danger">Programma l'eliminazione</button>
             </form>
         {% endif %}
     </div></div>

@@ -1,5 +1,6 @@
 """Esportazione dei dati personali e cancellazione dell'account (GDPR)."""
 import json
+from datetime import timedelta
 
 from django.core import serializers
 from django.core.serializers.json import DjangoJSONEncoder
@@ -95,6 +96,47 @@ def export_staff(user, person):
     })
 
 
+GRACE_DAYS = 7
+
+
+def deletion_date(company):
+    """Quando l'account verra' eliminato, o None se non e' in programma."""
+    if company is None or company.deletion_requested_at is None:
+        return None
+    return company.deletion_requested_at + timedelta(days=GRACE_DAYS)
+
+
+def request_deletion(user, company):
+    """Programma l'eliminazione: l'account resta usabile e si puo' annullare
+    fino alla scadenza del periodo di ripensamento."""
+    if company.deletion_requested_at is not None:
+        return deletion_date(company)
+    company.deletion_requested_at = timezone.now()
+    company.save(update_fields=["deletion_requested_at"])
+    when = deletion_date(company)
+    transaction.on_commit(lambda: _scheduled(user.email, company.name, when))
+    return when
+
+
+def cancel_deletion(company):
+    company.deletion_requested_at = None
+    company.save(update_fields=["deletion_requested_at"])
+
+
+def purge_due(now=None):
+    """Elimina gli account il cui periodo di ripensamento e' finito.
+    Ritorna quanti ne ha eliminati."""
+    now = now or timezone.now()
+    limit = now - timedelta(days=GRACE_DAYS)
+    done = 0
+    for company in sm.Company.objects.filter(
+            deletion_requested_at__isnull=False,
+            deletion_requested_at__lte=limit).select_related("owner__user"):
+        delete_owner_account(company.owner.user, company)
+        done += 1
+    return done
+
+
 def can_delete(user):
     """Gli account amministratore non si eliminano da qui."""
     return not (user.is_superuser or user.is_staff)
@@ -116,6 +158,23 @@ def delete_owner_account(user, company):
     user.delete()  # Owner, Company, sedi, turni... a cascata
     transaction.on_commit(lambda: _goodbye(email, name))
     return email
+
+
+def _scheduled(email, name, when):
+    if not email:
+        return
+    html = render_to_string("dash/email/account_deletion_scheduled.html", {
+        "company_name": name, "when": timezone.localtime(when),
+        "days": GRACE_DAYS, "site_url": settings.SITE_URL,
+        "contact_email": settings.CONTACT_EMAIL,
+    })
+    try:
+        tasks.send_html_email.delay(
+            "Eliminazione del tuo account Bacheko programmata", html,
+            settings.DEFAULT_FROM_EMAIL, [email],
+        )
+    except Exception:  # broker spento: la richiesta resta valida
+        pass
 
 
 def _goodbye(email, name):

@@ -1,0 +1,10 @@
+{% extends "home/email/base.html" %}
+{% block title %}Eliminazione programmata{% endblock %}
+{% block heading %}Eliminazione dell'account programmata{% endblock %}
+{% block body %}
+<p style="margin:0; font-size:15px; line-height:1.65; color:#475569;">Hai chiesto di eliminare il tuo account{% if company_name %} e i dati dell'azienda «{{ company_name }}»{% endif %}. Lo eliminiamo il <strong>{{ when|date:"d/m/Y" }}</strong>, dopo {{ days }} giorni di ripensamento. Fino ad allora il tuo account funziona normalmente.</p>
+<p style="margin:14px 0 0; font-size:15px; line-height:1.65; color:#475569;">Hai cambiato idea? Accedi e, dalla pagina «Privacy e dati» (menu Account), premi «Annulla l'eliminazione».</p>
+<p style="margin:14px 0 0; font-size:15px; line-height:1.65; color:#475569;">Se non l'hai chiesta tu, accedi subito per annullarla e cambia la password, oppure scrivici a <a href="mailto:{{ contact_email }}" style="color:#4f46e5;">{{ contact_email }}</a>.</p>
+<hr style="border:none; border-top:1px solid #e2e8f0; margin:22px 0 16px;">
+<p style="margin:0; font-size:12px; line-height:1.6; color:#94a3b8;">Messaggio automatico di conferma.</p>
+{% endblock %}

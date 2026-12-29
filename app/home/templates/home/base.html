@@ -66,6 +66,14 @@
     {% endfor %}
 </div>
 {% endif %}
+{% if deletion_date %}
+<div class="container flash-wrap">
+    <div class="alert alert-warning" role="alert">
+        L'eliminazione del tuo account è programmata per il {{ deletion_date|date:"d/m/Y" }}.
+        <a href="{% url 'smd-dash:privacy-data' %}" class="alert-link">Annulla l'eliminazione</a>
+    </div>
+</div>
+{% endif %}
 {% block content %}
 {% endblock %}
 

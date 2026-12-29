@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from . import plans, services
 from .models import (
     Company, Notification, ShiftSwap, StaffMember, TimeOffRequest,
@@ -15,6 +17,10 @@ def notifications(request):
     ).count()}
     company = Company.objects.filter(owner__user=user).first()
     if company is not None:
+        if company.deletion_requested_at is not None:
+            found["deletion_date"] = (
+                company.deletion_requested_at + timedelta(days=7)
+            )
         found["pending_requests"] = TimeOffRequest.objects.filter(
             company=company, status=TimeOffRequest.PENDING
         ).count()
