@@ -25,14 +25,15 @@ class SeoTests(TestCase):
         self.assertEqual(resp["Content-Type"].split(";")[0],
                          "application/xml")
         text = resp.content.decode()
-        for path in ("/", "/demo/", "/privacy/", "/owner/register/"):
+        for path in ("/", "/demo/", "/chi-siamo/", "/privacy/",
+                     "/owner/register/"):
             self.assertIn(f"<loc>https://bacheko.it{path}</loc>", text)
         self.assertNotIn("/dash/", text)
         self.assertNotIn("/schedule/", text)
 
     def test_public_pages_are_indexable_with_description(self):
-        for name in ("home:home", "home:demo", "home:privacy",
-                     "owner:register"):
+        for name in ("home:home", "home:demo", "home:about",
+                     "home:privacy", "owner:register"):
             page = self.client.get(reverse(name))
             self.assertContains(page, 'content="index, follow"', msg_prefix=name)
             self.assertContains(page, 'name="description"', msg_prefix=name)
@@ -63,3 +64,24 @@ class SelfHostedAssetsTests(TestCase):
         self.assertNotIn(
             "cdn.jsdelivr.net", page["Content-Security-Policy"]
         )
+
+
+class BrandTests(TestCase):
+    def test_logo_and_icons_are_served_with_the_site(self):
+        page = self.client.get("/")
+        self.assertContains(page, "home/img/logo-mark.svg")
+        self.assertContains(page, "home/img/favicon.svg")
+        self.assertContains(page, "home/img/apple-touch-icon.png")
+
+    def test_about_page_is_linked_and_shows_the_contact(self):
+        page = self.client.get("/")
+        self.assertContains(page, 'href="/chi-siamo/"')
+        about = self.client.get("/chi-siamo/")
+        self.assertContains(about, "Chi siamo")
+        self.assertContains(about, "mailto:")
+
+    @override_settings(LEGAL_NAME="Rossi Srl", LEGAL_VAT="IT123")
+    def test_about_page_shows_the_legal_details_when_set(self):
+        about = self.client.get("/chi-siamo/")
+        self.assertContains(about, "Rossi Srl")
+        self.assertContains(about, "IT123")

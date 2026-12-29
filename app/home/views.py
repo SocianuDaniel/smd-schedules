@@ -84,6 +84,16 @@ def demo(request):
     })
 
 
+def about(request):
+    """Chi siamo: cos'e' Bacheko e chi lo gestisce."""
+    return render(request, "home/about.html", {
+        "legal_name": settings.LEGAL_NAME,
+        "legal_address": settings.LEGAL_ADDRESS,
+        "legal_vat": settings.LEGAL_VAT,
+        "contact_email": settings.CONTACT_EMAIL,
+    })
+
+
 def privacy(request):
     """Informativa sulla privacy (art. 13 GDPR)."""
     return render(request, "home/privacy.html", {
@@ -102,6 +112,7 @@ def robots_txt(request):
         "User-agent: *",
         "Allow: /$",
         "Allow: /demo/",
+        "Allow: /chi-siamo/",
         "Allow: /privacy/",
         "Allow: /owner/register/",
         "Disallow: /dash/",
@@ -122,7 +133,8 @@ def sitemap_xml(request):
     from django.urls import reverse
     from django.utils.html import escape
     base = (settings.SITE_URL or "").rstrip("/")
-    names = ["home:home", "home:demo", "home:privacy", "owner:register"]
+    names = ["home:home", "home:demo", "home:about", "home:privacy",
+             "owner:register"]
     urls = "".join(
         f"<url><loc>{escape(base + reverse(n))}</loc></url>" for n in names
     )

@@ -1,0 +1,40 @@
+{% extends "home/base.html" %}
+{% load static %}
+{% block title %}Chi siamo{% endblock title %}
+{% block robots %}index, follow{% endblock %}
+{% block meta_description %}Bacheko è un servizio italiano per pianificare turni, ferie e permessi di bar, ristoranti, negozi e piccole aziende. Scopri come nasce e come lavoriamo.{% endblock %}
+{% block og_title %}Chi siamo · Bacheko{% endblock %}
+{% block content %}
+<div class="container py-4" style="max-width: 860px;">
+<div class="d-flex align-items-center gap-3 mb-3">
+    <img src="{% static 'home/img/logo-mark.svg' %}" alt="" width="56" height="56">
+    <h2 class="page-title mb-0">Chi siamo</h2>
+</div>
+
+<p class="lead">Bacheko è un servizio italiano per organizzare i turni di lavoro, le ferie e i permessi del tuo team, senza fogli di calcolo e senza gruppi WhatsApp.</p>
+
+<h5 class="mt-4">Perché esiste</h5>
+<p>In un bar, in un ristorante o in un negozio il piano dei turni cambia ogni settimana: qualcuno è malato, qualcuno chiede un permesso, due colleghi vogliono scambiarsi un turno. Bacheko mette tutto in un posto solo, così il titolare vede subito chi lavora, dove e per quante ore, e i dipendenti consultano i propri orari dal telefono.</p>
+
+<h5 class="mt-4">Come lavoriamo</h5>
+<ul>
+    <li><strong>Pensato per le piccole aziende.</strong> Ore settimanali dei contratti, giorni di riposo, straordinari, più sedi e preposti che pianificano la propria sede.</li>
+    <li><strong>Prezzi chiari.</strong> Un piano gratuito per iniziare e piani a pagamento per l'azienda, non per ogni sede. Il piano Pro si prova 30 giorni, senza carta di credito.</li>
+    <li><strong>I dati restano tuoi.</strong> Usiamo i dati solo per far funzionare il servizio. Puoi eliminare l'account quando vuoi. Trovi i dettagli nell'<a href="{% url 'home:privacy' %}">informativa sulla privacy</a>.</li>
+    <li><strong>Un servizio che si evolve.</strong> Sviluppiamo Bacheko insieme a chi lo usa: se ti manca qualcosa, scrivici.</li>
+</ul>
+
+<h5 class="mt-4">Chi gestisce il servizio</h5>
+<ul class="list-unstyled">
+    {% if legal_name %}<li><strong>{{ legal_name }}</strong></li>{% endif %}
+    {% if legal_address %}<li>{{ legal_address }}</li>{% endif %}
+    {% if legal_vat %}<li>P. IVA / C.F.: {{ legal_vat }}</li>{% endif %}
+    <li>Email: <a href="mailto:{{ contact_email }}">{{ contact_email }}</a></li>
+</ul>
+
+<div class="mt-4 d-flex flex-wrap gap-2">
+    <a class="btn btn-primary" href="{% url 'owner:register' %}">Prova Bacheko gratis</a>
+    <a class="btn btn-outline-secondary" href="{% url 'home:demo' %}#contatti">Scrivici</a>
+</div>
+</div>
+{% endblock content %}
