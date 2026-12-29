@@ -57,7 +57,5 @@ funzioni) → timbratura dal telefono con verifica della connessione → elenco
   giornaliera e per il profilo del dipendente.
 - Eliminazione account: periodo di ripensamento di 7 giorni.
 - Invio email da `info@bacheko.it` invece che da Gmail.
-- Pulizia repo: togliere `.idea/` dal controllo versione e
-  `scheduling-templates-clear.patch`.
 - Server: attivare i backup di Aruba, copiare ogni tanto un backup sul PC,
   cancellare `db-casa.sql.gz` tra qualche giorno.
