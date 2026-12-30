@@ -1121,3 +1121,31 @@ class ScheduleLog(models.Model):
 
     def __str__(self):
         return f"{self.get_action_display()} {self.date}"
+
+
+class ConsultantAccess(models.Model):
+    """Consulente del lavoro abilitato dal titolare: vede le ore del mese
+    dell'azienda (solo lettura) e le scarica. Un consulente puo' seguire
+    piu' aziende; il titolare lo revoca quando vuole."""
+
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE,
+        related_name="consultant_accesses",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="consultant_accesses",
+    )
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "user"], name="uniq_consultant_company"),
+        ]
+        ordering = ["created"]
+        verbose_name = "accesso consulente"
+        verbose_name_plural = "accessi consulenti"
+
+    def __str__(self):
+        return f"{self.user} per {self.company}"

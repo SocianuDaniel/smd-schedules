@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import consultant_views, views
 
 app_name = "scheduling"
 
@@ -45,6 +45,13 @@ urlpatterns = [
     path("stats/", views.staff_stats, name="stats"),
     path("me/team/", views.my_team, name="my-team"),
     path("settings/", views.company_settings, name="settings"),
+    path("consulente/", consultant_views.manage, name="consultant"),
+    path("consulente/<int:pk>/revoca/", consultant_views.revoke,
+         name="consultant-revoke"),
+    path("consulente/aziende/", consultant_views.home,
+         name="consultant-home"),
+    path("consulente/aziende/<int:company_id>/", consultant_views.hours,
+         name="consultant-hours"),
     path("piano/", views.plan_page, name="plan"),
     path("piano/prova/", views.plan_trial, name="plan-trial"),
     path("me/requests/new/", views.my_request_new, name="my-request-new"),
