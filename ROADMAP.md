@@ -46,6 +46,29 @@ Ordine di lavoro proposto: ossatura (interruttore e opzioni nei piani, senza
 funzioni) → timbratura dal telefono con verifica della connessione → elenco
 "Da controllare" → estrazione ore.
 
+## Consulente del lavoro e documenti ai dipendenti
+
+- **Prova Pro solo con profilo compilato:** chi è sul piano gratuito può
+  avviare la prova Pro di 30 giorni solo se ha compilato il profilo
+  (ragione sociale o nome e cognome, telefono, indirizzo). Serve a evitare
+  prove con account usa e getta e a avere un contatto reale.
+- **Account "consulente del lavoro":** un accesso separato dal titolare e dai
+  dipendenti, invitato dal titolare (o da più titolari: un consulente segue
+  molte aziende). Vede solo le aziende che lo hanno abilitato, in sola
+  lettura sui dati, e può scaricare l'estrazione ore e le timbrature del mese
+  (ore lavorate + ore di assenza, straordinari, riposi).
+- **Documenti ai dipendenti** (buste paga, CU, contratti, comunicazioni):
+  caricati dal consulente o dal titolare, visibili solo al dipendente
+  interessato nella sua area; notifica via email. Da decidere: formato
+  (PDF), spazio e durata di conservazione, scarico ricevuto/letto, e
+  cancellazione alla fine del rapporto o dell'account.
+- Attenzione: sono dati personali delicati (buste paga). Servono file non
+  pubblici (mai in cartelle servite da nginx), accessi controllati e registro
+  di chi scarica, backup, informativa privacy aggiornata e nomina del
+  consulente come responsabile del trattamento. Da verificare con il
+  commercialista/consulente.
+- Possibile servizio a pagamento o incluso nel piano Business.
+
 ## Altro
 
 - Logo: scegliere tra le due versioni della B fatta con righe (colore e
