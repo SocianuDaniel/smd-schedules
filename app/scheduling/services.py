@@ -35,15 +35,15 @@ def get_or_create_company(user):
         return None
 
     # get_full_name() restituisce uno spazio se nome e cognome sono vuoti.
-    name = (
-        user.company_name.strip()
-        or user.get_full_name().strip()
-        or user.email
-        or "La mia azienda"
-    )
+    name = user.display_name or "La mia azienda"
     company, _ = Company.objects.get_or_create(
         owner=owner, defaults={"name": name}
     )
+    # Il nome nato dall'email (profilo ancora vuoto) segue il profilo quando
+    # il titolare compila ragione sociale o nome e cognome.
+    if company.name.strip() in ("", user.email) and name != user.email:
+        company.name = name
+        company.save(update_fields=["name"])
     ensure_default_location(company)
     return company
 

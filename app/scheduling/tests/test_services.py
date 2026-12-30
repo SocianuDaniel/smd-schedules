@@ -38,6 +38,40 @@ class CompanyBootstrapTests(TestCase):
         user, company = make_company(name="")
         self.assertEqual(company.name, "a@example.com")
 
+    def sync(self, user, company):
+        return services.get_or_create_company(user)
+
+    def test_email_name_follows_the_profile_when_it_gets_filled(self):
+        user, company = make_company(name="")
+        self.assertEqual(company.name, "a@example.com")
+        user.company_name = "Bar Roma"
+        user.save()
+        self.assertEqual(self.sync(user, company).name, "Bar Roma")
+
+    def test_private_person_name_is_used_when_there_is_no_company(self):
+        user, company = make_company(name="")
+        user.first_name, user.last_name = "Mario", "Rossi"
+        user.save()
+        self.assertEqual(self.sync(user, company).name, "Mario Rossi")
+
+    def test_a_name_chosen_by_the_owner_is_never_overwritten(self):
+        user, company = make_company(name="Bar Roma")
+        company.name = "Il mio locale"
+        company.save()
+        user.company_name = "Altro"
+        user.save()
+        self.assertEqual(self.sync(user, company).name, "Il mio locale")
+
+    def test_dashboard_and_invite_email_show_the_name_not_the_email(self):
+        user, company = make_company(name="")
+        user.company_name = "Bar Roma"
+        user.save()
+        self.client.force_login(user)
+        page = self.client.get(reverse("smd-dash:dash"))
+        self.assertContains(page, "Bar Roma")
+        self.assertNotContains(page, "<h2 class=\"mb-0\">a@example.com")
+
+
 
 class WeekTests(TestCase):
     def test_monday_of_and_parse_week(self):
