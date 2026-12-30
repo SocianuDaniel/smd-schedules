@@ -50,7 +50,7 @@ def _log(company, location, day, action, user, note=""):
     ScheduleLog.objects.create(
         company=company, location=location, location_name=location.name,
         date=day, action=action, user=user,
-        user_label=(getattr(user, "email", "") or str(user or ""))[:254],
+        user_label=(getattr(user, "display_name", "") or str(user or ""))[:254],
         note=note,
     )
 

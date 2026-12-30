@@ -134,8 +134,34 @@ class LogTests(PublishBase):
         entries = list(ScheduleLog.objects.order_by("id"))
         self.assertEqual([e.action for e in entries], ["confirm", "reopen"])
         self.assertEqual(entries[0].user, self.owner)
-        self.assertEqual(entries[0].user_label, self.owner.email)
+        self.assertEqual(entries[0].user_label, self.owner.company_name)
         self.assertEqual(entries[0].date, self.day)
+
+    def test_private_person_is_shown_with_first_and_last_name(self):
+        self.owner.company_name = ""
+        self.owner.first_name, self.owner.last_name = "Mario", "Rossi"
+        self.owner.save()
+        self.confirm()
+        self.assertEqual(
+            ScheduleLog.objects.get().user_label, "Mario Rossi")
+        page = self.client.get(reverse("scheduling:schedule-log"))
+        self.assertContains(page, "Mario Rossi")
+        self.assertNotContains(page, self.owner.email)
+
+    def test_email_is_used_only_when_no_name_is_filled(self):
+        self.owner.company_name = ""
+        self.owner.save()
+        self.confirm()
+        self.assertEqual(
+            ScheduleLog.objects.get().user_label, self.owner.email)
+
+    def test_day_page_says_who_confirmed_with_the_name(self):
+        self.confirm()
+        page = self.client.get(reverse("scheduling:day"),
+                               {"date": self.day.isoformat()})
+        self.assertContains(page, "confermati da")
+        self.assertContains(page, self.owner.company_name)
+        self.assertNotContains(page, self.owner.email)
 
     def test_repeated_confirm_is_logged_once(self):
         self.confirm()
@@ -157,7 +183,8 @@ class LogTests(PublishBase):
         self.assertTrue(publishing.is_confirmed(
             self.company, self.location, self.day))
         page = self.client.get(reverse("scheduling:schedule-log"))
-        self.assertContains(page, self.owner.email)
+        self.assertContains(page, self.owner.company_name)
+        self.assertNotContains(page, self.owner.email)
         self.assertContains(page, "conferma settimana")
         self.assertContains(page, "Confermata")
 
