@@ -299,8 +299,18 @@ class User(AbstractBaseUser, PermissionsMixin):
         return cap
 
     def get_full_name(self):
-        name = f'{self.first_name} {self.last_name}'
+        name = f'{self.first_name} {self.last_name}'.strip()
         return name if len(name) else self.get_username()
+
+    @property
+    def display_name(self):
+        """Nome da mostrare agli altri: ragione sociale, oppure nome e
+        cognome (persone fisiche); l'email solo se non c'e' altro."""
+        return (
+            self.company_name.strip()
+            or f'{self.first_name} {self.last_name}'.strip()
+            or self.email
+        )
 
     def get_short_name(self):
         name = ""

@@ -141,7 +141,7 @@
 
     {% if confirmation %}
         <div class="alert alert-success py-2" id="confirmed-banner">
-            Orari confermati{% if confirmation.confirmed_by %} da <strong>{{ confirmation.confirmed_by.email }}</strong>{% endif %}
+            Orari confermati{% if confirmation.confirmed_by %} da <strong>{{ confirmation.confirmed_by.display_name }}</strong>{% endif %}
             il {{ confirmation.confirmed_at|date:"d/m/Y H:i" }}: i dipendenti li vedono.
             Per modificarli usa &laquo;Riapri per modificare&raquo;.
         </div>
