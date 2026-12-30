@@ -3,7 +3,7 @@
 {% block preheader %}Conferma la tua email per iniziare a pianificare i turni.{% endblock %}
 {% block heading %}Benvenuto, conferma la tua email{% endblock %}
 {% block body %}{% url 'smd-dash:activate' uidb64=uid token=token as activate_path %}
-<p style="margin:0 0 14px; font-size:15px; line-height:1.65; color:#475569;">Ciao {{ user.get_username }},</p>
+<p style="margin:0 0 14px; font-size:15px; line-height:1.65; color:#475569;">Ciao {{ user.display_name }},</p>
 <p style="margin:0; font-size:15px; line-height:1.65; color:#475569;">
   grazie per esserti registrato. Per attivare l'account e iniziare a
   organizzare turni, riposi e permessi del tuo team, conferma il tuo indirizzo email.

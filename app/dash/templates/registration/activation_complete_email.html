@@ -3,7 +3,7 @@
 {% block preheader %}Il tuo account è pronto: accedi e crea il primo turno.{% endblock %}
 {% block heading %}Il tuo account è attivo{% endblock %}
 {% block body %}{% url 'smd-dash:user-login' as login_path %}
-<p style="margin:0 0 14px; font-size:15px; line-height:1.65; color:#475569;">Ciao {{ user.get_username }},</p>
+<p style="margin:0 0 14px; font-size:15px; line-height:1.65; color:#475569;">Ciao {{ user.display_name }},</p>
 <p style="margin:0 0 14px; font-size:15px; line-height:1.65; color:#475569;">
   l'email è stata confermata e puoi iniziare subito. Ecco i primi passi:
 </p>
