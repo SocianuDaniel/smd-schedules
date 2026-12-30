@@ -6,7 +6,7 @@ from django.test import TestCase
 from scheduling import plans
 from scheduling.models import Notification, StaffMember
 
-from .helpers import make_company, make_staff
+from .helpers import fill_profile, make_company, make_staff
 
 TODAY = date(2026, 12, 26)
 
@@ -118,7 +118,31 @@ class TrialTests(TestCase):
 class PlanPageTests(TestCase):
     def setUp(self):
         self.user, self.company = make_company()
+        fill_profile(self.user)
         self.client.force_login(self.user)
+
+    def test_trial_needs_a_complete_profile(self):
+        self.user.mobile_phone = ""
+        self.user.save()
+        page = self.client.get("/schedule/piano/")
+        self.assertContains(page, "Completa il profilo")
+        self.assertContains(page, "numero di telefono")
+        self.assertNotContains(page, "Prova Pro 30 giorni gratis")
+        resp = self.client.post("/schedule/piano/prova/", follow=True)
+        self.assertContains(resp, "completa prima il profilo")
+        self.company.refresh_from_db()
+        self.assertFalse(self.company.trial_used)
+        self.assertEqual(self.company.plan, "free")
+
+    def test_name_or_first_and_last_name_is_enough(self):
+        self.user.company_name = ""
+        self.user.first_name = "Mario"
+        self.user.save()
+        self.assertEqual(plans.profile_gaps(self.user),
+                         ["ragione sociale oppure nome e cognome"])
+        self.user.last_name = "Rossi"
+        self.user.save()
+        self.assertEqual(plans.profile_gaps(self.user), [])
 
     def test_page_shows_plan_and_trial_button(self):
         page = self.client.get("/schedule/piano/")

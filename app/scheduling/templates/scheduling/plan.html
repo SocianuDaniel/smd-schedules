@@ -18,7 +18,12 @@
                         </div>
                     {% endif %}
                 </div>
-                {% if trial_available %}
+                {% if trial_available and profile_gaps %}
+                <div>
+                    <div class="alert alert-info small mb-2">Per provare Pro completa il profilo: manca {{ profile_gaps|join:" e " }}.</div>
+                    <a class="btn btn-primary" href="{% url 'smd-dash:profile-view' %}">Completa il profilo</a>
+                </div>
+                {% elif trial_available %}
                 <form method="post" action="{% url 'scheduling:plan-trial' %}" data-confirm="Attivare la prova del piano {{ trial_plan }} per {{ trial_days }} giorni? Non serve nessun pagamento.">
                     {% csrf_token %}
                     <button type="submit" class="btn btn-primary">Prova {{ trial_plan }} {{ trial_days }} giorni gratis</button>

@@ -100,6 +100,19 @@ def trial_available(company):
     )
 
 
+def profile_gaps(user):
+    """Cosa manca nel profilo per poter provare Pro (lista di testi)."""
+    gaps = []
+    if not (
+        user.company_name.strip()
+        or (user.first_name.strip() and user.last_name.strip())
+    ):
+        gaps.append("ragione sociale oppure nome e cognome")
+    if not (user.mobile_phone and str(user.mobile_phone).strip()):
+        gaps.append("numero di telefono")
+    return gaps
+
+
 def start_trial(company, today=None):
     """Prova di Pro per 30 giorni, una sola volta. True se e' partita."""
     if not trial_available(company):
