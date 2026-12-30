@@ -10,6 +10,7 @@ from .test_notifications import Base as NotifyBase
 
 BASE = {
     "name": "Burger Demo",
+    "rest_check": "on", "rest_daily_hours": 11, "rest_weekly_hours": 35,
     "stats_sunday_streak": 3, "stats_days_in_row": 7,
     "stats_overtime_week": "4.0", "stats_absence_min": 3,
     "stats_absence_times": "2.0",

@@ -111,7 +111,7 @@
 
     {% if rest_alerts %}
         <div class="alert alert-warning">
-            <strong>Riposi troppo brevi</strong> (11 h tra giorni di lavoro consecutivi, 35 h con un solo giorno di riposo in mezzo):
+            <strong>Riposi troppo brevi</strong> ({{ company.rest_daily_hours }} h tra giorni di lavoro consecutivi, {{ company.rest_weekly_hours }} h con un solo giorno di riposo in mezzo):
             <ul class="mb-0">
                 {% for item in rest_alerts %}<li>{{ item.text }}</li>{% endfor %}
             </ul>
