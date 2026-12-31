@@ -52,6 +52,7 @@ urlpatterns = [
          name="consultant-home"),
     path("consulente/aziende/<int:company_id>/", consultant_views.hours,
          name="consultant-hours"),
+    path("timbrature/", views.clock_in, name="clock-in"),
     path("piano/", views.plan_page, name="plan"),
     path("piano/prova/", views.plan_trial, name="plan-trial"),
     path("me/requests/new/", views.my_request_new, name="my-request-new"),

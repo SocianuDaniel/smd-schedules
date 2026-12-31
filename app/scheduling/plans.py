@@ -89,6 +89,12 @@ def allows(company, feature):
     return bool(PLANS[effective(company)][feature])
 
 
+def clock_in_active(company):
+    """Timbrature in uso: il titolare le ha accese e il piano (o l'extra)
+    le prevede. Se il piano scade l'interruttore resta, ma non vale."""
+    return bool(company.clock_in_enabled and allows(company, "clock_in"))
+
+
 def days_left(company, today=None):
     """Giorni che restano al piano a tempo (None se non ha scadenza)."""
     if effective(company, today) == DEFAULT_PLAN or not company.plan_until:
