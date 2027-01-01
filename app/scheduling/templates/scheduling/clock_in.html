@@ -1,0 +1,18 @@
+{% extends "home/base.html" %}
+{% block title %}Timbrature{% endblock title %}
+{% block content %}
+<div class="container py-4" style="max-width: 760px;">
+    <h2 class="page-title mb-1">Timbrature</h2>
+    <div class="text-muted mb-4">{{ company.name }}</div>
+    <div class="card"><div class="card-body p-4">
+        <span class="badge bg-success mb-2">Servizio attivo</span>
+        <p class="mb-2">Le timbrature sono accese per la tua azienda. Stiamo preparando le funzioni, che arrivano una alla volta:</p>
+        <ol class="mb-3">
+            <li>timbratura di entrata e uscita dal telefono del dipendente, con verifica che sia nel locale;</li>
+            <li>elenco «Da controllare» con ritardi, pause e timbrature mancanti;</li>
+            <li>estrazione delle ore per il consulente: ore timbrate più ore di assenza.</li>
+        </ol>
+        <p class="small text-muted mb-0">Non usiamo foto, riconoscimento facciale né posizione continua. Puoi spegnere il servizio quando vuoi dalle <a href="{% url 'scheduling:settings' %}">impostazioni</a>.</p>
+    </div></div>
+</div>
+{% endblock %}

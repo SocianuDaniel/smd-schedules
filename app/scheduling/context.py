@@ -22,6 +22,7 @@ def notifications(request):
             and user.consultant_accesses.exists()):
         found["is_consultant"] = True
     if company is not None:
+        found["clock_in_active"] = plans.clock_in_active(company)
         if company.deletion_requested_at is not None:
             found["deletion_date"] = (
                 company.deletion_requested_at + timedelta(days=7)

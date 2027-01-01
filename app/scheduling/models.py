@@ -104,6 +104,11 @@ class Company(models.Model):
         ),
     )
     trial_used = models.BooleanField("prova gia' usata", default=False)
+    clock_in_enabled = models.BooleanField(
+        "timbrature attive", default=False,
+        help_text="Interruttore del titolare: funziona solo se le timbrature "
+                  "sono incluse nel piano o acquistate a parte.",
+    )
     clock_in_extra = models.BooleanField(
         "servizio timbrature acquistato", default=False
     )

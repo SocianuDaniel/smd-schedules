@@ -452,6 +452,7 @@ class CompanySettingsForm(AddCSSClassToFormFields, forms.ModelForm):
         fields = [
             "name", "staff_see_team", "two_locations_same_day",
             "email_staff_schedule", "email_staff_decisions",
+            "clock_in_enabled",
             "rest_check", "rest_daily_hours", "rest_weekly_hours",
             "stats_sunday_streak", "stats_days_in_row",
             "stats_overtime_week", "stats_absence_min",
@@ -466,6 +467,7 @@ class CompanySettingsForm(AddCSSClassToFormFields, forms.ModelForm):
                 "Email ai dipendenti quando confermo gli orari",
             "email_staff_decisions":
                 "Email ai dipendenti per le risposte a richieste e scambi",
+            "clock_in_enabled": "Attiva le timbrature",
             "rest_check": "Avvisa se i riposi tra i turni sono troppo brevi",
             "rest_daily_hours":
                 "Riposo minimo tra giorni di lavoro consecutivi (ore)",
@@ -499,6 +501,14 @@ class CompanySettingsForm(AddCSSClassToFormFields, forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        if cleaned.get("clock_in_enabled") and not plans.allows(
+            self.instance, "clock_in"
+        ):
+            self.add_error(
+                "clock_in_enabled",
+                "Le timbrature sono incluse nei piani Pro e Business "
+                "oppure si aggiungono come servizio a parte.",
+            )
         daily = cleaned.get("rest_daily_hours")
         weekly = cleaned.get("rest_weekly_hours")
         if daily and weekly and weekly < daily:

@@ -43,6 +43,13 @@
         </div></div>
 
         <div class="card mb-3"><div class="card-body p-4">
+            <h5 class="mb-1">Timbrature</h5>
+            <div class="small text-muted mb-3">Servizio facoltativo: i dipendenti timbrano entrata e uscita dal proprio telefono e tu controlli ritardi, pause e ore effettive. {% if clock_in_allowed %}{% if company.clock_in_extra %}Servizio acquistato.{% else %}Incluso nel tuo piano.{% endif %}{% else %}Incluso nei piani Pro e Business, oppure come servizio a parte a {{ clock_in_price }} € al mese: <a href="{% url 'scheduling:plan' %}">vedi i piani</a>.{% endif %}</div>
+            {% include "scheduling/_setting_row.html" with field=form.clock_in_enabled %}
+            {% if clock_in_active %}<a href="{% url 'scheduling:clock-in' %}">Vai alle timbrature</a>{% endif %}
+        </div></div>
+
+        <div class="card mb-3"><div class="card-body p-4">
             <h5 class="mb-1">Riposi tra un turno e l'altro</h5>
             <div class="small text-muted mb-3">Sono avvisi: il turno si salva comunque. Controlla le regole del tuo contratto collettivo.</div>
             {% include "scheduling/_setting_row.html" with field=form.rest_check %}

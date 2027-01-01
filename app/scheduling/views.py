@@ -1397,4 +1397,20 @@ def company_settings(request):
         return redirect("scheduling:settings")
     return render(request, "scheduling/settings.html", {
         "form": form, "company": request.company,
+        "clock_in_allowed": plans.allows(request.company, "clock_in"),
+        "clock_in_active": plans.clock_in_active(request.company),
+        "clock_in_price": plans.CLOCK_IN_PRICE,
+    })
+
+
+@company_required
+def clock_in(request):
+    """Timbrature: per ora solo la pagina del modulo (ossatura)."""
+    if not plans.clock_in_active(request.company):
+        messages.info(
+            request, "Le timbrature sono spente: puoi attivarle dalle "
+                     "impostazioni, se il tuo piano le prevede.")
+        return redirect("scheduling:settings")
+    return render(request, "scheduling/clock_in.html", {
+        "company": request.company,
     })

@@ -6,7 +6,8 @@ from .models import Company, StaffMember, WorkShift
 @admin.register(Company)
 class CompanyAdmin(admin.ModelAdmin):
     list_display = [
-        "name", "plan", "plan_until", "trial_used", "clock_in_extra", "owner",
+        "name", "plan", "plan_until", "trial_used", "clock_in_extra",
+        "clock_in_enabled", "owner",
     ]
     list_filter = ["plan", "trial_used", "clock_in_extra"]
     search_fields = ["name"]
