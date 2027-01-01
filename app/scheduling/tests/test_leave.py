@@ -5,6 +5,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from scheduling import leave, services
 from scheduling.models import (
@@ -297,8 +298,10 @@ class EmployeeRequestViewTests(TestCase):
         self.assertEqual(self.client.get(url).status_code, 405)
 
     def test_me_shows_balance_and_only_own_requests(self):
+        # La pagina mostra il saldo dell'anno in corso.
+        year = timezone.localdate(timezone=self.company.tz).year
         LeaveBalance.objects.create(
-            company=self.company, staff=self.anna, year=2026,
+            company=self.company, staff=self.anna, year=year,
             vacation_days=22, permission_hours=8)
         luca = make_staff(self.company, "Luca")
         make_request(self.company, luca, Req.SICK, start=D(2099, 1, 5))
