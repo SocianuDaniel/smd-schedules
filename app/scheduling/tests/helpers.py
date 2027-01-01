@@ -11,6 +11,13 @@ ROME = ZoneInfo("Europe/Rome")
 PASSWORD = "pass12345"
 
 
+def fill_profile(user, phone="+393331234567"):
+    """Profilo completo: serve per avviare la prova Pro."""
+    user.mobile_phone = phone
+    user.save()
+    return user
+
+
 def make_company(email="a@example.com", name="Azienda A", plan=None):
     user = get_user_model().objects.create_user(
         email=email, password=PASSWORD, company_name=name, is_active=True

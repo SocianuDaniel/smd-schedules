@@ -1337,6 +1337,7 @@ def plan_page(request):
             "includes_clock_in": data["clock_in"],
         })
     return render(request, "scheduling/plan.html", {
+        "profile_gaps": plans.profile_gaps(request.user),
         "company": company,
         "plan": plans.PLANS[active_plan],
         "plan_key": active_plan,
@@ -1362,6 +1363,14 @@ def plan_page(request):
 @company_required
 @require_POST
 def plan_trial(request):
+    gaps = plans.profile_gaps(request.user)
+    if gaps and plans.trial_available(request.company):
+        messages.error(
+            request,
+            "Per avviare la prova completa prima il profilo: manca "
+            + " e ".join(gaps) + ".",
+        )
+        return redirect("scheduling:plan")
     if plans.start_trial(request.company):
         messages.success(
             request,
