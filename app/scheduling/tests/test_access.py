@@ -130,7 +130,7 @@ class EmployeeAreaTests(TestCase):
         self.assertContains(page, "09:00–13:00")
         self.assertNotContains(page, "14:00–22:00")
         self.assertNotContains(page, "Luca")
-        self.assertContains(page, "su 20.0 di contratto")
+        self.assertContains(page, "su 20,0 di contratto")
 
     def test_week_navigation_and_bad_value(self):
         page = self.client.get(self.url, {"week": "boh"})

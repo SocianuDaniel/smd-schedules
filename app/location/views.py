@@ -43,7 +43,7 @@ class CreateLocation(MyCreateClass):
         if company is not None and not plans.can_add_location(company):
             messages.error(
                 self.request,
-                _("Your plan does not allow adding more locations."),
+                _("Il tuo piano non permette di aggiungere altre sedi."),
             )
             return True
         return False
@@ -94,7 +94,7 @@ class DeleteLocation(OwnedObjectMixin, MyDeleteClass):
         except ProtectedError:
             messages.error(
                 self.request,
-                _("This location has shifts and cannot be deleted."),
+                _("Questa sede ha dei turni e non si può eliminare."),
             )
             return redirect(self.success_url)
 
@@ -136,8 +136,8 @@ class LocationImagesUpdateView(OwnedObjectMixin, MyDetailView):
         if formset.is_valid():
             with transaction.atomic():
                 formset.save()
-            messages.success(request, _("Images updated successfully."))
+            messages.success(request, _("Immagini aggiornate."))
             return HttpResponseRedirect(self.get_success_url())
 
-        messages.error(request, _("Please correct the errors below."))
+        messages.error(request, _("Correggi gli errori indicati sotto."))
         return self.render_to_response(self.get_context_data(image_formset=formset))

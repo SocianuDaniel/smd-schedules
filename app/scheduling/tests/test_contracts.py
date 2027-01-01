@@ -413,8 +413,8 @@ class ContractViewTests(TestCase):
                        dt(2026, 12, day, 17))  # 24 ore
         page = self.client.get(
             reverse("scheduling:week"), {"week": "2026-12-07"})
-        self.assertContains(page, "/ 20.0")
-        self.assertContains(page, "straord. 4.0")
+        self.assertContains(page, "/ 20,0")
+        self.assertContains(page, "straord. 4,0")
 
     def test_week_marks_variation_and_missing_contract(self):
         make_contract(self.company, self.anna, 20, date(2026, 12, 1))

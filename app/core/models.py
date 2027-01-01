@@ -513,7 +513,7 @@ class Location(models.Model):
         errors = {}
 
         if not self.name or not self.name.strip():
-            errors["name"] = _("Location name is required.")
+            errors["name"] = _("Il nome della sede è obbligatorio.")
 
         if self.city:
             self.city = self.city.strip()
@@ -526,11 +526,11 @@ class Location(models.Model):
 
         if self.show_in_search_home:
             if not self.city:
-                errors["city"] = _("City is required if the location must appear in homepage search.")
+                errors["city"] = _("Indica il comune se la sede deve comparire nella ricerca.")
             if not self.province_name:
-                errors["province_name"] = _("Province is required if the location must appear in homepage search.")
+                errors["province_name"] = _("Indica la provincia se la sede deve comparire nella ricerca.")
             if not self.region_name:
-                errors["region_name"] = _("Region is required if the location must appear in homepage search.")
+                errors["region_name"] = _("Indica la regione se la sede deve comparire nella ricerca.")
 
         if errors:
             raise ValidationError(errors)

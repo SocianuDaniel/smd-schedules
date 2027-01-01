@@ -179,18 +179,32 @@ class StaffProfileForm(UpdateUserForm):
                   'comune', 'comune_cap')
 
 
+LOCATION_LABELS = {
+    "name": "Nome della sede",
+    "city": "Comune",
+    "province_name": "Provincia",
+    "region_name": "Regione",
+    "country_name": "Paese",
+    "email": "Email",
+    "phone": "Telefono",
+    "description": "Descrizione",
+    "show_in_search_home": "Mostra nella ricerca",
+    "slug": "Indirizzo della pagina",
+}
+
+
 class CreateLocationForm(AddCSSClassToFormFields, forms.ModelForm):
     """Form to create a location for a owner"""
 
     class Meta:
         model = core.models.Location
         exclude = ('owner',)
-
+        labels = LOCATION_LABELS
 
     def clean_name(self):
         name = self.cleaned_data.get("name", "").strip()
         if len(name) < 3:
-            raise ValidationError(_("The location name must contain at least 3 characters."))
+            raise ValidationError(_("Il nome della sede deve avere almeno 3 caratteri."))
         return name
 
     def clean_city(self):
@@ -214,7 +228,7 @@ class CreateLocationForm(AddCSSClassToFormFields, forms.ModelForm):
                 qs = qs.exclude(pk=self.instance.pk)
 
             if qs.exists():
-                raise ValidationError(_("This slug is already in use."))
+                raise ValidationError(_("Questo indirizzo è già in uso."))
 
         return slug
 
@@ -228,12 +242,12 @@ class CreateLocationForm(AddCSSClassToFormFields, forms.ModelForm):
 
         if show_in_search_home:
             if not city:
-                self.add_error("city", _("City is required if the location must appear in homepage search."))
+                self.add_error("city", _("Indica il comune se la sede deve comparire nella ricerca."))
             if not province_name:
                 self.add_error("province_name",
-                               _("Province is required if the location must appear in homepage search."))
+                               _("Indica la provincia se la sede deve comparire nella ricerca."))
             if not region_name:
-                self.add_error("region_name", _("Region is required if the location must appear in homepage search."))
+                self.add_error("region_name", _("Indica la regione se la sede deve comparire nella ricerca."))
 
         return cleaned_data
 
@@ -242,6 +256,7 @@ class UpdateLocationForm(CreateLocationForm):
     class Meta:
         model = core.models.Location
         exclude = ['owner', 'slug']
+        labels = LOCATION_LABELS
 
 
 class DeleteForm(AddCSSClassToFormFields, forms.Form):
@@ -251,7 +266,7 @@ class DeleteForm(AddCSSClassToFormFields, forms.Form):
 class MediaImageForm(forms.ModelForm):
     set_as_cover = forms.BooleanField(
         required=False,
-        label=_("Set as cover"),
+        label=_("Usa come copertina"),
     )
 
     class Meta:
@@ -263,6 +278,13 @@ class MediaImageForm(forms.ModelForm):
             "sort_order",
             "is_active",
         ]
+        labels = {
+            "title": "Titolo",
+            "image": "Immagine",
+            "alt_text": "Testo alternativo",
+            "sort_order": "Ordine",
+            "is_active": "Attiva",
+        }
         widgets = {
             "title": forms.TextInput(attrs={"class": "form-control"}),
             "image": forms.ClearableFileInput(attrs={"class": "form-control"}),
@@ -314,12 +336,12 @@ class BaseLocationImageFormSet(BaseGenericInlineFormSet):
 
         if cover_count > 1:
             raise ValidationError(
-                _("Only one active cover image is allowed for each location.")
+                _("Ogni sede può avere una sola immagine di copertina attiva.")
             )
 
         if gallery_count > self.MAX_GALLERY_IMAGES:
             raise ValidationError(
-                _("You can upload a maximum of %(max)s gallery images per location.") % {
+                _("Puoi caricare al massimo %(max)s immagini per sede.") % {
                     "max": self.MAX_GALLERY_IMAGES
                 }
             )

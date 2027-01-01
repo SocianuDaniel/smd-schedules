@@ -148,4 +148,4 @@ class AbsenceHoursTests(TestCase):
         self.client.force_login(self.user)
         page = self.client.get(f"/schedule/staff/{self.anna.pk}/contracts/")
         self.assertContains(page, "Ore/giorno")
-        self.assertContains(page, "<td>4.0</td>", html=True)
+        self.assertContains(page, "<td>4,0</td>", html=True)
