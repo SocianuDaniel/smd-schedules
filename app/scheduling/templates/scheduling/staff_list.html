@@ -67,7 +67,9 @@
                         <span class="badge bg-success">Attivo</span>
                     {% else %}
                         {% if person.invited_at %}<span class="badge bg-warning text-dark">Invitato</span>{% endif %}
-                        {% if person.is_active and person.email %}
+                        {% if person.is_active and person.email and not person.current_contract and not person.next_contract %}
+                        <small><a href="{% url 'scheduling:staff-contracts' person.pk %}">crea prima il contratto</a></small>
+                        {% elif person.is_active and person.email %}
                         <form method="post" action="{% url 'scheduling:staff-invite' person.pk %}" class="d-inline">
                             {% csrf_token %}
                             <button class="btn btn-sm btn-outline-primary">{% if person.invited_at %}Reinvia{% else %}Invita{% endif %}</button>

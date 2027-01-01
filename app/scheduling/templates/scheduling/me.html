@@ -36,6 +36,10 @@
         <a class="btn btn-outline-secondary btn-sm" href="?week={{ next_week|date:'Y-m-d' }}">&rarr;</a>
     </div>
 
+    {% if not has_contract %}
+    <div class="alert alert-info py-2">Nessun contratto valido in questa settimana. Se pensi sia un errore, chiedi al tuo responsabile.</div>
+    {% endif %}
+
     <ul class="list-group mb-3">
         {% for cell in cells %}
         <li class="list-group-item day-row d-flex justify-content-between align-items-start{% if cell.date == today %} today{% endif %}">

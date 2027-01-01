@@ -265,6 +265,8 @@ class MyProfileDetailView(MyDetailView):
         return owner
 
     def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
         owner = core.models.Owner.objects.filter(user=request.user).first()
         if owner:
             return super().dispatch(request, *args, **kwargs)

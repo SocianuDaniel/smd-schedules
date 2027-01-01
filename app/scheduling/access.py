@@ -11,6 +11,8 @@ from django.utils.http import urlsafe_base64_encode
 
 from app import tasks
 
+from . import services
+
 
 class InviteError(Exception):
     """Motivo per cui l'invito non e' possibile (testo per il titolare)."""
@@ -30,6 +32,11 @@ def invite(request, person):
         raise InviteError(f"{person} non e' attivo.")
     if has_access(person):
         raise InviteError(f"{person} ha gia' accesso.")
+    today = timezone.localdate(timezone=person.company.tz)
+    if not services.has_contract_from(person, today):
+        raise InviteError(
+            f"{person}: crea prima il contratto, poi invia l'invito."
+        )
 
     users = get_user_model().objects
     if person.user_id is None:
