@@ -38,6 +38,23 @@
     </div>
     {% endif %}
 
+    {% if balances_to_renew %}
+    <div class="alert alert-warning" id="saldi-nuovo-anno">
+        <strong>Imposta ferie e permessi {{ today.year }}</strong>
+        <div class="small mb-2">Queste persone hanno i totali del {{ today.year|add:"-1" }} ma non quelli del {{ today.year }}: nella loro area vedono 0 giorni e 0 ore.</div>
+        <ul class="list-unstyled small mb-2">
+        {% for row in balances_to_renew %}
+            <li class="py-1"><a href="{% url 'scheduling:staff-balance' row.staff_id %}?year={{ today.year }}">{{ row.staff }}</a> · nel {{ row.year }}: {{ row.vacation_days|floatformat:"-1" }} giorni di ferie, {{ row.permission_hours|floatformat:"-1" }} ore di permesso</li>
+        {% endfor %}
+        </ul>
+        <form method="post" action="{% url 'scheduling:balances-renew' %}">
+            {% csrf_token %}
+            <button class="btn btn-sm btn-warning">Copia i totali {{ today.year|add:"-1" }} sul {{ today.year }}</button>
+        </form>
+        <div class="small mt-2">Si copiano i totali annuali. I giorni e le ore avanzati nel {{ today.year|add:"-1" }} non si sommano: se vuoi riportarli, aggiungili a mano aprendo la persona.</div>
+    </div>
+    {% endif %}
+
     <div class="d-flex justify-content-between align-items-center my-3">
         <a class="btn btn-outline-secondary btn-sm" href="?week={{ prev_week|date:'Y-m-d' }}">&larr; Settimana prima</a>
         <strong>
