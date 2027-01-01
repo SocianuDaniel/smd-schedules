@@ -9,7 +9,7 @@ scambi di turno, area dipendenti. App Django in italiano, sito: https://bacheko.
 ```bash
 cp .env.sample .env        # poi compila i valori
 docker compose up --build
-docker compose run --rm app sh -c "python manage.py test"
+docker compose run --rm app sh -c "python manage.py test -t ."
 docker compose run --rm app sh -c "flake8"
 ```
 
