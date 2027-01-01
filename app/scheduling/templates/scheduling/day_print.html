@@ -1,4 +1,5 @@
 {% extends "home/base.html" %}
+{% load l10n %}
 {% block title %}Stampa {{ day|date:"d/m/Y" }}{% endblock title %}
 
 {% block content %}
@@ -36,14 +37,14 @@
         &middot; orario {{ plan.window.open|stringformat:"02d" }}:00 – {{ plan.window.close_clock }}
     </div>
 
-    <table class="table table-sm table-bordered print-table" style="--hrs: {{ plan.hours }}">
+    <table class="table table-sm table-bordered print-table" style="--hrs: {{ plan.hours|unlocalize }}">
         <thead class="table-light">
             <tr>
                 <th>Dipendente</th><th>Mansione</th><th>Turni</th>
                 <th class="text-end">Ore</th>
                 <th class="col-chart">
                     <div class="print-scale">
-                        {% for mark in plan.hours_scale %}<span style="left: {{ mark.left }}%">{{ mark.label }}</span>{% endfor %}
+                        {% for mark in plan.hours_scale %}<span style="left: {{ mark.left|unlocalize }}%">{{ mark.label }}</span>{% endfor %}
                     </div>
                     <div class="print-ticks print-grid"></div>
                 </th>
@@ -65,7 +66,7 @@
                 <td class="text-end">{{ row.hours|floatformat:"-2" }}</td>
                 <td>
                     <div class="print-bar print-grid">
-                        {% for shift in row.shifts %}<div class="seg" style="left: {{ shift.left }}%; width: {{ shift.width }}%"></div>{% endfor %}
+                        {% for shift in row.shifts %}<div class="seg" style="left: {{ shift.left|unlocalize }}%; width: {{ shift.width|unlocalize }}%"></div>{% endfor %}
                     </div>
                 </td>
             </tr>
