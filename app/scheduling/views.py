@@ -1025,6 +1025,24 @@ def staff_balance(request, pk):
     })
 
 
+@company_required
+@require_POST
+def balances_renew(request):
+    """Copia i totali di ferie e permessi dell'anno scorso su quest'anno."""
+    today = timezone.localdate(timezone=request.company.tz)
+    count = leave.renew_balances(request.company, today)
+    if count:
+        people = "1 persona" if count == 1 else f"{count} persone"
+        messages.success(
+            request,
+            f"Totali {today.year - 1} copiati sul {today.year} per {people}. "
+            "Controllali da Dipendenti, voce Ferie.",
+        )
+    else:
+        messages.info(request, f"I saldi {today.year} sono gia' impostati.")
+    return redirect("smd-dash:dash")
+
+
 @planner_required
 @require_POST
 def reassign_done(request, pk):

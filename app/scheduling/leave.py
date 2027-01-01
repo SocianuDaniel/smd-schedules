@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from . import notifications, services
@@ -110,6 +111,44 @@ def balance(person, year):
         "hours_pending": hours_wait,
         "hours_left": hours_total - hours_used,
     }
+
+
+def balances_to_renew(company, today):
+    """Saldi dell'anno scorso di chi non ha ancora quelli di quest'anno.
+
+    Solo persone attive e ancora in azienda, e solo chi l'anno scorso aveva
+    dei totali: chi non usa i saldi non riceve avvisi.
+    """
+    return list(
+        LeaveBalance.objects.filter(
+            company=company, year=today.year - 1, staff__is_active=True,
+        ).filter(
+            Q(staff__end_date__isnull=True) | Q(staff__end_date__gte=today),
+            Q(vacation_days__gt=0) | Q(permission_hours__gt=0),
+        ).exclude(
+            staff__in=LeaveBalance.objects.filter(
+                company=company, year=today.year
+            ).values("staff")
+        ).select_related("staff").order_by(
+            "staff__first_name", "staff__last_name", "staff_id"
+        )
+    )
+
+
+def renew_balances(company, today):
+    """Copia su quest'anno i totali dell'anno scorso, senza i residui.
+
+    Non tocca i saldi gia' impostati. Restituisce quante persone.
+    """
+    rows = balances_to_renew(company, today)
+    LeaveBalance.objects.bulk_create([
+        LeaveBalance(
+            company=company, staff=row.staff, year=today.year,
+            vacation_days=row.vacation_days,
+            permission_hours=row.permission_hours,
+        ) for row in rows
+    ], ignore_conflicts=True)
+    return len(rows)
 
 
 def shifts_in_conflict(request):

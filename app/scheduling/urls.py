@@ -83,6 +83,10 @@ urlpatterns = [
         name="staff-balance",
     ),
     path("staff/", views.staff_list, name="staff-list"),
+    path(
+        "staff/balances/renew/", views.balances_renew,
+        name="balances-renew",
+    ),
     path("staff/<int:pk>/invite/", views.staff_invite, name="staff-invite"),
     path("staff/add/", views.staff_create, name="staff-add"),
     path("staff/<int:pk>/edit/", views.staff_edit, name="staff-edit"),

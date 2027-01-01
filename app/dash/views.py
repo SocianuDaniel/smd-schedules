@@ -26,6 +26,7 @@ from . import gdpr, throttle
 from datetime import timedelta
 
 from django.utils import timezone
+from scheduling import leave as scheduling_leave
 from scheduling import plans as scheduling_plans
 from scheduling import services as scheduling_services
 from .apps import DashConfig as app
@@ -45,6 +46,7 @@ class Dashboard(MyBaseDashboard):
             self.request.user)
         now = timezone.now()
         today = scheduling_services.business_day(now, company.tz)
+        calendar_day = timezone.localdate(now, company.tz)
         monday = scheduling_services.parse_week(
             self.request.GET.get('week'), today)
         context.update({
@@ -57,6 +59,9 @@ class Dashboard(MyBaseDashboard):
             'stats': scheduling_services.dashboard(company, monday, now),
             'max_staff': scheduling_plans.limit(company, 'max_staff'),
             'plan_label': scheduling_plans.label(company),
+            'balances_to_renew': scheduling_leave.balances_to_renew(
+                company, calendar_day),
+            'today': calendar_day,
         })
         return context
 # @login_required
