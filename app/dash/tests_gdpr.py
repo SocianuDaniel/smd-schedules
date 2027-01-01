@@ -11,7 +11,9 @@ from django.utils import timezone
 
 from core.models import Owner
 from dash import gdpr
-from scheduling.models import Company, StaffMember, WorkShift
+from scheduling.models import (
+    Company, ConsultantAccess, StaffMember, WorkShift,
+)
 from scheduling.tests.helpers import (
     PASSWORD, dt, make_company, make_shift, make_staff,
 )
@@ -185,6 +187,20 @@ class DeleteTests(TestCase):
             call_command("purge_deleted_accounts", stdout=out)
         self.assertIn("1", out.getvalue())
         self.assertFalse(Company.objects.filter(pk=self.company.pk).exists())
+
+    def test_consultant_only_for_this_company_is_removed_others_stay(self):
+        only = User.objects.create_user(email="solo@example.com",
+                                        is_active=True)
+        both = User.objects.create_user(email="due@example.com",
+                                        is_active=True)
+        ConsultantAccess.objects.create(company=self.company, user=only)
+        ConsultantAccess.objects.create(company=self.company, user=both)
+        ConsultantAccess.objects.create(company=self.b_company, user=both)
+        self.delete()
+        self.purge()
+        self.assertFalse(User.objects.filter(pk=only.pk).exists())
+        self.assertTrue(User.objects.filter(pk=both.pk).exists())
+        self.assertEqual(ConsultantAccess.objects.count(), 1)
 
     def not_scheduled(self):
         self.company.refresh_from_db()

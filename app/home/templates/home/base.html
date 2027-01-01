@@ -37,7 +37,7 @@
 <body>
 <nav class="navbar navbar-expand-lg navbar-light app-nav">
   <div class="container">
-    <a class="navbar-brand" href="{% if user.is_authenticated %}{% if user.staff_profile %}{% url 'scheduling:me' %}{% else %}{% url 'smd-dash:dash' %}{% endif %}{% else %}{% url 'home:home' %}{% endif %}">
+    <a class="navbar-brand" href="{% if user.is_authenticated %}{% if user.staff_profile %}{% url 'scheduling:me' %}{% elif is_consultant %}{% url 'scheduling:consultant-home' %}{% else %}{% url 'smd-dash:dash' %}{% endif %}{% else %}{% url 'home:home' %}{% endif %}">
         <img src="{% static 'home/img/logo-mark.svg' %}" alt="" width="30" height="30" class="brand-mark">Bacheko
     </a>
     <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#collapsibleNavbar" aria-label="Menu">
@@ -46,7 +46,7 @@
     <div class="collapse navbar-collapse" id="collapsibleNavbar">
       <ul class="navbar-nav ms-auto align-items-lg-center">
           {% if user.is_authenticated %}
-              {% if user.staff_profile %}{% include 'dash/menu/staff_menu.html' %}{% else %}{% include 'dash/menu/owner_menu.html' %}{% endif %}
+              {% if user.staff_profile %}{% include 'dash/menu/staff_menu.html' %}{% elif is_consultant %}{% include 'dash/menu/consultant_menu.html' %}{% else %}{% include 'dash/menu/owner_menu.html' %}{% endif %}
           {% else %}
               <li class="nav-item"><a class="nav-link" href="{% url 'home:demo' %}">Come funziona</a></li>
               <li class="nav-item"><a class="nav-link" href="{% url 'owner:register' %}">Registrati</a></li>

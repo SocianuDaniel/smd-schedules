@@ -11,7 +11,7 @@ from django.utils import timezone
 from app import tasks
 from django.conf import settings
 
-from core.models import Location, User
+from core.models import Location, Owner, User
 from scheduling import models as sm
 from support.models import Ticket, TicketMessage
 
@@ -152,10 +152,19 @@ def delete_owner_account(user, company):
         staff_profile__company=company).exclude(pk=user.pk))
     # I turni proteggono le sedi dalla cancellazione: vanno via per primi
     # (e con loro gli scambi che li riguardano).
+    consultants = list(User.objects.filter(
+        consultant_accesses__company=company).exclude(pk=user.pk))
     sm.WorkShift.objects.filter(company=company).delete()
     for staff_user in staff_users:
         staff_user.delete()
     user.delete()  # Owner, Company, sedi, turni... a cascata
+    # I consulenti che seguivano solo questa azienda non hanno piu' motivo
+    # di avere un account; gli altri restano.
+    for adviser in consultants:
+        if not (adviser.consultant_accesses.exists()
+                or hasattr(adviser, "staff_profile")
+                or Owner.objects.filter(user=adviser).exists()):
+            adviser.delete()
     transaction.on_commit(lambda: _goodbye(email, name))
     return email
 

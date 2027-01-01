@@ -1,0 +1,17 @@
+{% extends "home/base.html" %}
+{% block title %}Le aziende che seguo{% endblock title %}
+{% block content %}
+<div class="container py-4" style="max-width: 820px;">
+    <h2 class="page-title mb-1">Le aziende che seguo</h2>
+    <p class="text-muted">Scegli un'azienda per vedere e scaricare le ore del mese.</p>
+    <div class="list-group">
+    {% for company in companies %}
+        <a class="list-group-item list-group-item-action" href="{% url 'scheduling:consultant-hours' company.pk %}">
+            <strong>{{ company.name }}</strong>
+        </a>
+    {% empty %}
+        <div class="list-group-item text-muted">Nessuna azienda ti ha ancora abilitato, oppure il loro piano non include l'accesso del consulente.</div>
+    {% endfor %}
+    </div>
+</div>
+{% endblock %}

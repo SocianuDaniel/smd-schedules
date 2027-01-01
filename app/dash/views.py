@@ -151,6 +151,10 @@ class MyLoginView(LoginView):
             return url
         if hasattr(self.request.user, 'staff_profile'):
             return reverse_lazy('scheduling:me')
+        user = self.request.user
+        if (user.consultant_accesses.exists()
+                and not core.models.Owner.objects.filter(user=user).exists()):
+            return reverse_lazy('scheduling:consultant-home')
         return super().get_success_url()
 
 

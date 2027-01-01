@@ -16,6 +16,11 @@ def notifications(request):
         user=user, read_at__isnull=True
     ).count()}
     company = Company.objects.filter(owner__user=user).first()
+    # Chi ha solo accessi da consulente (nessuna azienda, nessun posto da
+    # dipendente) vede il menu del consulente.
+    if (company is None and not hasattr(user, "staff_profile")
+            and user.consultant_accesses.exists()):
+        found["is_consultant"] = True
     if company is not None:
         if company.deletion_requested_at is not None:
             found["deletion_date"] = (

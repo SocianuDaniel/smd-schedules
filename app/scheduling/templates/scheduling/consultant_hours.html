@@ -1,0 +1,40 @@
+{% extends "home/base.html" %}
+{% block title %}Ore {{ company.name }}{% endblock title %}
+{% block content %}
+<div class="container py-4">
+    <a href="{% url 'scheduling:consultant-home' %}" class="text-decoration-none">&larr; Le aziende che seguo</a>
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2">
+        <div>
+            <h2 class="page-title mb-0">{{ company.name }}</h2>
+            <div class="text-muted">Ore di {{ report.first|date:"F Y" }}: solo giorni confermati dal titolare.</div>
+        </div>
+        <div class="d-flex gap-2 align-items-center flex-wrap">
+            <a class="btn btn-outline-secondary btn-sm" href="?month={{ prev_month }}">&larr; Mese prima</a>
+            <a class="btn btn-outline-secondary btn-sm" href="?month={{ next_month }}">Mese dopo &rarr;</a>
+            <a class="btn btn-primary btn-sm" href="?month={{ month }}&csv=summary">Scarica riepilogo (CSV)</a>
+            <a class="btn btn-outline-primary btn-sm" href="?month={{ month }}&csv=detail">Scarica dettaglio (CSV)</a>
+        </div>
+    </div>
+
+    <div class="card"><div class="table-responsive">
+    <table class="table align-middle mb-0">
+        <thead class="table-light"><tr><th>Dipendente</th><th class="text-end">Giorni</th><th class="text-end">Ore lavorate</th><th class="text-end">Ore di assenza</th><th class="text-end">Totale</th><th class="text-end">Straordinari</th></tr></thead>
+        <tbody>
+        {% for row in report.rows %}
+            <tr>
+                <td>{{ row.name }}</td>
+                <td class="text-end">{{ row.days }}</td>
+                <td class="text-end">{{ row.worked }}</td>
+                <td class="text-end">{{ row.absence }}</td>
+                <td class="text-end"><strong>{{ row.total }}</strong></td>
+                <td class="text-end">{{ row.overtime }}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="6" class="text-center text-muted py-4">Nessun orario confermato in questo mese.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div></div>
+    <p class="small text-muted mt-2">Gli straordinari sono settimanali: una settimana a cavallo di due mesi conta nel mese in cui finisce. Le assenze (malattia, ferie, permessi) sono in ore secondo il contratto.</p>
+</div>
+{% endblock %}

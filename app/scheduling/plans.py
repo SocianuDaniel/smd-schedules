@@ -30,6 +30,7 @@ PLANS = {
         "org_units": False,
         "clock_in": False,
         "managers": False,
+        "consultant": False,
     },
     "pro": {
         "label": "Pro",
@@ -41,6 +42,7 @@ PLANS = {
         "org_units": False,
         "clock_in": True,
         "managers": True,
+        "consultant": True,
     },
     "business": {
         "label": "Business",
@@ -52,6 +54,7 @@ PLANS = {
         "org_units": True,
         "clock_in": True,
         "managers": True,
+        "consultant": True,
     },
 }
 
