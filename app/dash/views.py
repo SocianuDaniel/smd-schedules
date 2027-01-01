@@ -167,6 +167,11 @@ class MyPasswordChangeView(PasswordChangeView):
     template_name = 'core/base/form.html'
     form_class = core.forms.MyPasswordChangeForm
     success_url = reverse_lazy("smd-dash:user-change-password-done")
+    extra_context = {
+        'title': 'Cambia password',
+        'action': 'Salva password',
+        'back_url': reverse_lazy('smd-dash:dash'),
+    }
 
 
 class MyPasswordResetView(PasswordResetView):
