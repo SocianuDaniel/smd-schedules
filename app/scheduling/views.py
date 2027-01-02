@@ -848,8 +848,14 @@ def me(request):
     """I miei orari: la settimana della persona che ha fatto l'accesso."""
     today = timezone.localdate(timezone=request.company.tz)
     monday = services.parse_week(request.GET.get("week"), today)
-    grid = services.week_grid(request.company, monday, confirmed_only=True)
+    grid = services.week_grid(
+        request.company, monday, confirmed_only=True, always=request.staff
+    )
     row = next(r for r in grid["rows"] if r["staff"].pk == request.staff.pk)
+    sunday = monday + timedelta(days=6)
+    has_contract = bool(services.contracts_between(
+        request.company, monday, sunday
+    ).get(request.staff.pk))
     return render(request, "scheduling/me.html", {
         "person": request.staff,
         "company": request.company,
@@ -861,6 +867,7 @@ def me(request):
             for cell, day in zip(row["cells"], grid["days"])
         ],
         "last_day": grid["days"][-1]["date"],
+        "has_contract": has_contract,
         "prev_week": monday - timedelta(days=7),
         "next_week": monday + timedelta(days=7),
         "this_week": services.monday_of(today),

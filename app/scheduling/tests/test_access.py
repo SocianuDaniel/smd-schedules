@@ -14,7 +14,8 @@ SEND = "scheduling.access.tasks.send_html_email.delay"
 class InviteTests(TestCase):
     def setUp(self):
         self.owner, self.company = make_company()
-        self.anna = make_staff(self.company, "Anna", email="anna@example.com")
+        self.anna = make_staff(self.company, "Anna", email="anna@example.com",
+                               weekly_hours=40)
         self.client.force_login(self.owner)
         self.url = reverse("scheduling:staff-invite", args=[self.anna.pk])
 
@@ -77,7 +78,8 @@ class InviteTests(TestCase):
 
     @patch(SEND)
     def test_email_of_existing_account_is_refused(self, send):
-        make_staff(self.company, "Duplicato", email=self.owner.email)
+        make_staff(self.company, "Duplicato", email=self.owner.email,
+                   weekly_hours=40)
         dup = self.company.staff.get(first_name="Duplicato")
         url = reverse("scheduling:staff-invite", args=[dup.pk])
         self.assertContains(self.invite(url), "gia&#x27; registrata")

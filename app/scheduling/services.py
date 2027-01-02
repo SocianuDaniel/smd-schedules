@@ -286,6 +286,13 @@ def staff_contracts(company, staff, today):
     return staff
 
 
+def has_contract_from(person, today):
+    """True se ha un contratto in corso o che deve ancora iniziare."""
+    return person.contracts.filter(kind=Contract.CONTRACT).filter(
+        Q(end_date__isnull=True) | Q(end_date__gte=today)
+    ).exists()
+
+
 def _hours(minutes):
     """Minuti in ore, con una cifra decimale (zero resta zero)."""
     return (Decimal(minutes) / 60).quantize(Decimal("0.1"))
@@ -319,7 +326,8 @@ def managers_for(company, person):
     return found
 
 
-def week_grid(company, monday, confirmed_only=False, locations=None):
+def week_grid(company, monday, confirmed_only=False, locations=None,
+              always=None):
     """Dati per il calendario: una riga per persona, una cella per giorno.
 
     Con `confirmed_only` (vista dei dipendenti) ci sono solo i turni dei
@@ -327,6 +335,8 @@ def week_grid(company, monday, confirmed_only=False, locations=None):
     Con `locations` si vedono solo i turni di quelle sedi e le persone
     abbinate; gli straordinari restano quelli di tutta la settimana, in
     qualunque sede abbia lavorato la persona.
+    La persona `always` ha sempre la sua riga, anche senza contratto: serve
+    alla pagina del dipendente.
     """
     from . import publishing
 
@@ -419,6 +429,8 @@ def week_grid(company, monday, confirmed_only=False, locations=None):
         person for person in everyone
         if person.pk in cells or contracts.get(person.pk)
     ]
+    if always is not None and always not in people:
+        people.append(always)
     hidden = [
         person for person in everyone
         if person.is_active and person not in people
